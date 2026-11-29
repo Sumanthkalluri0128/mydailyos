@@ -123,6 +123,7 @@ function createApp({ allowedOrigins = [] } = {}) {
   app.use('/api/sync', require('./routes/syncRoutes'));
   app.use('/api/workout-plan', require('./routes/workoutPlanRoutes'));
   app.use('/api/lifts', require('./routes/liftRoutes'));
+  app.use('/api/custom-plans', require('./routes/customPlanRoutes'));
   app.use('/api/progress', progressRoutes);
   app.use('/api/history', progressRoutes); // backward-compatible alias for older builds
 

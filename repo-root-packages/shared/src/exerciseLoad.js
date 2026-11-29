@@ -144,7 +144,8 @@ export function liftPayload(rec, bodyKg = 0) {
       ...(Number(x.rpe) >= 1 && Number(x.rpe) <= 10 ? { rpe: Number(x.rpe) } : {}),
     })).filter((x) => x.reps > 0 || x.seconds > 0);
     if (!sets.length) continue;
-    exercises.push({ id: e.id, name: e.name, muscles: e.muscles || [], mode: e.mode || 'total', ...(e.hands ? { hands: e.hands } : {}), ...(e.timed ? { timed: true } : {}), sets });
+    if (!e.mode || e.mode === 'none') continue; // bands, cardio and mobility have no weight to track (the phone skips them too)
+    exercises.push({ id: e.id, name: e.name, muscles: e.muscles || [], mode: e.mode, ...(e.hands ? { hands: e.hands } : {}), ...(e.timed ? { timed: true } : {}), sets });
   }
   if (!exercises.length) return null;
   return { sessionId: rec.id, date: rec.date, planId: rec.planId || '', title: String(rec.title || '').slice(0, 80), bodyKg: num(bodyKg), exercises };

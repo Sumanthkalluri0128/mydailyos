@@ -8,6 +8,7 @@ const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
 const { summarize, MODES } = require('../lib/liftSummary');
 const { addDays, todayUtc } = require('../lib/dates');
+const { canonicalLiftId, idsFor } = require('../lib/liftIds');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -20,8 +21,9 @@ const safeId = (x) => text(x, 80).replace(/[^\w.:-]/g, '-');
 
 /** One exercise as it is stored: sets trimmed, totals worked out again so a bad client cannot store nonsense. */
 function cleanExercise(e, ctx) {
-  const id = safeId(e && e.id);
-  if (!id) return null;
+  const raw = safeId(e && e.id);
+  if (!raw) return null;
+  const id = canonicalLiftId(raw); // the web and the phone name some exercises differently: one lift, one id
   const mode = MODES.includes(e.mode) ? e.mode : 'total';
   const sets = (Array.isArray(e.sets) ? e.sets : []).slice(0, MAX_SETS).map((x) => ({
     reps: clamp(x && x.reps, 0, 1000, 0),
@@ -64,7 +66,8 @@ router.get('/summary', wrap(async (req, res) => {
   const today = req.query.date ? v.date(req.query.date) : todayUtc();
   const rows = await LiftEntry.find({ userId: req.user.id, date: { $gte: addDays(today, -days), $lte: today } })
     .select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean();
-  res.json({ success: true, days, exercises: summarize(rows) });
+  // rows saved before the id table existed may still carry the other app's id: merge them here so the history is one line
+  res.json({ success: true, days, exercises: summarize(rows.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) }))) });
 }));
 
 // GET /api/lifts?exercise=<id>&days=365   every stored entry of ONE exercise, newest first (the table under a chart)
@@ -73,7 +76,7 @@ router.get('/', wrap(async (req, res) => {
   if (!exercise) throw new HttpError(400, 'exercise is required');
   const days = Math.round(v.number(req.query.days, 'days', { min: 7, max: 1095, required: false, def: 365 }));
   const today = req.query.date ? v.date(req.query.date) : todayUtc();
-  const rows = await LiftEntry.find({ userId: req.user.id, exerciseId: exercise, date: { $gte: addDays(today, -days), $lte: today } }).sort({ date: -1, createdAt: -1 }).limit(200).lean();
+  const rows = await LiftEntry.find({ userId: req.user.id, exerciseId: { $in: idsFor(exercise) }, date: { $gte: addDays(today, -days), $lte: today } }).sort({ date: -1, createdAt: -1 }).limit(200).lean();
   res.json({ success: true, entries: rows });
 }));
 

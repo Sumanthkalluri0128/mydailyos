@@ -97,3 +97,13 @@ test("liftPayload is null when there is nothing to track", () => {
   assert.equal(liftPayload({ id: "x", date: "2026-11-28", exercises: [] }, 70), null);
   assert.equal(liftPayload(null, 70), null);
 });
+
+test('liftPayload leaves out exercises with no weight meaning (bands, cardio, mobility)', () => {
+  const rec = { id: 'ws-1', date: '2026-11-28', title: 'Lower', exercises: [
+    { id: 'leg-press', name: 'Leg Press', mode: 'total', sets: [{ w: 80, r: 10, done: true, tk: 80 }] },
+    { id: 'band-row', name: 'Band Row', sets: [{ w: 0, r: 12, done: true }] },           // recorded with no mode: nothing to weigh
+    { id: 'elliptical', name: 'Elliptical', mode: 'none', sets: [{ w: 0, r: 10, done: true }] },
+  ] };
+  const p = liftPayload(rec, 70);
+  assert.deepEqual(p.exercises.map((e) => e.id), ['leg-press']);
+});

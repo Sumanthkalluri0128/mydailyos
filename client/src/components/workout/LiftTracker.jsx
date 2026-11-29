@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../config/api";
 import { MODES, loadOf, loadText } from "../../utils/exerciseLoad";
+import { getLocalDate } from "../../utils/date";
 
 const fmt = (d) => { const [y, m, day] = String(d).split("-").map(Number); return new Date(y, (m || 1) - 1, day || 1).toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
 
@@ -26,7 +27,7 @@ export default function LiftTracker() {
     let on = true;
     (async () => {
       try {
-        const r = await apiFetch("/api/lifts/summary?days=365");
+        const r = await apiFetch(`/api/lifts/summary?days=365&date=${getLocalDate()}`);
         const j = await r.json().catch(() => ({}));
         if (!on) return;
         setState(r.ok ? { status: "ok", list: j.exercises || [] } : { status: "error", list: [] });

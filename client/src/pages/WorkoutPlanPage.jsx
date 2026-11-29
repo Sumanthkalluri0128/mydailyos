@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../config/api";
 import { API_URL } from "../config";
 import { getLocalDate } from "../utils/date";
+import { agreed, plansKey, reconcile } from "../utils/customPlanSync";
 import { resolveTargets } from "../utils/energy";
 import { currentOwner } from "../utils/cacheOwner";
 import { notify } from "../utils/notify";
@@ -188,9 +189,8 @@ export default function WorkoutPlanPage({ startView, profile }) {
     } catch { /* kept on the list, tried again later */ } finally { deleting.current = false; }
   }, [smart.setPlan]); // eslint-disable-line react-hooks/exhaustive-deps
   const deleteSession = useCallback((s) => {
-    apiFetch(`/api/lifts/session/${encodeURIComponent(s.id)}`, { method: "DELETE" }).catch(() => {});   // its tracked lifts go too (best effort; safe to repeat)
     const request = deleteRequest(s.id, { smart: s.planId === SMART_ID });
-    setSt((x) => { const synced = { ...(x.synced || {}) }; delete synced[s.id]; const failed = { ...(x.failed || {}) }; delete failed[s.id]; return { ...x, sessions: x.sessions.filter((y) => y.id !== s.id), synced, failed, pendingDeletes: addPending(x.pendingDeletes, request) }; });
+    setSt((x) => { const synced = { ...(x.synced || {}) }; delete synced[s.id]; const failed = { ...(x.failed || {}) }; delete failed[s.id]; return { ...x, liftDel: { ...(x.liftDel || {}), [s.id]: true }, sessions: x.sessions.filter((y) => y.id !== s.id), synced, failed, pendingDeletes: addPending(x.pendingDeletes, request) }; });
   }, []);
   // send the waiting deletes now, when the connection is back, when the tab returns, and every 30 s while any wait
   const waiting = (st.pendingDeletes || []).length;
@@ -266,12 +266,72 @@ export default function WorkoutPlanPage({ startView, profile }) {
       for (const x of liftTodo) {
         const body = liftPayload(x, weightKg);
         if (!body) { done[x.id] = true; continue; }
-        try { const r = await apiFetch("/api/lifts", { method: "POST", body: JSON.stringify(body) }); if (r.ok || r.status === 202) done[x.id] = true; else if (r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 408) done[x.id] = true; else break; } catch { break; }
+        try { const r = await apiFetch("/api/lifts", { method: "POST", body: JSON.stringify(body) }); if (r.ok || r.status === 202) done[x.id] = true; else if (r.status === 400 || r.status === 413 || r.status === 422) done[x.id] = true; else break; } catch { break; } // only a request the server will never accept is given up on: a 401/403 (signed out) or 404 (old server) is tried again
       }
       liftBusy.current = false;
       if (mounted.current && Object.keys(done).length) { setSt((y) => ({ ...y, liftSent: { ...(y.liftSent || {}), ...done } })); setLiftTick((n) => n + 1); }
     })();
   }, [liftTodo.length, retryTick, liftTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A lift that could not be sent (offline, server waking up, signed out) is tried again by itself: when the network is back and every minute while one is waiting.
+  // Deleted workouts: their tracked lifts are removed from the server too. Kept on a list (liftDel) until the server confirms, so a delete made offline is not forgotten.
+  const liftDelIds = Object.keys(st.liftDel || {});
+  const liftDelBusy = useRef(false);
+  useEffect(() => {
+    if (liftDelBusy.current || !liftDelIds.length || !navigator.onLine) return;
+    liftDelBusy.current = true;
+    (async () => {
+      const gone = [];
+      for (const id of liftDelIds.slice(0, 10)) {
+        try { const r = await apiFetch(`/api/lifts/session/${encodeURIComponent(id)}`, { method: "DELETE" }); if (r.ok) gone.push(id); else break; } catch { break; }
+      }
+      liftDelBusy.current = false;
+      if (mounted.current && gone.length) { setSt((y) => { const m = { ...(y.liftDel || {}) }; gone.forEach((id) => delete m[id]); return { ...y, liftDel: m }; }); setLiftTick((n) => n + 1); }
+    })();
+  }, [liftDelIds.length, retryTick, liftTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const liftWaiting = liftTodo.length > 0 || liftDelIds.length > 0;
+  useEffect(() => {
+    if (!liftWaiting) return undefined;
+    const again = () => { if (document.visibilityState !== "hidden" && navigator.onLine) setLiftTick((n) => n + 1); };
+    window.addEventListener("online", again);
+    const t = setInterval(again, 60000);
+    return () => { window.removeEventListener("online", again); clearInterval(t); };
+  }, [liftWaiting]);
+
+  // My plans, and which one is in use, live on the server too, so the phone runs the same plan. Read when this page opens (and when you come back to it or
+  // get your connection back), sent when you change them. See utils/customPlanSync.js for who wins when both sides changed.
+  const planBusy = useRef(false);
+  const planPulled = useRef(false);
+  const [planTick, setPlanTick] = useState(0);
+  const planKeyNow = plansKey(st.plans), srcNow = st.source || "auto";
+  useEffect(() => {
+    if (planBusy.current || !navigator.onLine) return undefined;
+    const t = setTimeout(async () => {
+      if (planBusy.current) return;
+      planBusy.current = true;
+      try {
+        let remote = null;
+        if (!planPulled.current) { const g = await apiFetch("/api/custom-plans"); if (!g.ok) return; remote = await g.json(); planPulled.current = true; }
+        const r = reconcile({ plans: st.plans || [], source: srcNow, sync: st.planSync }, remote);
+        if (!remote && !r.pushPlans && !r.pushSource) return;
+        let resp = null;
+        if (r.pushPlans || r.pushSource) {
+          const body = {}; if (r.pushPlans) body.plans = r.plans; if (r.pushSource) body.source = r.source;
+          const w = await apiFetch("/api/custom-plans", { method: "PUT", body: JSON.stringify(body) });
+          if (!w.ok) return; resp = await w.json();
+        }
+        const plans = resp ? resp.plans : r.plans, source = resp ? resp.source : r.source;
+        if (!mounted.current) return;
+        // if something was edited while this was in flight, leave it: the change starts another round
+        setSt((x) => (plansKey(x.plans) !== planKeyNow || (x.source || "auto") !== srcNow ? x : { ...x, plans, source, planSync: agreed(plans, source, resp || remote) }));
+      } catch { /* offline or the server is waking up: tried again when the page is shown or the connection returns */ } finally { planBusy.current = false; }
+    }, planPulled.current ? 1200 : 0);
+    return () => clearTimeout(t);
+  }, [planKeyNow, srcNow, planTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "hidden" || !navigator.onLine) return; planPulled.current = false; setPlanTick((n) => n + 1); };
+    window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
+    return () => { window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); };
+  }, []);
   const retrySession = useCallback((s) => setSt((x) => { const failed = { ...(x.failed || {}) }; delete failed[s.id]; return { ...x, failed }; }), []);
 
   const setActive = useCallback((fn) => setSt((s) => (s.active ? { ...s, active: typeof fn === "function" ? fn(s.active) : fn } : s)), []);

@@ -8,7 +8,7 @@ const ORDER = [
   ['habitLogs', 'HabitLog'], ['medLogs', 'MedLog'], ['templates', 'WorkoutTemplate'], ['healthLogs', 'HealthLog'], ['fasts', 'Fast'], ['goals', 'Goal'],
   ['planTemplates', 'PlanTemplate'], ['recipes', 'Recipe'], ['savedMeals', 'SavedMeal'], ['mealPlans', 'MealPlan'], ['bodyPlanSessions', 'BodyPlanSession'], ['liftEntries', 'LiftEntry'], ['readiness', 'Readiness'],
 ];
-const SINGLE = [['profile', 'Profile'], ['foodPreferences', 'FoodPreference'], ['coachState', 'CoachState'], ['trainingProgram', 'TrainingProgram']];   // one row per person
+const SINGLE = [['profile', 'Profile'], ['foodPreferences', 'FoodPreference'], ['coachState', 'CoachState'], ['trainingProgram', 'TrainingProgram'], ['customPlans', 'CustomPlanSet']];   // one row per person
 const HEX = /^[0-9a-f]{24}$/i;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
