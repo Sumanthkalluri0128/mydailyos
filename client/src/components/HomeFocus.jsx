@@ -40,7 +40,7 @@ function Meter({ label, value, target, unit, tone, onClick }) {
 export default function HomeFocus({ profile, summary, activity, water, waterTarget, latestWeight, streak, goTo, onAsk, syncTick, onChanged }) {
   const hour = new Date().getHours();
   const e = expectedEnergy(profile);
-  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), extra: Number(summary?.eventExtra || 0) });
+  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), workoutMinutes: Number(activity?.totalMinutes || 0), extra: Number(summary?.eventExtra || 0) });
   const T = resolveTargets(profile);
   const macros = bal.target ? T.macros : null;
   const stepsT = T.steps;

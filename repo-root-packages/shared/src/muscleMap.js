@@ -296,3 +296,29 @@ export function weekImages(week) {
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'primary' ? -1 : 1) || b.days - a.days);
 }
+
+// ------------------------------------------------------------------------------------------------ pictures for any list of exercises (plan screens AND what was actually trained)
+/** Stretches, mobility and yoga work no muscle on purpose (regionsFor gives them nothing). */
+const STRETCHY = /stretch|mobility|circles|cat-cow|opener|yoga|foam roll/;
+/**
+ * The muscle pictures for a list of exercises: the PLANNED ones on a plan screen, the DONE ones (with the sets done) on a workout summary or History card.
+ * Each exercise: { name, cat?, targets?, slot?, sets? }. Returns { tally, pics, empty, fallback }.
+ * Muscles come from the exercise NAME first (a custom exercise you typed gets real muscles, not just its category), then its category group.
+ * Real exercise work is never left without a picture: if no rule fits, the Full body picture is shown (fallback: true).
+ * A rest day, an empty list, or only stretches / mobility gives { empty: true, pics: [] }: the screens say "No muscle work", never a blank card.
+ */
+export function picturesFor(exercises, max = 4) {
+  const list = (exercises || []).filter(Boolean);
+  const tally = tallyOf(list);
+  let pics = imagesFor(tally, max);
+  let fallback = false;
+  const work = list.some((e) => !STRETCHY.test(low(e.name)) && low(e.cat) !== 'mobility');
+  if (!pics.length && work) {
+    const full = MUSCLE_PIC['full-body'];
+    pics = [{ ...full, covers: full.regions.slice(), level: 'secondary' }];
+    fallback = true;
+  }
+  return { tally, pics, empty: !pics.length, fallback };
+}
+/** The legend every screen uses (same as the week view): red = main muscle, orange = helper. */
+export const MUSCLE_LEGEND = [['primary', 'Main muscle', '#E11D48'], ['secondary', 'Helper', '#F59E0B']];

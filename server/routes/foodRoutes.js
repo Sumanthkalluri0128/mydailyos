@@ -244,7 +244,7 @@ router.post('/cook-ideas', wrap(async (req, res) => {
   const date = v.date(req.body?.date, 'date');
   const have = (Array.isArray(req.body?.have) ? req.body.have : String(req.body?.have || '').split(',')).map((x) => String(x).trim().slice(0, 40)).filter(Boolean).slice(0, 30);
   const [profile, details] = await Promise.all([Profile.findOne({ userId: uid }).lean(), getDayDetails(uid, date)]);
-  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories });
+  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories, workoutMinutes: details.summary.exerciseMinutes });
   const e = expectedEnergy(profile);
   const macros = resolveTargets(profile).macros;
   const remaining = { calories: Math.round(bal.budget - details.summary.calories), protein: Math.round(macros.protein - details.summary.protein) };
@@ -268,7 +268,7 @@ router.post('/fit', wrap(async (req, res) => {
   const [profile, details, history] = await Promise.all([
     Profile.findOne({ userId: uid }).lean(), getDayDetails(uid, date), buildHistory(uid, addDays(date, -7), date),
   ]);
-  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories });
+  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories, workoutMinutes: details.summary.exerciseMinutes });
   const e = expectedEnergy(profile);
   const macros = resolveTargets(profile).macros;
   const fit = previewFit({

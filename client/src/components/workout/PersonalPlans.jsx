@@ -21,8 +21,11 @@ const KEYWORDS = [[/leg|quad|calf|squat/i, "t-legs"], [/push|pull|ppl/i, "t-ppl"
 const guessTemplate = (name) => { const hit = KEYWORDS.find(([re]) => re.test(name)); return hit ? hit[1] : null; }; // typing "leg" picks Leg day until you choose one yourself
 const lib = (id, item) => lookupExercise(id, item);
 
+/** A kcal number, or "…" while the body weight is not known yet (never a guessed number). */
+const kc = (v) => (v == null ? "…" : v);
+
 export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) {
-  const kg = Number(weightKg) > 0 ? Number(weightKg) : 70;
+  const kg = Number(weightKg) > 0 ? Number(weightKg) : 0;   // no guessed weight: until it is known the kcal show "…" (calculating)
   const plans = st.plans || [];
   const [editId, setEditId] = useState(null);
   const [name, setName] = useState("");
@@ -37,7 +40,7 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
   // per-session averages for the template cards (computed once per body weight)
   const cards = useMemo(() => TEMPLATES.map((t) => {
     const days = templateDays(t, lib), est = days.map((d) => dayEstimate(d, kg, lib));
-    const avg = (k) => Math.round(est.reduce((n, e) => n + e[k], 0) / Math.max(1, est.length));
+    const avg = (k) => (est.some((e) => e[k] == null) ? null : Math.round(est.reduce((n, e) => n + e[k], 0) / Math.max(1, est.length)));
     return { t, days: days.length, min: avg("totalMin"), kcal: avg("totalKcal") };
   }), [kg]);
 
@@ -81,7 +84,7 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
           const n = trainingDays(p).length;
           return (
             <li key={p.id} className={`pp-row${activeId === p.id ? " on" : ""}`}>
-              <div className="pp-row-t"><b>{p.name}</b><small>{n} training day{n === 1 ? "" : "s"}{n ? ` · about ${weekKcal(p, kg, lib)} kcal a week` : ""}{activeId === p.id ? " · in use" : ""}</small></div>
+              <div className="pp-row-t"><b>{p.name}</b><small>{n} training day{n === 1 ? "" : "s"}{n ? ` · about ${kc(weekKcal(p, kg, lib))} kcal a week` : ""}{activeId === p.id ? " · in use" : ""}</small></div>
               <div className="pp-row-a">
                 {activeId !== p.id && <button type="button" className="secondary-button" onClick={() => onUse(p.id)}>Use</button>}
                 <button type="button" className="secondary-button" onClick={() => setEditId(p.id)}>Edit</button>
@@ -102,7 +105,7 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
               <b>{t.name}</b>
               <small>{t.level}</small>
               <span className="pp2-tpl-b">{t.blurb}</span>
-              <span className="pp2-tpl-m">{days} days · ~{min} min · ~{kcal} kcal a session</span>
+              <span className="pp2-tpl-m">{days} days · ~{min} min · ~{kc(kcal)} kcal a session</span>
             </button>
           ))}
           <button type="button" role="radio" aria-checked={tpl === "blank"} className={`pp2-tpl${tpl === "blank" ? " on" : ""}`} onClick={() => pickTpl("blank")}>
@@ -140,10 +143,10 @@ function Estimate({ est }) {
   const parts = [["warm", "Warm-up", est.warmMin, est.warmKcal], ["main", "Main workout", est.mainMin, est.mainKcal], ["cool", "Cool-down", est.coolMin, est.coolKcal]];
   const total = Math.max(1, est.totalMin);
   return (
-    <div className="pp2-est" aria-label={`About ${est.totalMin} minutes and ${est.totalKcal} kilocalories`}>
-      <div className="pp2-est-top"><span>⏱ <b>{fmtMin(est.totalMin)}</b></span><span>🔥 <b>≈ {est.totalKcal} kcal</b></span></div>
+    <div className="pp2-est" aria-label={`About ${est.totalMin} minutes and ${kc(est.totalKcal)} kilocalories`}>
+      <div className="pp2-est-top"><span>⏱ <b>{fmtMin(est.totalMin)}</b></span><span>🔥 <b>≈ {kc(est.totalKcal)} kcal</b></span></div>
       <div className="pp2-bar" aria-hidden="true">{parts.map(([k,, m]) => <i key={k} className={`pp2-seg-${k}`} style={{ flexGrow: Math.max(0.04, m / total) }} />)}</div>
-      <div className="pp2-legend">{parts.map(([k, l, m, c]) => <span key={k}><i className={`pp2-dot pp2-seg-${k}`} />{l} {m} min · {c} kcal</span>)}</div>
+      <div className="pp2-legend">{parts.map(([k, l, m, c]) => <span key={k}><i className={`pp2-dot pp2-seg-${k}`} />{l} {m} min · {kc(c)} kcal</span>)}</div>
     </div>
   );
 }
@@ -197,7 +200,7 @@ function Editor({ plan, kg, setPlans, onDone, onUse, active }) {
       </div>
 
       {pick === "main" ? <Picker have={day.items} focus={focus} onAdd={onAddMain} onClose={() => setPick(null)} />
-        : pick ? <KitPicker section={pick} have={day[pick]} onAdd={(k) => upd(addKit, dow, pick, k)} onClose={() => setPick(null)} />
+        : pick ? <KitPicker section={pick} kg={kg} have={day[pick]} onAdd={(k) => upd(addKit, dow, pick, k)} onClose={() => setPick(null)} />
         : (
           <>
             <label className="pp-field"><span>Name for this day (optional)</span><input value={day.title} maxLength={30} placeholder="Push, Legs, Upper…" onChange={(e) => upd(setDayTitle, dow, e.target.value)} /></label>
@@ -209,7 +212,7 @@ function Editor({ plan, kg, setPlans, onDone, onUse, active }) {
               <button type="button" className="pp2-add" disabled={day.warm.length >= MAX_KIT} onClick={() => setPick("warm")}>＋ Add warm-up move</button>
             </Section>
 
-            <Section key={`m${dow}`} icon="🏋️" title="Main workout" sub={day.items.length ? `${day.items.length} exercise${day.items.length === 1 ? "" : "s"} · ${est.mainMin} min · ${est.mainKcal} kcal` : "Pick the exercises. Sets and reps decide the calories."}>
+            <Section key={`m${dow}`} icon="🏋️" title="Main workout" sub={day.items.length ? `${day.items.length} exercise${day.items.length === 1 ? "" : "s"} · ${est.mainMin} min · ${kc(est.mainKcal)} kcal` : "Pick the exercises. Sets and reps decide the calories."}>
               {day.items.length > 1 && (
                 <div className="pp2-selbar">
                   <button type="button" className="pp2-link" onClick={() => setSel(picked.length === day.items.length ? [] : day.items.map((x) => x.id))}>{picked.length === day.items.length ? "Clear ticks" : "Tick all"}</button>
@@ -224,7 +227,7 @@ function Editor({ plan, kg, setPlans, onDone, onUse, active }) {
                       <input type="checkbox" className="pp2-tick" checked={on} aria-label={`Select ${it.name}`} onChange={() => tick(it.id)} />
                       <button type="button" className="pp2-ex-n" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.id)}>
                         <b>{it.name}</b>
-                        <small>{it.sets} × {it.reps}{it.unit === "min" ? " min" : it.unit === "sec" ? " sec" : ""} · ≈ {mainKcal(it, kg, l)} kcal</small>
+                        <small>{it.sets} × {it.reps}{it.unit === "min" ? " min" : it.unit === "sec" ? " sec" : ""} · ≈ {kc(mainKcal(it, kg, l))} kcal</small>
                       </button>
                       <div className="pp2-ex-mv">
                         <button type="button" className="secondary-button" aria-label={`Move ${it.name} up`} disabled={i === 0} onClick={() => upd(moveItem, dow, it.id, -1)}>↑</button>
@@ -301,14 +304,14 @@ function Section({ icon, title, sub, children, fold = false }) {
 function KitRow({ k, kg, onDose, onDel }) {
   return (
     <div className="pp2-kit">
-      <div className="pp2-kit-n"><b>{k.name}</b><small>≈ {kitKcal(k, kg)} kcal</small></div>
+      <div className="pp2-kit-n"><b>{k.name}</b><small>≈ {kc(kitKcal(k, kg))} kcal</small></div>
       <input value={k.dose} maxLength={24} aria-label={`${k.name} amount`} onChange={(e) => onDose(e.target.value)} />
       <button type="button" className="secondary-button pp-del" aria-label={`Delete ${k.name}`} onClick={onDel}>🗑</button>
     </div>
   );
 }
 
-function KitPicker({ section, have, onAdd, onClose }) {
+function KitPicker({ section, kg, have, onAdd, onClose }) {
   const list = section === "cool" ? COOL : WARM;
   const taken = new Set(have.map((x) => x.id));
   return (
@@ -320,7 +323,7 @@ function KitPicker({ section, have, onAdd, onClose }) {
           return (
             <li key={k.id} className={`pp-pick-row${on ? " on" : ""}`}>
               <div className="pp-pick-main">
-                <span className="pp2-kit-pick"><b>{k.name}</b><small>{k.dose} · ≈ {kitKcal(k, 70)} kcal</small><small className="pp2-steps-line">{k.steps[0]}</small></span>
+                <span className="pp2-kit-pick"><b>{k.name}</b><small>{k.dose} · ≈ {kc(kitKcal(k, kg))} kcal</small><small className="pp2-steps-line">{k.steps[0]}</small></span>
                 <button type="button" className="pp-pick-add" disabled={on} aria-label={on ? `${k.name} is already added` : `Add ${k.name}`} onClick={() => { onAdd({ id: k.id, name: k.name, dose: k.dose }); notify(`${k.name} added.`, "success"); }}>{on ? "✓" : "＋"}</button>
               </div>
             </li>

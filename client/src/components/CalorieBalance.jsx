@@ -9,7 +9,7 @@ import GoalBar from "./GoalBar";
 // mobile app and the server): only activity beyond what the daily target already assumes earns extra food.
 // Fetches its own data; change `refreshKey` after logging food, exercise or steps to reload it.
 export default function CalorieBalance({ refreshKey = 0, collapsible = false, showProgress = true, compact = false }) {
-  const [state, setState] = useState({ loading: true, profile: null, eaten: 0, workout: 0, stepKcal: 0 });
+  const [state, setState] = useState({ loading: true, profile: null, eaten: 0, workout: 0, stepKcal: 0, workoutMinutes: 0 });
   const [pulse, setPulse] = useState(0);
   // Gym log exercises reach the server a moment after they are saved (utils/gymSyncRunner.js): reload when they do.
   useEffect(() => { const f = () => setPulse((n) => n + 1); window.addEventListener("ff:refresh", f); return () => window.removeEventListener("ff:refresh", f); }, []);
@@ -28,7 +28,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
         const sm = a.summary || {};
         const stepKcal = Number(sm.stepCalories || 0);
         const workout = Number(sm.workoutCalories ?? Math.max(0, Number(sm.caloriesBurned || 0) - stepKcal));
-        if (alive) setState({ loading: false, profile: p.profile || null, eaten: Number(f.summary?.calories || 0), workout, stepKcal });
+        if (alive) setState({ loading: false, profile: p.profile || null, eaten: Number(f.summary?.calories || 0), workout, stepKcal, workoutMinutes: Number(sm.totalMinutes || 0) });
       } catch {
         if (alive) setState((s) => ({ ...s, loading: false }));
       }
@@ -46,7 +46,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
       </div>
     );
   }
-  const b = dayBalance(state.profile, { eaten: state.eaten, workout: state.workout, steps: state.stepKcal });
+  const b = dayBalance(state.profile, { eaten: state.eaten, workout: state.workout, steps: state.stepKcal, workoutMinutes: state.workoutMinutes });
   const deficit = b.net >= 0;
   const goal = e.direction === "lose" ? "to lose weight" : e.direction === "gain" ? "to gain weight" : "to maintain weight";
   const n = (v) => Math.round(v).toLocaleString();
@@ -70,7 +70,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
       <div className="balance-rows">
         <div><span>{e.mode === "manual" ? "Daily target (yours)" : "Daily target (what to eat)"}</span><strong>{n(b.target)} kcal</strong></div>
         <div><span>Maintenance (what you burn)</span><strong>{n(e.tdee)} kcal</strong></div>
-        <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)})</span><strong>{n(b.burned)} kcal</strong></div>
+        <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)}{b.stepOverlap ? ` − ${n(b.stepOverlap)} already in the workout` : ""})</span><strong>{n(b.burned)} kcal</strong></div>
         <div><span>Already counted in your target</span><strong>− {n(Math.min(b.burned, e.baselineActivityKcal))} kcal</strong></div>
         <div><span>Extra food earned by activity</span><strong>+ {n(b.bonus)} kcal</strong></div>
       </div>
@@ -95,7 +95,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
           <div className="balance-rows">
             <div><span>{e.mode === "manual" ? "Daily target (yours)" : "Daily target (what to eat)"}</span><strong>{n(b.target)} kcal</strong></div>
             <div><span>Maintenance (what you burn)</span><strong>{n(e.tdee)} kcal</strong></div>
-            <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)})</span><strong>{n(b.burned)} kcal</strong></div>
+            <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)}{b.stepOverlap ? ` − ${n(b.stepOverlap)} already in the workout` : ""})</span><strong>{n(b.burned)} kcal</strong></div>
             <div><span>Already counted in your target</span><strong>− {n(Math.min(b.burned, e.baselineActivityKcal))} kcal</strong></div>
             <div><span>Extra food earned by activity</span><strong>+ {n(b.bonus)} kcal</strong></div>
           </div>

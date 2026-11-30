@@ -1,0 +1,79 @@
+{
+ "_about": "A custom plan day as the server sends it (?for=phone). The planned minutes and kcal must be the same on the server, the website's plan builder and the phone's Plan / Today / day overview. Copy kept identical in server/test/fixtures, client/src/utils and the phone's utils/__tests__.",
+ "kg": 78.7,
+ "plan": {
+  "id": "fx-plan",
+  "name": "Fixture plan",
+  "days": [
+   {
+    "dow": 1,
+    "title": "Push",
+    "items": [
+     {
+      "id": "zz-bench-press",
+      "name": "Barbell Bench Press",
+      "cat": "chest",
+      "unit": "reps",
+      "sets": 3,
+      "reps": "8-12"
+     },
+     {
+      "id": "zz-lateral-raise",
+      "name": "Lateral Raise",
+      "cat": "shoulders",
+      "unit": "reps",
+      "sets": 4,
+      "reps": "15"
+     },
+     {
+      "id": "zz-plank",
+      "name": "Plank",
+      "cat": "core",
+      "unit": "seconds",
+      "sets": 3,
+      "reps": "45"
+     },
+     {
+      "id": "zz-incline-walk",
+      "name": "Incline Walk",
+      "cat": "cardio",
+      "unit": "min",
+      "sets": 1,
+      "reps": "15"
+     }
+    ],
+    "warm": [
+     {
+      "id": "wu-walk",
+      "name": "Easy walk or light cardio",
+      "dose": "3 min"
+     },
+     {
+      "id": "wu-arm-circles",
+      "name": "Arm circles",
+      "dose": "30 sec"
+     }
+    ],
+    "cool": [
+     {
+      "id": "cd-chest",
+      "name": "Chest stretch",
+      "dose": "30 sec / side"
+     },
+     {
+      "id": "my-own-move",
+      "name": "My own move",
+      "dose": "2 min"
+     }
+    ]
+   },
+   {
+    "dow": 2,
+    "title": "",
+    "items": [],
+    "warm": [],
+    "cool": []
+   }
+  ]
+ }
+}

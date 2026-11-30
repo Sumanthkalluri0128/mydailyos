@@ -21,7 +21,7 @@ const { addDays, todayUtc } = require('../lib/dates');
 const { refreshAutoActivity } = require('../lib/dailyCoachData');
 const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { resolveStart } = require('../lib/planStart');
-const { estimateBurn } = require('../lib/energy');
+const { smartSessionKcal } = require('../lib/smartSessionKcal');
 const { reconcileHealthConnect } = require('../lib/hcReconcile');
 
 const router = express.Router();
@@ -213,10 +213,11 @@ router.post('/session', wrap(async (req, res) => {
     try {
       const act = await Activity.findOne({ name: 'Strength Training' }).lean();
       const prof = await Profile.findOne({ userId: req.user.id }).select('currentWeightKg').lean();
-      const kg = Number(prof?.currentWeightKg) || 70;
+      const kg = Number(prof?.currentWeightKg) || 0;                   // no silent 70 kg: without a weight the app's own number is used, or no entry is made
       const setsDone = exercises.reduce((t, e) => t + e.sets.length, 0);
       const minutes = Math.max(1, doc.minutes || Math.round(setsDone * 1.5));
-      if (act) await ActivityLog.create({ userId: req.user.id, clientId: clientId ? `bp-${clientId}` : undefined, activityId: act._id, date, activityName: act.name, category: act.category, durationMinutes: minutes, weightKg: kg, met: act.met, caloriesBurned: estimateBurn(act.met, kg, minutes), notes: `Body plan: ${doc.title || 'workout'}` });
+      const kcal = smartSessionKcal({ exercises, kg, minutes, sent: b.kcal });   // the shared calorie model; see lib/smartSessionKcal.js
+      if (act && kcal != null) await ActivityLog.create({ userId: req.user.id, clientId: clientId ? `bp-${clientId}` : undefined, activityId: act._id, date, activityName: act.name, category: act.category, durationMinutes: minutes, weightKg: kg, met: act.met, caloriesBurned: kcal, caloriesSource: 'manual', notes: `Body plan: ${doc.title || 'workout'}` });
       if (act) await reconcileHealthConnect(req.user.id, [date]);
     } catch (e) { /* the session itself is saved; only the calorie entry is skipped */ }
   }

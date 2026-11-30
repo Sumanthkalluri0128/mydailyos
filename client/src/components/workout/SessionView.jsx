@@ -3,7 +3,8 @@
 // All state lives in `active` (saved by the page after every change), so a refresh or a closed tab never loses a session.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FigThumb, Chip, fmtClock } from "./bits";
-import { elapsedSec, finishActive, personalBests, setsFor, suggestNext, volumeOf, setsDone, estimateKcal } from "../../utils/workoutStore";
+import { elapsedSec, finishActive, personalBests, setsFor, suggestNext, volumeOf, setsDone, trainedExercises } from "../../utils/workoutStore";
+import MuscleStrip from "./MuscleStrip";
 import { confirmAction } from "../../utils/confirm";
 import { SMART_ID } from "../../data/workoutPlan";
 import { MODES, MODE_LIST, convertWeight, loadOf, movedText } from "../../utils/exerciseLoad";
@@ -95,9 +96,11 @@ export default function SessionView({ day, st, setActive, swaps, sessions, week,
         <p className="wp-muted">{`Day ${day.n}: ${day.title}`}</p>
         <div className="wp-tiles3">
           <div><small>Duration</small><b>{mins}</b><em>min</em></div>
-          <div><small>Burned</small><b>{estimateKcal(day, mins, weightKg)}</b><em>kcal est.</em></div>
+          <div><small>Burned</small><b>{draft.kcal}</b><em>kcal est.</em></div>
           <div><small>Exercises</small><b>{exDone}/{exList.length || 0}</b><em>{setsDone(draft)} sets</em></div>
         </div>
+        <h3 className="wp-h">Muscles trained</h3>
+        <MuscleStrip exercises={trainedExercises(active, day, swaps)} max={4} label="Muscles trained" />
         {volumeOf(draft) > 0 && <p className="wp-last">Total weight lifted: <b>{volumeOf(draft).toLocaleString()} kg</b></p>}
         {prs.length > 0 && <div className="wp-pr" role="status"><b>New personal best{prs.length > 1 ? "s" : ""}</b><ul>{prs.map((p) => <li key={p.id}>🏅 {p.name}: {p.w} kg</li>)}</ul></div>}
         <h3 className="wp-h">How was it?</h3>

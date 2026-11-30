@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAYS, findExercise, allItems, libraryList } from "../data/workoutPlan.js";
-import { weekNumber, phaseFor, setsFor, suggestNext, weekStrip, streak, mondayOf, addDays, newActive, finishActive, personalBests, estimateKcal, summarize, inRange, volumeOf, elapsedSec } from "./workoutStore.js";
+import { weekNumber, phaseFor, setsFor, suggestNext, weekStrip, streak, mondayOf, addDays, newActive, finishActive, personalBests, estimateKcal, summarize, inRange, volumeOf, elapsedSec, countedSec, countedEnd, MAX_SESSION_SEC } from "./workoutStore.js";
 
 const MON = "2026-11-02"; // a Monday
 const sess = (date, dayId, exs = []) => ({ id: `s-${date}-${dayId}`, date, dayId, exercises: exs, minutes: 50, kcal: 300, startedAt: 1 });
@@ -76,7 +76,7 @@ test("newActive prefills from history and a swap; finishActive keeps only ticked
   a.checks.d1w1 = true;
   const rec = finishActive(a, d1, { swaps: { "incline-pushup": "incline-pushup--knee-push-up" }, weightKg: 78, feel: "good", notes: "x", now: 1000 + 50 * 60000 });
   assert.equal(rec.exercises.length, 1); assert.equal(rec.exercises[0].id, "incline-pushup--knee-push-up"); assert.equal(rec.exercises[0].from, "Incline Push-up");
-  assert.equal(rec.minutes, 50); assert.equal(rec.checks, 1); assert.ok(rec.kcal > 150 && rec.kcal < 450);
+  assert.equal(rec.minutes, 50); assert.equal(rec.checks, 1); assert.ok(rec.kcal > 40 && rec.kcal < 150); // v82: ONE ticked set and a warm-up tick in 50 min is mostly the light MET 2 leftover (about 78 kcal). The old flat MET 5 x 50 min said ~270.
 });
 test("personal bests need a history and a higher estimated 1RM", () => {
   const prev = sess("2026-10-26", "d1", [ex("lat-pulldown", [[40, 10]])]);
@@ -156,4 +156,15 @@ test("the Done chip adds up several workouts of the day", async () => {
   assert.deepEqual(totalsOfDay([{ minutes: 25, kcal: 120 }, { minutes: 35.4, kcal: 180.6 }]), { count: 2, minutes: 60, kcal: 301 });
   assert.deepEqual(totalsOfDay([{ minutes: "x" }]), { count: 1, minutes: 0, kcal: 0 });
   assert.deepEqual(totalsOfDay(undefined), { count: 0, minutes: 0, kcal: 0 });
+});
+
+test("a workout left running is counted up to the last tap, not up to now", () => {
+  const H = 3600000, M = 60000, a = { startedAt: 0, pausedMs: 0, pausedAt: 0 };
+  assert.equal(countedSec({ ...a, lastActiveAt: 40 * M }, 45 * M), 45 * 60);          // recent taps: full time
+  assert.equal(countedSec({ ...a, lastActiveAt: 2.9 * H }, 3 * H), 3 * 3600);         // a long workout still being tapped is counted in full
+  assert.equal(countedSec({ ...a, lastActiveAt: 50 * M }, 20 * H), 60 * 60);          // forgotten: last tap + 10 min grace
+  assert.equal(countedSec({ ...a, lastActiveAt: 30 * H }, 30.5 * H), MAX_SESSION_SEC); // never above what the server takes
+  assert.equal(countedSec(a, 3 * H), 3 * 3600);                                        // saved before the stamp existed: never trimmed
+  assert.equal(countedSec({ ...a, pausedAt: 30 * M, lastActiveAt: 30 * M }, 9 * H), 30 * 60); // paused: clock already stopped
+  assert.equal(countedEnd({ ...a, lastActiveAt: 50 * M }, 55 * M), 55 * M);
 });

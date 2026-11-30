@@ -154,16 +154,30 @@ function dailyTarget(p) {
 const EXERCISE_CREDIT = 0.7;
 
 /**
- * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count.
+ * Steps counted DURING a logged workout are the same walking the workout's own number already holds (sessionKcal charges the minutes between sets at a light MET 2:
+ * walking between machines, setup). So the step calories that count are the step calories minus that overlap: at most workoutMinutes x MET 2, never more than the steps.
+ * Steps are only known as a day total, so this is the bound, not a per-step cut. Without a real body weight or workout minutes nothing is taken off.
+ */
+function stepOverlapKcal(stepKcal, workoutMinutes, weightKg) {
+  const s = Math.max(0, n(stepKcal)), m = Math.max(0, n(workoutMinutes)), w = n(weightKg);
+  if (!(s > 0) || !(m > 0) || !(w > 0)) return 0;
+  return Math.min(s, Math.round(estimateBurn(LEFTOVER_MET, w, m)));
+}
+
+/**
+ * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = minutes of logged workouts that day:
+ *   the steps counted during them are the same walking the workout's own number holds, so that overlap (stepOverlapKcal) is taken off the step calories.
  *   bonus      = activity beyond what the target already assumes (never negative)
  *   budget     = target + bonus
  *   remaining  = budget - eaten (negative = over)
  *   net        = (maintenance + bonus) - eaten (positive = deficit, negative = surplus)
  */
-function dayBalance(p, { eaten = 0, workout = 0, steps = 0, extra = 0 } = {}) {
+function dayBalance(p, { eaten = 0, workout = 0, steps = 0, extra = 0, workoutMinutes = 0 } = {}) {
   const e = expectedEnergy(p);
   const target = e ? e.calorieTarget : dailyTarget(p);
-  const burned = Math.max(0, n(workout)) + Math.max(0, n(steps));
+  const stepKcal = Math.max(0, n(steps));
+  const overlap = stepOverlapKcal(stepKcal, workoutMinutes, p && p.currentWeightKg);   // steps taken during a logged workout are already in the workout's number
+  const burned = Math.max(0, n(workout)) + stepKcal - overlap;
   const eat = Math.max(0, n(eaten));
   const baseline = e ? e.baselineActivityKcal : burned; // unknown body -> don't award anything we can't justify
   const bonus = e ? Math.max(0, Math.round((burned - baseline) * EXERCISE_CREDIT)) : 0;     // wearables and step formulas over-count, so only part of the extra activity is given back as food
@@ -171,7 +185,7 @@ function dayBalance(p, { eaten = 0, workout = 0, steps = 0, extra = 0 } = {}) {
   const budget = target + bonus + room;
   const net = e ? e.tdee + bonus - eat : null;
   return {
-    target, burned, bonus, extra: room, budget, eaten: eat,
+    target, burned, bonus, extra: room, budget, eaten: eat, stepOverlap: overlap,
     remaining: budget - eat,
     net,
     isDeficit: net === null ? null : net >= 0,
@@ -400,11 +414,148 @@ function weightProgress({ startKg, currentKg, targetKg, paceKgPerWeek = 0.5 } = 
   };
 }
 
+// ------------------------------------------------------------------------------------------------ one workout calorie model
+// sessionKcal() is the ONE number for "what did this workout burn". The server, the website and the phone all call it (this file is copied to each),
+// so a workout shows the same kcal everywhere. It is an ESTIMATE; lifting burns far less than the flat "MET x wall-clock minutes" guess that
+// counted every rest, setup and idle minute at full effort.
+//   kcal = sum over DONE sets of estimateBurn(setMet, kg, setMinutes)     the lifting work, with its prescribed rest (~3 s a rep + 60 s rest)
+//        + warm-up / cool-down items that were done (their dose and MET)
+//        + (counted minutes - modelled minutes - kit minutes, never below 0) at a light MET 2   walking between machines, setup, extra rest
+// REST_MET (1) is still taken off everywhere: resting energy is already in maintenance.
+const REST_SEC = 60, TEMPO_SEC = 3;       // rest after a set, seconds a rep takes
+const LEFTOVER_MET = 2;                   // the minutes the model does not cover (between machines, setup, long rests)
+const PACE_MIN = 2, PACE_MAX = 30, INCLINE_MAX = 40;
+const ISOLATION = /curl|extension|raise|fly|kickback|pushdown|shrug|crunch|twist|wrist|calf|abduction|adduction|pullover|face pull|pec deck|rear delt|woodchopper|pallof|toe touch|hydrant|donkey|svend|superman|bird dog|dead bug/i;
+/** MET (energy intensity) for an exercise, by what it is. Compendium-style values, rounded. Same rules as the Gym log. */
+function metFor(cat, name, unit) {
+  const c = String(cat || '').toLowerCase(), nm = String(name || '').toLowerCase();
+  if (c === 'cardio' || unit === 'min') {
+    if (/burpee|sprint|hiit|battle|boxing|bag|assault|jump rope|sled/.test(nm)) return 9;
+    if (/run/.test(nm)) return 9;
+    if (/stair/.test(nm)) return 8;
+    if (/rowing|swim|stationary bike|bike|cycling/.test(nm)) return /outdoor/.test(nm) ? 7.5 : 7;
+    if (/incline.*walk/.test(nm)) return 5;
+    if (/walk/.test(nm)) return 3.8;
+    if (/elliptical/.test(nm)) return 5;
+    if (/high knees/.test(nm)) return 8;
+    if (/yoga/.test(nm)) return 2.5;
+    if (/stretch/.test(nm)) return 2.3;
+    return 6;
+  }
+  if (unit === 'sec') return /carry/.test(nm) ? 5 : 3; // holds: planks, wall sits, carries
+  if (/swing|thruster|clean|snatch|slam|wall ball|get-up|burpee|jump|box jump/.test(nm)) return 6;
+  if (ISOLATION.test(nm) || c === 'core') return 3.5;
+  return 5; // compound lifts: squat, deadlift, presses, rows, pull-ups, dips
+}
+const cleanIncline = (g) => { const v = Number(g); return Number.isFinite(v) && v > 0 ? Math.min(INCLINE_MAX, Math.round(v * 10) / 10) : 0; };
+/** MET from a treadmill pace (min per km) and incline: ACSM walking / running equations, blended between 6 and 8 km/h. */
+function metForPace(pace, incline = 0) {
+  const v = 60 / pace, m = (v * 1000) / 60;
+  const g = cleanIncline(incline) / 100;
+  const walk = 1 + (0.1 * m + 1.8 * m * g) / 3.5, run = 1 + (0.2 * m + 0.9 * m * g) / 3.5;
+  if (v <= 6) return walk;
+  if (v >= 8) return run;
+  return walk + ((run - walk) * (v - 6)) / 2;
+}
+/** MET for one set: from the pace when a minute-timed set has one, otherwise from what the exercise is. `e` = { cat, name, unit }, `s` = { pace, incline }. */
+const setMet = (e, s) => (e.unit === 'min' && s && s.pace && s.pace >= PACE_MIN ? metForPace(s.pace, s.incline) : metFor(e.cat, e.name, e.unit));
+/** Minutes one set takes, rest included: minutes for cardio, seconds + rest for holds, reps x 3 s + rest for lifts. */
+function setMinutes(unit, s) {
+  const r = Math.max(0, Number(s && s.reps) || 0);
+  if (unit === 'min') return r;
+  if (unit === 'sec') return (r + REST_SEC) / 60;
+  return (r * TEMPO_SEC + REST_SEC) / 60;
+}
+/** "3 min" -> 3, "30 sec" -> 0.5, "10 reps" -> 0.5 (about 3 s a rep), "10 / side" or "30 sec / side" doubles it. Unreadable text counts as 1 minute. */
+function doseMinutes(dose) {
+  const t = String(dose == null ? '' : dose).toLowerCase();
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(min|m\b|sec|s\b|reps?|x)?/);
+  if (!m) return 1;
+  const v = parseFloat(m[1]);
+  const u = m[2] || 'reps';
+  let min = /^m/.test(u) ? v : /^s/.test(u) ? v / 60 : (v * 3) / 60;
+  if (/side|each|leg|arm/.test(t)) min *= 2;
+  return Math.max(0.1, Math.round(min * 100) / 100);
+}
+/** A warm-up / cool-down item: { dose, met? } (a move you typed yourself counts as light activity, MET 3). Minutes and kcal, not rounded. */
+const kitItemMinutes = (item) => (item && Number(item.minutes) > 0 ? Number(item.minutes) : doseMinutes(item && item.dose));
+const kitItemKcal = (item, weightKg) => estimateBurn(item && Number.isFinite(Number(item.met)) ? Number(item.met) : 3, weightKg, kitItemMinutes(item));
+/**
+ * The pieces of a workout's calories. `sets` = the DONE sets: { cat, name, unit ('reps' | 'sec' | 'min'), reps, pace?, incline? }.
+ * `warm` / `cool` = only the items actually done: { dose, met? }. `countedMinutes` = the workout's counted time (idle tail already trimmed).
+ * Returns null when the body weight is not a real number: there is no silent default weight, the caller waits for the profile or uses the last known weight.
+ */
+function sessionKcalParts({ sets = [], kg, countedMinutes = 0, warm = [], cool = [] } = {}) {
+  const w = Number(kg);
+  if (!(w > 0) || !Number.isFinite(w)) return null;
+  let setsKcal = 0, modelledMin = 0;
+  for (const s of Array.isArray(sets) ? sets : []) {
+    if (!(Number(s && s.reps) > 0)) continue;
+    const unit = s.unit === 'min' || s.unit === 'sec' ? s.unit : 'reps';
+    const min = setMinutes(unit, s);
+    setsKcal += estimateBurn(setMet({ cat: s.cat, name: s.name, unit }, s), w, min);
+    modelledMin += min;
+  }
+  const kit = [...(Array.isArray(warm) ? warm : []), ...(Array.isArray(cool) ? cool : [])];
+  const kitMin = kit.reduce((t, x) => t + kitItemMinutes(x), 0);
+  const kitKcal = kit.reduce((t, x) => t + kitItemKcal(x, w), 0);
+  const leftoverMin = Math.max(0, n(countedMinutes) - modelledMin - kitMin);
+  const leftoverKcal = leftoverMin * estimateBurn(LEFTOVER_MET, w, 1);
+  const total = Math.max(0, Math.round(setsKcal + kitKcal + leftoverKcal));
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return { kg: w, total, setsKcal: r1(setsKcal), kitKcal: r1(kitKcal), leftoverKcal: r1(leftoverKcal), modelledMin: r1(modelledMin), kitMin: r1(kitMin), leftoverMin: r1(leftoverMin) };
+}
+/** Whole-number kcal for a workout, or null when the body weight is unknown (see sessionKcalParts). */
+function sessionKcal(input) { const p = sessionKcalParts(input); return p ? p.total : null; }
+
+// ------------------------------------------------------------------------------------------------ one estimate for a PLANNED day (minutes and kcal come from the same numbers)
+// Same per-set model as sessionKcal (set by set, with its rest), plus the warm-up and cool-down items of the day. Used by the web plan builder, the phone's
+// Plan / Today / day overview, and the server, so a planned day shows the same minutes and kcal everywhere.
+// Warm-up / cool-down moves from the plan kit, by id: their intensity (MET). A move that is not in the table (one you typed yourself) counts as light activity, MET 3.
+const KIT_MET = { 'wu-walk': 3.8, 'wu-bike': 4, 'wu-arm-circles': 2.8, 'wu-shoulder-rolls': 2.5, 'wu-scap-pushup': 3, 'wu-band-pullapart': 3, 'wu-cat-cow': 2.5, 'wu-thoracic': 2.5, 'wu-hip-circles': 2.8, 'wu-leg-swings': 3, 'wu-bw-squat': 3.5, 'wu-glute-bridge': 3, 'wu-lunge': 3.8, 'wu-ankle-rocks': 2.5, 'wu-inchworm': 3.5, 'wu-marching': 3.8, 'cd-chest': 2.3, 'cd-shoulder': 2.3, 'cd-triceps': 2.3, 'cd-biceps': 2.3, 'cd-lat': 2.3, 'cd-quad': 2.3, 'cd-ham': 2.3, 'cd-glute': 2.3, 'cd-calf': 2.3, 'cd-hipflexor': 2.3, 'cd-childs': 2, 'cd-walk': 3, 'cd-breath': 1.5 };
+const kitMetOf = (id) => (Object.prototype.hasOwnProperty.call(KIT_MET, id) ? KIT_MET[id] : 3);
+/** Middle of a rep range: "8-12" -> 10, "30" -> 30, 12 -> 12. */
+function repsMid(raw) {
+  const m = String(raw == null ? '' : raw).match(/(\d{1,3})\s*(?:[-\u2013]\s*(\d{1,3}))?/);
+  if (!m) return 10;
+  const lo = parseInt(m[1], 10), hi = m[2] ? parseInt(m[2], 10) : lo;
+  return Math.max(1, Math.round((lo + hi) / 2));
+}
+const kitMetFor = (x) => (x && Number.isFinite(Number(x.met)) ? Number(x.met) : kitMetOf(x && x.id));
+/**
+ * `main` = [{ cat, name, unit ('reps' | 'sec' | 'min'), sets, reps }], `warm` / `cool` = [{ id?, dose, met? }], `kg` = body weight.
+ * The minutes never need a weight. kcal values are null until the body weight is a real number (the screens show "calculating", never a 70 kg number).
+ */
+function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
+  const w = Number(kg), hasKg = Number.isFinite(w) && w > 0;
+  let mainMin = 0, mainK = 0;
+  for (const it of Array.isArray(main) ? main : []) {
+    if (!it) continue;
+    const unit = it.unit === 'min' || it.unit === 'sec' ? it.unit : 'reps';
+    const sets = Math.max(1, Math.round(Number(it.sets)) || 3), reps = repsMid(it.reps);
+    const min = setMinutes(unit, { reps });
+    mainMin += sets * min;
+    if (hasKg) mainK += sets * estimateBurn(setMet({ cat: it.cat, name: it.name, unit }, {}), w, min);
+  }
+  const kit = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map((x) => ({ min: kitItemMinutes(x), met: kitMetFor(x) }));
+  const wk = kit(warm), ck = kit(cool);
+  const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  const wMin = sum(wk, (x) => x.min), cMin = sum(ck, (x) => x.min);
+  const k = (a) => (hasKg ? sum(a, (x) => estimateBurn(x.met, w, x.min)) : null);
+  const r = (v) => (v == null ? null : Math.round(v));
+  const wK = k(wk), cK = k(ck), mK = hasKg ? mainK : null;
+  return {
+    warmMin: Math.round(wMin), mainMin: Math.round(mainMin), coolMin: Math.round(cMin), totalMin: Math.round(wMin + mainMin + cMin),
+    warmKcal: r(wK), mainKcal: r(mK), coolKcal: r(cK), totalKcal: hasKg ? Math.round(wK + mK + cK) : null,
+  };
+}
+
 export {
   proteinRangeAt, maxSafeWeeklyLossKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
   activityLevelOf, autoMultiplierOf, calorieFloorOf,
   EXERCISE_CREDIT, ACTIVITY_MULTIPLIER, KCAL_PER_KG, KCAL_PER_STEP_PER_KG, DEFAULT_TARGET,
   bmr, goalDirection, expectedEnergy, dailyTarget, dayBalance,
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,
+  REST_SEC, TEMPO_SEC, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
   resolveTargets, weightProgress, kcalFromMacros, macroMismatch,
 };

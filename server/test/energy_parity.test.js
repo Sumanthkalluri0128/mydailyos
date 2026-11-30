@@ -24,3 +24,46 @@ test('web client energy model == server energy model (fixtures + 3000 random peo
     assert.equal(JSON.stringify([web.expectedEnergy(p), web.dayBalance(p, day), web.dailyTarget(p)]), JSON.stringify([server.expectedEnergy(p), server.dayBalance(p, day), server.dailyTarget(p)]));
   }
 });
+
+// ---- the workout calorie model (sessionKcal) must be the same code and the same numbers on the server, the website and the phone ----
+const fs = require('fs');
+const sk = require('./fixtures/session-kcal-fixtures.json');
+const MODEL_START = '// ------------------------------------------------------------------------------------------------ one workout calorie model';
+const modelBlock = (file) => { const t = fs.readFileSync(file, 'utf8'); const i = t.indexOf(MODEL_START); assert.ok(i > 0, `${file} has no workout calorie model`); return t.slice(i, t.indexOf('\nexport {', i) > 0 ? t.indexOf('\nexport {', i) : t.indexOf('\nmodule.exports', i)); };
+
+test('workout calorie model: the SAME source text in the server, web and phone copies', () => {
+  const srv = modelBlock(path.join(__dirname, '../lib/energy.js'));
+  assert.equal(modelBlock(path.join(__dirname, '../../client/src/utils/energy.js')), srv);
+  const phone = path.join(__dirname, '../../../MyDailyOSMobile/src/utils/energy.ts');           // only when the phone project sits next to the web one (the monorepo); tools/syncShared.mjs --check covers it otherwise
+  if (fs.existsSync(phone)) assert.equal(modelBlock(phone), srv);
+  const shared = path.join(__dirname, '../../repo-root-packages/shared/src/energy.js');
+  if (fs.existsSync(shared)) assert.equal(modelBlock(shared), srv);
+});
+
+test('workout calorie model: web == server on the fixtures and on 3000 random workouts', async () => {
+  const web = await import(pathToFileURL(path.join(__dirname, '../../client/src/utils/energy.js')).href);
+  const same = (a, b, name) => assert.equal(JSON.stringify(a), JSON.stringify(b), name);
+  for (const c of [sk.userSession, ...sk.cases]) same(web.sessionKcalParts(c), server.sessionKcalParts(c), c.name);
+  assert.equal(server.sessionKcal(sk.userSession), sk.userSession.expect.total);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cats = ['Chest', 'Back', 'Legs', 'Core', 'Cardio', 'Full Body', ''], names = ['Bench Press', 'Biceps Curl', 'Plank', 'Farmer Carry', 'Kettlebell Swing', 'Treadmill Run', 'Walking', 'Cable Crunch', 'Goblet Squat', 'Jump Rope'], units = ['reps', 'sec', 'min'];
+  for (let i = 0; i < 3000; i++) {
+    const sets = Array.from({ length: Math.floor(rnd() * 14) }, () => { const unit = units[Math.floor(rnd() * 3)]; return { cat: cats[Math.floor(rnd() * cats.length)], name: names[Math.floor(rnd() * names.length)], unit, reps: Math.floor(rnd() * 40), ...(unit === 'min' && rnd() < 0.5 ? { pace: 3 + rnd() * 9, incline: Math.floor(rnd() * 12) } : {}) }; });
+    const kit = () => Array.from({ length: Math.floor(rnd() * 4) }, () => ({ dose: ['30 sec', '1 min', '10 reps / side', '3 min'][Math.floor(rnd() * 4)], ...(rnd() < 0.7 ? { met: 1.5 + rnd() * 3 } : {}) }));
+    const input = { sets, kg: rnd() < 0.05 ? 0 : 40 + rnd() * 90, countedMinutes: rnd() * 120, warm: kit(), cool: kit() };
+    same(web.sessionKcalParts(input), server.sessionKcalParts(input), `random ${i}`);
+    same(web.sessionKcal(input), server.sessionKcal(input), `random total ${i}`);
+  }
+});
+
+test('planned day estimate: web == server on 2000 random plan days (and the kit table is the same)', async () => {
+  const web = await import(pathToFileURL(path.join(__dirname, '../../client/src/utils/energy.js')).href);
+  assert.deepEqual(web.KIT_MET, server.KIT_MET);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const units = ['reps', 'sec', 'min'], names = ['Bench Press', 'Plank', 'Treadmill Run', 'Biceps Curl', 'Walking', 'Farmer Carry'], reps = ['8-12', '10', '45', '20', '', '3x']; const ids = [...Object.keys(server.KIT_MET), 'typed-by-hand'];
+  const kit = () => Array.from({ length: Math.floor(rnd() * 4) }, () => ({ id: ids[Math.floor(rnd() * ids.length)], dose: ['30 sec', '3 min', '10 / side', '1 min'][Math.floor(rnd() * 4)] }));
+  for (let i = 0; i < 2000; i++) {
+    const input = { main: Array.from({ length: Math.floor(rnd() * 8) }, () => ({ cat: ['Chest', 'Cardio', 'Core', ''][Math.floor(rnd() * 4)], name: names[Math.floor(rnd() * names.length)], unit: units[Math.floor(rnd() * 3)], sets: Math.floor(rnd() * 6), reps: reps[Math.floor(rnd() * reps.length)] })), warm: kit(), cool: kit(), kg: rnd() < 0.1 ? 0 : 45 + rnd() * 70 };
+    assert.equal(JSON.stringify(web.plannedDayEstimate(input)), JSON.stringify(server.plannedDayEstimate(input)), `random ${i}`);
+  }
+});

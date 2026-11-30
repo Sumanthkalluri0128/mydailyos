@@ -15,7 +15,7 @@ const { planSync } = require('../lib/gymSync');
 const mongoose = require('mongoose');
 const { parseCursor, applyCursor, pageSize, finishPage } = require('../lib/paginate');
 const { s, body } = require('../lib/schema');
-const { estimateBurn } = require('../lib/energy');
+const { estimateBurn, stepOverlapKcal } = require('../lib/energy');
 const { addDays, todayUtc } = require('../lib/dates');
 const router = express.Router();
 router.use(requireAuth);
@@ -71,6 +71,7 @@ router.get('/summary', wrap(async (req, res) => {
       caloriesBurned: workoutCalories + fromSteps,
       workoutCalories,
       stepCalories: fromSteps,
+      stepOverlap: stepOverlapKcal(fromSteps, logs.reduce((s, x) => s + x.durationMinutes, 0), weight),   // steps counted during a logged workout are already in its calories
       steps: stepCount,
       stepDistanceKm: stepDistanceKm(stepCount),
       totalMinutes: logs.reduce((s, x) => s + x.durationMinutes, 0),

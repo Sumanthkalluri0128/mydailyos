@@ -6,7 +6,7 @@
 //   * suggestWarmCool(): picks warm-up and cool-down moves that match the muscles in the main workout.
 //   * TEMPLATES: ready-made plans built the way a coach would: every training day = warm-up, main workout, cool-down.
 import { entryKcal, setMinutes } from "./gymMath.js";
-import { estimateBurn } from "./energy";
+import { estimateBurn, plannedDayEstimate } from "./energy";
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -66,10 +66,14 @@ export function doseMinutes(dose) {
 }
 
 export const kitMinutes = (item) => doseMinutes(item && item.dose);
-export function kitKcal(item, bodyKg = 70) {
+const realKg = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+/** kcal of one warm-up / cool-down item, or null until the body weight is a real number (nothing is guessed: no 70 kg). */
+export function kitKcal(item, bodyKg) {
+  const kg = realKg(bodyKg);
+  if (!kg) return null;
   const lib = KIT_BY_ID.get(item && item.id);
   const met = lib ? lib.met : 3; // a move you typed yourself counts as light activity
-  return Math.round(estimateBurn(met, num(bodyKg, 70), kitMinutes(item)));
+  return Math.round(estimateBurn(met, kg, kitMinutes(item)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the main workout
@@ -87,30 +91,27 @@ const entryOf = (item, lib) => {
   const reps = repsMid(item.reps);
   return { cat: item.cat || l.cat || "", name: item.name, unit, sets: Array.from({ length: Math.max(1, num(item.sets, 3)) }, () => ({ kg: 0, reps })) };
 };
-export const mainKcal = (item, bodyKg = 70, lib) => entryKcal(entryOf(item, lib), num(bodyKg, 70));
+export const mainKcal = (item, bodyKg, lib) => (realKg(bodyKg) ? entryKcal(entryOf(item, lib), realKg(bodyKg)) : null);
 export function mainMinutes(item, lib) {
   const e = entryOf(item, lib);
   return Math.round(e.sets.reduce((n, s) => n + setMinutes(e.unit, s), 0) * 10) / 10;
 }
 
 /**
- * Minutes and kcal for one plan day. `lookup(id, item)` returns the library record (for the unit and category) or null.
- * Calories are an estimate (MET based). Real burn depends on effort, rest and fitness.
+ * Minutes and kcal for one plan day (warm-up + main workout + cool-down). `lookup(id, item)` returns the library record (for the unit and category) or null.
+ * The maths is energy.plannedDayEstimate: the SAME code the phone runs, so a planned day shows the same minutes and kcal on both.
+ * Calories are an estimate (MET based). The minutes need no weight; every kcal value is null until `bodyKg` is a real number (show "calculating", never a guess).
  */
-export function dayEstimate(day, bodyKg = 70, lookup = () => null) {
+export function dayEstimate(day, bodyKg, lookup = () => null) {
   const d = day || {};
-  const warm = d.warm || [], cool = d.cool || [], main = d.items || [];
-  const wMin = warm.reduce((n, x) => n + kitMinutes(x), 0), cMin = cool.reduce((n, x) => n + kitMinutes(x), 0);
-  const mMin = main.reduce((n, x) => n + mainMinutes(x, lookup(x.id, x)), 0);
-  const wK = warm.reduce((n, x) => n + kitKcal(x, bodyKg), 0), cK = cool.reduce((n, x) => n + kitKcal(x, bodyKg), 0);
-  const mK = main.reduce((n, x) => n + mainKcal(x, bodyKg, lookup(x.id, x)), 0);
-  const r = (v) => Math.round(v);
-  return {
-    warmMin: r(wMin), mainMin: r(mMin), coolMin: r(cMin), totalMin: r(wMin + mMin + cMin),
-    warmKcal: r(wK), mainKcal: r(mK), coolKcal: r(cK), totalKcal: r(wK + mK + cK),
-  };
+  const main = (d.items || []).map((x) => { const lib = lookup(x.id, x) || {}; return { cat: x.cat || lib.cat || "", name: x.name, unit: unitOf(x.unit || lib.unit), sets: x.sets, reps: x.reps }; });
+  return plannedDayEstimate({ main, warm: d.warm || [], cool: d.cool || [], kg: bodyKg });
 }
-export const weekKcal = (plan, bodyKg, lookup) => (plan ? plan.days.filter((d) => d.items.length).reduce((n, d) => n + dayEstimate(d, bodyKg, lookup).totalKcal, 0) : 0);
+export const weekKcal = (plan, bodyKg, lookup) => {
+  if (!plan) return 0;
+  const days = plan.days.filter((d) => d.items.length).map((d) => dayEstimate(d, bodyKg, lookup).totalKcal);
+  return days.some((v) => v == null) ? null : days.reduce((n, v) => n + v, 0);
+};
 
 // ---------------------------------------------------------------------------------------------------------------- warm-up and cool-down that fit the main workout
 const GROUPS = ["chest", "back", "shoulders", "arms", "legs", "glutes", "core", "cardio"];

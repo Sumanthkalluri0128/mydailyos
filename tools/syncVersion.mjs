@@ -10,6 +10,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error(`version.json: "${version}
 const check = process.argv.includes('--check');
 const targets = [
   ['web/package.json', (j) => { j.version = version; }, (j) => j.version],
+  ['packages/shared/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['web/client/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['web/server/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['mobile/MyDailyOSMobile/package.json', (j) => { j.version = version; }, (j) => j.version],

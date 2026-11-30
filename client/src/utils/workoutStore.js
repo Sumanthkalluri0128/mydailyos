@@ -3,7 +3,7 @@
 // Only load/save at the bottom touch localStorage. Data is per person: the key carries the signed-in email.
 import { PLAN_ID, SMART_ID, DAYS, dowOf } from "../data/workoutPlan.js";
 import { CUSTOM_SOURCE, cleanPlans } from "./customPlans.js";
-import { estimateBurn, sessionMet } from "./energy";
+import { estimateBurn, sessionMet, sessionKcal } from "./energy";
 import { cleanPending } from "./sessionDelete.js";
 import { cleanFailed } from "./syncRun.js";
 import { convertWeight, loadOf, setFields } from "./exerciseLoad.js";
@@ -180,11 +180,58 @@ export function newActive(day, { week, sessions, swaps, today, modes, now = Date
     }
   }
   // A smart day can change under you (the week slides) and a personal plan can be edited or deleted mid-workout, so the session keeps its own copy of the day it started from.
-  return { id: `ws-${now.toString(36)}`, dayId: day.id, date: today, startedAt: now, pausedMs: 0, pausedAt: 0, sets, checks, choices, modes: chosen, skipped: {}, step: 0, pain: [], ...(day.source === SMART_ID || day.source === CUSTOM_SOURCE ? { day } : {}) };
+  return { id: `ws-${now.toString(36)}`, dayId: day.id, date: today, startedAt: now, lastActiveAt: now, pausedMs: 0, pausedAt: 0, sets, checks, choices, modes: chosen, skipped: {}, step: 0, pain: [], ...(day.source === SMART_ID || day.source === CUSTOM_SOURCE ? { day } : {}) };
 }
 
 /** Seconds on the clock, excluding paused time. */
 export const elapsedSec = (a, now = Date.now()) => Math.max(0, Math.floor((((a.pausedAt || now) - a.startedAt) - (a.pausedMs || 0)) / 1000));
+
+/** No taps for this long before Finish means the workout was left running and forgotten. */
+export const IDLE_GAP_MS = 2 * 60 * 60 * 1000;
+/** Time still counted after the last tap of a forgotten workout (the set being done when the device was put down). */
+export const IDLE_GRACE_MS = 10 * 60 * 1000;
+/** Longest workout the server accepts (the Smart plan stores minutes up to 600). */
+export const MAX_SESSION_SEC = 600 * 60;
+/** The moment a workout really ended: "now", unless nothing was touched for IDLE_GAP_MS, then the last tap plus a short grace. A paused workout is left alone; one saved before this stamp existed is never trimmed. */
+export const countedEnd = (a, now = Date.now()) => (a.lastActiveAt && !a.pausedAt && now - a.lastActiveAt > IDLE_GAP_MS ? a.lastActiveAt + IDLE_GRACE_MS : now);
+/** Seconds to save: real time minus pauses, minus a forgotten tail, never above what the server accepts. */
+export const countedSec = (a, now = Date.now()) => Math.min(MAX_SESSION_SEC, elapsedSec(a, countedEnd(a, now)));
+
+/**
+ * What the shared calorie model (energy.sessionKcal) needs from a running workout: the DONE sets (category, name, unit, reps) and the warm-up / cool-down items
+ * that were ticked (dose + MET). Same alternatives (swaps) as finishActive, so the summary and the saved record cannot disagree.
+ */
+export function kcalInputs(active, day, swaps) {
+  const sets = [], warm = [], cool = [];
+  for (const b of day.blocks) {
+    if (b.type === "sets") {
+      for (const base of b.items) {
+        if (active.skipped[base.id]) continue;
+        const alt = swaps && swaps[base.id] ? base.alts.find((x) => x.id === swaps[base.id]) : null;
+        const named = alt ? { ...base, ...alt } : base;
+        const cat = named.cat || ((named.targets || []).includes("core") ? "core" : (named.targets || []).includes("cardio") ? "cardio" : "");
+        for (const s of (active.sets[base.id] || []).filter((x) => x.done)) sets.push({ cat, name: named.name, unit: named.timed ? "sec" : "reps", reps: Number(s.r) || 0 });
+      }
+    } else if (b.type === "check" && (b.id === "warm" || b.id === "cool")) {
+      for (const it of b.items) if (active.checks && active.checks[it.id]) (b.id === "warm" ? warm : cool).push({ dose: it.dose, met: it.met });
+    }
+  }
+  return { sets, warm, cool };
+}
+/** The exercises a running or finished workout actually TRAINED, for the muscle pictures: only ticked sets, `sets` = how many. */
+export function trainedExercises(active, day, swaps) {
+  const by = new Map();
+  for (const s of kcalInputs(active, day, swaps).sets) { const e = by.get(s.name) || { name: s.name, cat: s.cat, sets: 0 }; e.sets += 1; by.set(s.name, e); }
+  return [...by.values()];
+}
+/** The same for a SAVED record (History): the exercises with ticked sets. */
+export const recordExercises = (rec) => ((rec && rec.exercises) || []).map((e) => ({ name: e.name, sets: (e.sets || []).filter((x) => x.done !== false).length })).filter((e) => e.sets > 0);
+
+/** Kcal of a running or finished workout from the ONE shared model. null when the body weight is not a real number (nothing is guessed). */
+export function activeKcal(active, day, { swaps, weightKg, now = Date.now() }) {
+  const { sets, warm, cool } = kcalInputs(active, day, swaps);
+  return sessionKcal({ sets, kg: Number(weightKg), countedMinutes: countedSec(active, now) / 60, warm, cool });
+}
 
 /** Turn the active session into a saved record (only ticked sets are kept). */
 export function finishActive(active, day, { swaps, weightKg, feel, notes, now = Date.now() }) {
@@ -203,12 +250,12 @@ export function finishActive(active, day, { swaps, weightKg, feel, notes, now = 
       }
     }
   }
-  const minutes = Math.max(1, Math.round(elapsedSec(active, now) / 60));
+  const minutes = Math.max(1, Math.round(countedSec(active, now) / 60));
   const items = day.blocks.flatMap((b) => (b.type === "check" ? b.items : b.type === "options" ? b.options.flatMap((o) => o.items) : []));
   return {
     id: active.id, planId: day.source === SMART_ID ? SMART_ID : day.source === CUSTOM_SOURCE && day.planId ? day.planId : PLAN_ID, date: active.date, dayId: day.id, title: `Day ${day.n}: ${day.title}`, startedAt: active.startedAt,
     ...(day.source === SMART_ID ? { sessionId: day.sessionId || "", way: day.way || "gym", pain: active.pain || [] } : {}),
-    minutes, kcal: estimateKcal(day, minutes, weightKg), feel: feel || "", notes: String(notes || "").slice(0, 300),
+    minutes, kcal: activeKcal(active, day, { swaps, weightKg, now }) ?? 0, feel: feel || "", notes: String(notes || "").slice(0, 300),
     exercises, checks: Object.values(active.checks).filter(Boolean).length, checksTotal: items.length,
   };
 }

@@ -204,7 +204,7 @@ const MUSCLES = ["chest", "back", "shoulders", "arms", "core", "legs", "glutes"]
  * `lookup(id, item)` returns the library exercise (with its photo, steps and alternatives) or null for an exercise the library does not know.
  * A day with no exercise is a rest day, so the week strip, the streak and Today keep working.
  */
-export function customToDays(plan, lookup = () => null, bodyKg = 70) {
+export function customToDays(plan, lookup = () => null, bodyKg) {   // bodyKg: the real weight. day.kcal is null until it is known (the page shows "…"), never a 70 kg guess
   if (!plan) return [];
   return plan.days.map((d) => {
     const base = { n: d.dow, dow: d.dow, short: SHORT[d.dow - 1], id: `${plan.id}-d${d.dow}`, source: CUSTOM_SOURCE, planId: plan.id, level: "Your plan" };
@@ -224,7 +224,7 @@ export function customToDays(plan, lookup = () => null, bodyKg = 70) {
       const t = (lib.targets && lib.targets.length ? lib.targets : ["core"]).slice();
       t.forEach((x) => targets.add(x));
       return {
-        id: it.id, name: it.name, sets: it.sets, reps: r.label, repsMin: r.lo, repsMax: r.hi, rest: lib.rest || 75,
+        id: it.id, name: it.name, cat: it.cat || lib.cat || "", sets: it.sets, reps: r.label, repsMin: r.lo, repsMax: r.hi, rest: lib.rest || 75,
         targets: t, helpers: lib.helpers || [], kind: lib.kind || "", fig: lib.fig || (lib.id || ""), slot: lib.slot || "",
         main: false, // never "+1 set from week 5": a personal plan keeps exactly the sets you chose
         bw: !!lib.bw, timed: !!lib.timed, perSide: !!lib.perSide, unit: lib.unit || "", // (these four were swallowed by the comment above: plank ran as reps, bodyweight moves asked for kg)
@@ -234,7 +234,7 @@ export function customToDays(plan, lookup = () => null, bodyKg = 70) {
     const muscles = MUSCLES.filter((m) => targets.has(m));
     const est = dayEstimate(d, bodyKg, lookup);
     // warm-up and cool-down are tick-off blocks (the same shape the classic plan uses), so Today and the live workout show them with steps
-    const checks = (list, prefix) => list.map((k) => { const lib = kitById(k.id) || {}; return { id: `${plan.id}-${prefix}-${k.id}`, name: k.name, dose: k.dose, targets: ["mobility"], fig: "", slot: "", steps: lib.steps || [], avoid: "", alts: [], kind: "" }; });
+    const checks = (list, prefix) => list.map((k) => { const lib = kitById(k.id) || {}; return { id: `${plan.id}-${prefix}-${k.id}`, name: k.name, dose: k.dose, met: lib.met, targets: ["mobility"], fig: "", slot: "", steps: lib.steps || [], avoid: "", alts: [], kind: "" }; });
     const blocks = [];
     if (d.warm.length) blocks.push({ id: "warm", type: "check", title: "Warm-up", minutes: `${Math.max(1, est.warmMin)} min`, items: checks(d.warm, "w") });
     blocks.push({ id: "main", type: "sets", title: "Main workout", items });

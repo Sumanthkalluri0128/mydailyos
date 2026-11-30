@@ -497,3 +497,12 @@
 .lt-spark { width: 100%; max-width: 320px; height: 54px; }
 .lt-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .lt-table th, .lt-table td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--wp-line); }
+
+/* muscle picture strip (Today card, History cards, workout summary): small, fixed ratio so nothing jumps; the pictures have their own dark background so dark and light themes both read */
+.mm-strip { display: grid; gap: 6px; margin: 10px 0; }
+.mm-strip-pics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mm-strip .mm-shot { flex: 1 1 calc(50% - 8px); max-width: 220px; }
+.mm-strip.compact .mm-shot { flex: 0 0 120px; }
+.mm-strip-line { flex: 1 1 120px; }
+.mm-strip-legend { display: flex; gap: 12px; font-size: .72rem; color: var(--muted, #8a93a6); }
+.mm-strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }

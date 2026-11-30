@@ -9,7 +9,7 @@ const Task = require('../models/Task');
 const HabitLog = require('../models/HabitLog');
 const { enumerate } = require('./dates');
 const { stepCalories, stepsByDate, profileWeight } = require('./steps');
-const { macroMismatch } = require('./energy');
+const { macroMismatch, stepOverlapKcal } = require('./energy');
 
 const VISIBLE_TASK = { skipped: { $ne: true } };
 
@@ -164,6 +164,8 @@ async function getDayDetails(userId, date) {
       steps: stepMap.get(date) || 0,
       stepCalories: stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight),
       caloriesBurned: sum(exercise, (x) => x.caloriesBurned) + stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight),
+      // steps counted during a logged workout are already in that workout's calories: this much of stepCalories is not extra (energy.stepOverlapKcal)
+      stepOverlap: stepOverlapKcal(stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight), sum(exercise, (x) => x.durationMinutes), weight.length ? Number(weight[0].weightKg) : fallbackWeight),
       weightKg: weight.length ? Number(weight[0].weightKg) : null,
     },
   };

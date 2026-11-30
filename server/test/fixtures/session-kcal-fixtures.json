@@ -1,0 +1,295 @@
+{
+ "_about": "One workout, three apps: the same sessionKcal input must give the same number on the server, the website and the phone. Copy kept identical in server/test/fixtures, client/src/utils and the phone's utils/__tests__.",
+ "userSession": {
+  "name": "76 min / 25 sets / 78.7 kg (the screenshot workout: was 416 kcal with the flat MET)",
+  "kg": 78.7,
+  "countedMinutes": 76,
+  "sets": [
+   {
+    "cat": "Chest",
+    "name": "Barbell Bench Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Chest",
+    "name": "Barbell Bench Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Chest",
+    "name": "Barbell Bench Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Back",
+    "name": "Lat Pulldown",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Back",
+    "name": "Lat Pulldown",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Back",
+    "name": "Lat Pulldown",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Chest",
+    "name": "Incline Dumbbell Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Chest",
+    "name": "Incline Dumbbell Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Chest",
+    "name": "Incline Dumbbell Press",
+    "unit": "reps",
+    "reps": 8
+   },
+   {
+    "cat": "Back",
+    "name": "Chest-Supported Row",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Back",
+    "name": "Chest-Supported Row",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Back",
+    "name": "Chest-Supported Row",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Dumbbell Shoulder Press",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Dumbbell Shoulder Press",
+    "unit": "reps",
+    "reps": 10
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Lateral Raise",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Lateral Raise",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Lateral Raise",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Shoulders",
+    "name": "Lateral Raise",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Arms",
+    "name": "Triceps Pushdown",
+    "unit": "reps",
+    "reps": 12
+   },
+   {
+    "cat": "Arms",
+    "name": "Triceps Pushdown",
+    "unit": "reps",
+    "reps": 12
+   },
+   {
+    "cat": "Arms",
+    "name": "Biceps Curl",
+    "unit": "reps",
+    "reps": 12
+   },
+   {
+    "cat": "Arms",
+    "name": "Biceps Curl",
+    "unit": "reps",
+    "reps": 12
+   },
+   {
+    "cat": "Core",
+    "name": "Cable Crunch",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Core",
+    "name": "Cable Crunch",
+    "unit": "reps",
+    "reps": 15
+   },
+   {
+    "cat": "Core",
+    "name": "Cable Crunch",
+    "unit": "reps",
+    "reps": 15
+   }
+  ],
+  "warm": [],
+  "cool": [],
+  "expect": {
+   "total": 227,
+   "setsKcal": 176.6,
+   "leftoverKcal": 50.9,
+   "modelledMin": 39.1,
+   "leftoverMin": 36.9,
+   "range": [
+    215,
+    260
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "no sets, 10 min of mobility",
+   "kg": 80,
+   "countedMinutes": 10,
+   "sets": [],
+   "warm": [],
+   "cool": []
+  },
+  {
+   "name": "counted time shorter than the modelled time: no leftover",
+   "kg": 70,
+   "countedMinutes": 5,
+   "sets": [
+    {
+     "cat": "Legs",
+     "name": "Back Squat",
+     "unit": "reps",
+     "reps": 5
+    },
+    {
+     "cat": "Legs",
+     "name": "Back Squat",
+     "unit": "reps",
+     "reps": 5
+    },
+    {
+     "cat": "Legs",
+     "name": "Back Squat",
+     "unit": "reps",
+     "reps": 5
+    },
+    {
+     "cat": "Legs",
+     "name": "Back Squat",
+     "unit": "reps",
+     "reps": 5
+    },
+    {
+     "cat": "Legs",
+     "name": "Back Squat",
+     "unit": "reps",
+     "reps": 5
+    }
+   ],
+   "warm": [],
+   "cool": []
+  },
+  {
+   "name": "holds and cardio with a pace",
+   "kg": 65,
+   "countedMinutes": 40,
+   "sets": [
+    {
+     "cat": "Core",
+     "name": "Plank",
+     "unit": "sec",
+     "reps": 45
+    },
+    {
+     "cat": "Cardio",
+     "name": "Treadmill Walk",
+     "unit": "min",
+     "reps": 20,
+     "pace": 9,
+     "incline": 3
+    },
+    {
+     "cat": "Cardio",
+     "name": "Stationary Bike",
+     "unit": "min",
+     "reps": 10
+    }
+   ],
+   "warm": [],
+   "cool": []
+  },
+  {
+   "name": "warm-up and cool-down items",
+   "kg": 78.7,
+   "countedMinutes": 60,
+   "sets": [
+    {
+     "cat": "Chest",
+     "name": "Barbell Bench Press",
+     "unit": "reps",
+     "reps": 8
+    },
+    {
+     "cat": "Chest",
+     "name": "Barbell Bench Press",
+     "unit": "reps",
+     "reps": 8
+    },
+    {
+     "cat": "Chest",
+     "name": "Barbell Bench Press",
+     "unit": "reps",
+     "reps": 8
+    }
+   ],
+   "warm": [
+    {
+     "dose": "3 min",
+     "met": 3.5
+    },
+    {
+     "dose": "10 reps / side",
+     "met": 2.8
+    }
+   ],
+   "cool": [
+    {
+     "dose": "30 sec / side",
+     "met": 2.3
+    },
+    {
+     "dose": "1 min"
+    }
+   ]
+  }
+ ]
+}

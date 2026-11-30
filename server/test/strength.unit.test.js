@@ -211,6 +211,18 @@ test('workout logs: duration estimated from sets, calories from MET, bad sets dr
   ] });
   assert.strictEqual(logs[0].sets.length, 3); assert.strictEqual(logs[0].sets[2].weightKg, 0);
   assert.strictEqual(logs[0].durationMinutes, 5); // 3 sets x 90 s = 4.5 min, rounded
-  assert.strictEqual(Math.round(logs[0].caloriesBurned), Math.round((5 - 1) * 3.5 * 70 / 200 * 5)); // net of resting: (MET - 1)
+  // v82: sets go through the shared model (3 sets x (5 reps x 3 s + 60 s rest) at MET 5, net of resting) = 18 kcal; the old flat MET 5 x 5 min said 24
+  assert.strictEqual(Math.round(logs[0].caloriesBurned), Math.round(3 * (5 - 1) * 3.5 * 70 / 200 * 1.25));
+  assert.strictEqual(Math.round(logs[1].caloriesBurned), Math.round((3.8 - 1) * 3.5 * 70 / 200 * 4)); // a timed activity with no sets keeps its catalogue MET x minutes
   assert.strictEqual(logs[1].durationMinutes, 4); assert.strictEqual(logs[1].clientId, 'c1#1');
 });
+
+test('workout logs: no weight gives 0 (nothing guessed); a given duration adds only the light leftover', () => {
+  const none = buildLogs({ userId: 'u', date: '2026-10-21', weightKg: 0, items: [{ activityId: 'a', activityName: 'Squat', met: 5, sets: [{ reps: 5, weightKg: 60 }] }] });
+  assert.strictEqual(none[0].caloriesBurned, 0);
+  const long = buildLogs({ userId: 'u', date: '2026-10-21', weightKg: 70, items: [{ activityId: 'a', activityName: 'Squat', met: 5, durationMinutes: 30, sets: [{ reps: 5, weightKg: 60 }, { reps: 5, weightKg: 60 }, { reps: 5, weightKg: 60 }] }] });
+  const sets = 3 * (5 - 1) * 3.5 * 70 / 200 * 1.25, left = (30 - 3.75) * (2 - 1) * 3.5 * 70 / 200;
+  assert.strictEqual(Math.round(long[0].caloriesBurned), Math.round(sets + left));
+  assert.ok(long[0].caloriesBurned < (5 - 1) * 3.5 * 70 / 200 * 30 * 0.5);   // far below the old flat MET x 30 min
+});
+

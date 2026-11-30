@@ -15,7 +15,7 @@ import { currentOwner } from "../utils/cacheOwner";
 import { notify } from "../utils/notify";
 import { confirmAction } from "../utils/confirm";
 import { DAYS, GUIDE, PLAN, SMART_ID, FILTERS, MUSCLE_LABEL, dayById, findExercise, libraryList } from "../data/workoutPlan";
-import { addDays, fromStr, inRange, loadState, mondayOf, newActive, phaseFor, saveState, streak, summarize, totalsOfDay, volumeOf, weekNumber, weekStrip, elapsedSec } from "../utils/workoutStore";
+import { addDays, fromStr, inRange, loadState, mondayOf, newActive, phaseFor, saveState, streak, summarize, totalsOfDay, volumeOf, weekNumber, weekStrip, elapsedSec, recordExercises } from "../utils/workoutStore";
 import { findInDays, mergeLibrary, programToDays, sessionPayload, smartPhase, smartProgression, smartStrip, variantDay } from "../utils/unifiedPlan";
 import useSmartPlan, { smartUsable } from "../utils/useSmartPlan";
 import { dropQueued } from "../offline/offlineApi";
@@ -28,6 +28,8 @@ import AdaptCard from "../components/workout/AdaptCard";
 import BodyPlanPage from "./BodyPlanPage";
 import PersonalPlans from "../components/workout/PersonalPlans";
 import MuscleWeek from "../components/workout/MuscleMap";
+import MuscleStrip from "../components/workout/MuscleStrip";
+import { dayExercises } from "../utils/muscleMap";
 import LiftTracker from "../components/workout/LiftTracker";
 import { customIdOf, customToDays, sourceFor } from "../utils/customPlans";
 import { lookupExercise } from "../utils/exerciseLookup";
@@ -334,7 +336,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
   }, []);
   const retrySession = useCallback((s) => setSt((x) => { const failed = { ...(x.failed || {}) }; delete failed[s.id]; return { ...x, failed }; }), []);
 
-  const setActive = useCallback((fn) => setSt((s) => (s.active ? { ...s, active: typeof fn === "function" ? fn(s.active) : fn } : s)), []);
+  const setActive = useCallback((fn) => setSt((s) => (s.active ? { ...s, active: { ...(typeof fn === "function" ? fn(s.active) : fn), lastActiveAt: Date.now() } } : s)), []);   // every change is something the person did: remember when, so a forgotten workout is not charged for the idle time
   const swaps = st.swaps;
   const onSwap = (rootId, altId) => setSt((s) => { const sw = { ...s.swaps }; if (altId) sw[rootId] = altId; else delete sw[rootId]; return { ...s, swaps: sw }; });
   const onFav = (id) => setSt((s) => ({ ...s, favs: s.favs.includes(id) ? s.favs.filter((x) => x !== id) : [...s.favs, id] }));
@@ -507,9 +509,10 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, busy, onS
           <p className="wp-hero-focus">{shownDay.focus}</p>
           <ul className="wp-hero-stats">
             <li><b>{shownDay.minutes}</b><small>min</small></li>
-            <li><b>~{shownDay.kcal}</b><small>kcal</small></li>
+            <li><b>{shownDay.kcal == null ? "…" : `~${shownDay.kcal}`}</b><small>kcal</small></li>
             <li><b>{count}</b><small>{shownDay.kind === "strength" ? "exercises" : "items"}</small></li>
           </ul>
+          <MuscleStrip exercises={dayExercises(shownDay)} max={1} label="Today's muscles" />
           {!isDone && <WayChips day={shownDay} onWay={onWay} />}
           {cell.note && <p className="wp-way-note">{cell.note}</p>}
           <div className="wp-hero-cta">
@@ -606,7 +609,7 @@ function DayView({ day, week, swaps, done, onWay, onBack, onStart, openSheet }) 
         <h2>{day.title}</h2>
         <ul className="wp-hero-stats">
           <li><b>{day.minutes}</b><small>min</small></li>
-          <li><b>~{day.kcal}</b><small>kcal</small></li>
+          <li><b>{day.kcal == null ? "…" : `~${day.kcal}`}</b><small>kcal</small></li>
           <li><b>{count || "–"}</b><small>exercises</small></li>
         </ul>
         {!done && <WayChips day={day} onWay={onWay} />}
@@ -884,6 +887,7 @@ function HistoryView({ st, onDelete, onRetry, today, go }) {
               )}
               {open === s.id && (
                 <div className="wp-hist-body">
+                  <MuscleStrip exercises={recordExercises(s)} max={2} label="Muscles trained" />
                   {s.exercises.length ? s.exercises.map((e) => (
                     <div key={e.id} className="wp-hx"><b>{e.name}</b>{e.from ? <small> (instead of {e.from})</small> : null}<span>{e.sets.map((t) => (t.w > 0 ? `${t.w}×${t.r}` : `${t.r}`)).join("  ·  ")}</span></div>
                   )) : <p className="wp-muted">No sets logged. {s.checks} of {s.checksTotal} items ticked.</p>}

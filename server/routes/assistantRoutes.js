@@ -84,7 +84,7 @@ async function buildSnapshot(uid, today, hour) {
 
   // "what should I eat next": foods from the person's own history that fit what is left
   const workoutKcal = Math.max(0, (day.caloriesBurned || 0) - (day.stepCalories || 0));
-  const balance = dayBalance(p, { eaten: day.calories || 0, workout: workoutKcal, steps: day.stepCalories || 0 });
+  const balance = dayBalance(p, { eaten: day.calories || 0, workout: workoutKcal, steps: day.stepCalories || 0, workoutMinutes: day.exerciseMinutes || 0 });
   const remaining = { calories: balance.remaining, protein: (core.ranges?.protein?.goal || 0) - (day.protein || 0), fiber: (core.ranges?.fiber?.goal || 0) - (day.fiber || 0) };
   const mealKey = nextMeal(hour);
   const mealBudget = Math.max(0, Math.min(Math.round(balance.remaining), Math.round((balance.budget || target) * SHARE[mealKey])));

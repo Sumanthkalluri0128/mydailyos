@@ -205,6 +205,7 @@ export function sessionPayload(rec, { today, phase = "", way = "gym" } = {}) {
     date: rec.date, today: today || rec.date, sessionId: rec.sessionId || "", title: String(rec.title || "Workout").slice(0, 80), way: rec.way || way, status,
     feel: FEEL[rec.feel] || "", pain: rec.pain || [], phase: ["", "learn", "build", "easy", "back"].includes(phase) ? phase : "", minutes: rec.minutes || 0,
     notes: rec.notes || "", exercises, clientId: `wp-${rec.id}`,
+    ...(Number.isFinite(Number(rec.kcal)) && rec.kcal !== null && rec.kcal !== undefined ? { kcal: Math.round(Number(rec.kcal)) } : {}), // the number the summary showed, so History and the server entry agree
   };
 }
 
