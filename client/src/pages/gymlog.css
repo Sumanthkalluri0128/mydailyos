@@ -58,3 +58,4 @@
 .gl-week small { color: var(--text-muted); font-size: 11px; }
 .gl-week i { width: 100%; border-radius: 5px; display: block; }
 @media (max-width: 520px) { .gl-grid2 { grid-template-columns: 1fr; } .gl-page { padding-inline: 0; } }
+.gl-link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

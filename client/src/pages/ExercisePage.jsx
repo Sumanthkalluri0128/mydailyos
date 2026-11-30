@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { API_URL } from "../config";
 import { getLocalDate } from "../utils/date";
 import { estimateBurn } from "../utils/energy";
+import { mainKgNow, useMainWeight } from "../utils/mainWeight";
 import { editRequest } from "../utils/logEdit";
 import Training from "../components/Training";
 // ONE logger for everything you do: the same screen as the Gym log (sets x reps x weight for lifts, seconds for holds, minutes + pace for cardio).
@@ -21,7 +22,8 @@ function ExercisePage({ onBack }) {
     useState("");
 
   const [duration, setDuration] = useState("");
-  const [weight, setWeight] = useState("");
+  const mainState = useMainWeight();
+  const weight = mainKgNow(mainState) ? String(mainKgNow(mainState)) : ""; // never typed here: it is the weight from the main Weight page
   const [notes, setNotes] = useState("");
   const [calories, setCalories] = useState(""); // optional: calories burned typed by the person
   const [history, setHistory] = useState([]);
@@ -106,7 +108,6 @@ function ExercisePage({ onBack }) {
         const d = await r.json();
         if (d.success && d.profile?.currentWeightKg) {
           setProfileWeight(Number(d.profile.currentWeightKg));
-          setWeight((w) => w || String(d.profile.currentWeightKg));
         }
       } catch (error) {
         console.error("Failed to fetch profile:", error);
@@ -375,35 +376,11 @@ function ExercisePage({ onBack }) {
           </div>
 
 
-          {/* Weight */}
+          {/* Weight: read from the main Weight page, not typed here */}
 
           <div className="form-group">
-
-            <label>
-              Weight
-            </label>
-
-            <div className="input-with-unit">
-
-              <input
-                type="number"
-                min="1"
-                step="0.1"
-                placeholder="82"
-                value={weight}
-                onChange={(event) =>
-                  setWeight(
-                    event.target.value
-                  )
-                }
-              />
-
-              <span>
-                kg
-              </span>
-
-            </div>
-
+            <label>Weight</label>
+            <p className="xl-muted" style={{ margin: 0 }}>{weight ? `${weight} kg` : "Not logged yet"} · taken from your Weight page (Home)</p>
           </div>
 
 

@@ -5,7 +5,8 @@
 import { apiFetch } from "../config/api";
 import { isSignedIn } from "../auth/session";
 import { getLocalDate } from "./date";
-import { consumeBulkChange, getGym, subscribeGym } from "./gymStore";
+import { consumeBulkChange, getGymView, subscribeGym } from "./gymStore";
+import { subscribeMainWeight } from "./mainWeight";
 import { EMPTY_MEMORY, applyResult, hasWork, planGymSync } from "./gymSync";
 import { setDefaultBodyKg } from "./gymMath";
 
@@ -43,7 +44,7 @@ export async function syncGymNow() {
     let m = loadMem();
     for (let round = 0; round < 6; round++) {
       bulk = consumeBulkChange() || bulk;
-      const { entries, body } = getGym();
+      const { entries, body } = getGymView();
       const plan = planGymSync(entries, body, m, getLocalDate(), bulk);
       if (!hasWork(plan)) break;
       const r = await apiFetch("/api/activities/gym-sync", { method: "POST", body: JSON.stringify({ entries: plan.upsert, removeIds: plan.removeIds }) });
@@ -76,6 +77,7 @@ export function startGymSync() {
   if (started || typeof window === "undefined") return;
   started = true;
   subscribeGym(() => schedule());
+  subscribeMainWeight(() => schedule());   // a new main weight changes the calorie estimates
   window.addEventListener("online", () => schedule(800));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") schedule(1200); });
   schedule(1500);

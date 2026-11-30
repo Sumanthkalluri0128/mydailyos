@@ -238,7 +238,7 @@ export default function ExerciseLogger({ timeForm = null }) {
             <span><b>≈ {draftKcal}</b> kcal</span>
           </div>
           {draftHasBw && draftVol > 0 && <p className="xl-muted">Sets with no weight count as body weight ({fmtW(bodyKg, unit)}{wKnown ? "" : ", your profile weight"}), so they add to what you lifted.</p>}
-          {!wKnown && draftKcal > 0 && <p className="xl-muted">Calories assume {G.DEFAULT_BODY_KG} kg. Log your weight in Body for a closer number.</p>}
+          {!wKnown && draftKcal > 0 && <p className="xl-muted">Calories assume {G.DEFAULT_BODY_KG} kg. Log your weight on the Weight page (Home) for a closer number.</p>}
           <div className="xl-save"><button type="button" className="xl-btn ghost" onClick={cancel}>Cancel</button><button type="button" className="xl-btn" onClick={save}>{editId ? "Save changes" : "Save exercise"}</button></div>
         </section>
       </div>
@@ -357,7 +357,7 @@ export default function ExerciseLogger({ timeForm = null }) {
             </article>
           );
         })}
-        {dayList.length > 0 && !wKnown && <p className="xl-muted">Calories assume {G.DEFAULT_BODY_KG} kg. Log your weight in Body for a closer number.</p>}
+        {dayList.length > 0 && !wKnown && <p className="xl-muted">Calories assume {G.DEFAULT_BODY_KG} kg. Log your weight on the Weight page (Home) for a closer number.</p>}
       </div>
     </div>
   );

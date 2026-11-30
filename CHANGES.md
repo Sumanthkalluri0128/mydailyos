@@ -1,3 +1,12 @@
+# v82 + one weight: body weight is entered on the main Weight page only
+
+- **One source for body weight.** The Gym log's Body tab no longer has a weight box. Body weight there (BMI, lean mass, the weight chart, goal progress, the calories of an exercise with no weight set) now comes from the weight you log on the main Weight page / Home (`utils/mainWeight.js`, fed by `App.jsx`). The Body tab shows it read-only with a "Log weight" link; days that only have a main-page weight appear in History as read-only rows.
+- **Exercise page:** the "Weight" box is gone; the calorie estimate and the saved log use the main weight.
+- **Workout plans:** the "Body weight" box on My plan is gone; the main weight is used for calories (the plan's own copy is only a last fallback when no weight is logged anywhere).
+- **Old gym-log weights** typed before this change stay in your backup file but are ignored on screen. The gym log's own sync still stores only measurements; main weights are never copied into it.
+- Left as is on purpose: Profile / Account / onboarding / North Star weight fields (these are the main place) and the Gym log goal's target weight.
+- Test: `src/utils/mainWeight.test.js`.
+
 # v82: one calorie number, plan times that match, muscle pictures everywhere
 
 - **One workout calorie model on the server, the website and the phone.** `sessionKcal` (shared `energy`) adds up the lifting set by set (with its rest), plus warm-up and cool-down that were done, plus only a light MET 2 for the rest of the clock (walking between machines, setup). The old flat "MET 5 x wall-clock minutes" charged every rest minute at full effort: a 76 min, 25 set, 78.7 kg workout showed 414-416 kcal and is now **227**. Rest stays net of resting energy (MET 1). The phone's `finishSession`, the website's `finishActive`, the server's `buildLogs` and the Smart-session entry all use it; both apps send the number they showed, so the server entry, History and the summary agree. A parity test keeps the three copies identical.

@@ -35,6 +35,7 @@ import { customIdOf, customToDays, sourceFor } from "../utils/customPlans";
 import { lookupExercise } from "../utils/exerciseLookup";
 import { liftPayload } from "../utils/exerciseLoad";
 import { ActiveDays, Progress, Safety } from "./TrainingSections";
+import { mainKgNow, useMainWeight } from "../utils/mainWeight";
 import "../components/workout/workoutplan.css";
 
 const VIEWS = [["today", "Today", "🏠"], ["plan", "My plan", "📋"], ["body", "Body", "💪"], ["library", "Library", "📚"], ["history", "History", "🕘"]];
@@ -110,7 +111,8 @@ export default function WorkoutPlanPage({ startView, profile }) {
   const customPlan = (st.plans || []).find((p) => p.id === customIdOf(st.source)) || null; // a personal plan you made, when that is the one in use
   const smartOn = smartFlag && !customPlan && smartUsable(smart.data, today) && st.source !== "classic";
   const body = smart.data && smart.data.plan && smart.data.plan.ready ? { chosen: smart.data.chosen, plan: smart.data.plan } : null;
-  const weightKg = (body && body.plan.body && body.plan.body.weightKg) || st.weightKg;
+  const mainKg = mainKgNow(useMainWeight());   // the weight from the main Weight page always wins; the plan's own copy is only a fallback
+  const weightKg = mainKg || (body && body.plan.body && body.plan.body.weightKg) || st.weightKg;
   const plan = useMemo(() => {
     if (smartOn) {
       const p = smart.data.plan, program = p.training.program;
@@ -437,7 +439,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
           onOpen={(id) => setDayOpen(id)} go={setView} today={today} activeDay={activeDay} onWay={(w) => setWay(shownBase, w)} onSkip={skipDay} onApply={applySuggestion} />
       )}
       {view === "plan" && (<>
-        <PlanView plan={plan} smart={smart} smartOn={smartOn} st={st} setSt={setSt} today={today} onOpen={(id) => setDayOpen(id)} onSource={setSource} customPlan={customPlan} weightKg={weightKg} weightFromBody={!!(body && body.plan.body)} profile={profile} onSetup={() => { setBodyTab("me"); setView("body"); }} />
+        <PlanView plan={plan} smart={smart} smartOn={smartOn} st={st} setSt={setSt} today={today} onOpen={(id) => setDayOpen(id)} onSource={setSource} customPlan={customPlan} weightKg={weightKg} profile={profile} onSetup={() => { setBodyTab("me"); setView("body"); }} />
         <MuscleWeek key={plan.name} days={plan.days} todayDow={(plan.strip.find((c) => c.isToday) || {}).day ? (plan.strip.find((c) => c.isToday).day.dow || 0) : 0} />
       </>)}
       {view === "body" && <div className="wp-body"><BodyPlanPage embedded seed={smart.data} startTab={bodyTab} onSaved={() => { window.dispatchEvent(new Event("ff:refresh")); smart.reload(); }} /></div>}
@@ -676,12 +678,9 @@ function nutritionRows(profile) {
   ];
 }
 
-function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, customPlan, weightKg, weightFromBody, profile, onSetup }) {
+function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, customPlan, weightKg, profile, onSetup }) {
   const smartFlag = useFlag("smart-program", true);
-  const [edit, setEdit] = useState(false);
   const [showMine, setShowMine] = useState(false);
-  const [w, setW] = useState(String(st.weightKg));
-  const saveW = () => { const n = Number(w); if (n >= 30 && n <= 300) { setSt((s) => ({ ...s, weightKg: n })); setEdit(false); } else notify("Enter a weight between 30 and 300 kg.", "info"); };
   const restart = async () => { if (await confirmAction("Week 1 starts again from this week. Your logged workouts stay in History.", { title: "Restart the plan?", confirmText: "Restart", cancelText: "Cancel", danger: false })) setSt((s) => ({ ...s, startDate: today })); };
   const canSmart = smartFlag && smartUsable(smart.data, today);
   const whyNot = smart.data && smart.data.plan && !smart.data.plan.ready ? smart.data.plan.message : smart.status === "loading" ? "Loading your smart plan…" : smart.error ? `Not available right now (${smart.error})` : "Pick a body goal in the Body tab to unlock it.";
@@ -709,13 +708,7 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
             <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">Your own</Chip></div>
             <h2>{customPlan.name}</h2>
             <ul className="wp-goals"><li>✓ {plan.goal.planned} training day{plan.goal.planned === 1 ? "" : "s"} a week</li><li>✓ You choose every exercise, set and rep</li><li>✓ Weights step up when you hit the top of your rep range</li></ul>
-            <div className="wp-hero-cta"><Chip tone="ok">Week {plan.week}</Chip>{!weightFromBody && <button type="button" className="wp-btn glass" onClick={() => setEdit((e) => !e)}>Body weight</button>}</div>
-            {edit && (
-              <div className="wp-inline">
-                <label>Body weight (kg), used to estimate calories<input inputMode="decimal" value={w} onChange={(e) => setW(e.target.value)} /></label>
-                <button type="button" className="wp-btn hot" onClick={saveW}>Save</button>
-              </div>
-            )}
+            <div className="wp-hero-cta"><Chip tone="ok">Week {plan.week}</Chip></div>
           </article>
         ) : smartOn ? (
           <article className="wp-hero plan">
@@ -737,15 +730,9 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
             </div>
             <div className="wp-hero-cta">
               <Chip tone="ok">Week {plan.week} · {plan.phase.label}</Chip>
-              {!weightFromBody && <button type="button" className="wp-btn glass" onClick={() => setEdit((e) => !e)}>Body weight</button>}
+              
               <button type="button" className="wp-btn glass" onClick={restart}>Restart plan</button>
             </div>
-            {edit && (
-              <div className="wp-inline">
-                <label>Body weight (kg), used to estimate calories<input inputMode="decimal" value={w} onChange={(e) => setW(e.target.value)} /></label>
-                <button type="button" className="wp-btn hot" onClick={saveW}>Save</button>
-              </div>
-            )}
           </article>
         )}
 

@@ -83,7 +83,7 @@ function LineChart({ raw, trend, goal, fmt = (n) => String(Math.round(n * 10) / 
 }
 
 // ------------------------------------------------------------------------------------------------ page
-export default function GymLogPage({ onBack }) {
+export default function GymLogPage({ onBack, onOpenWeight }) {
   const [tab, setTab] = useState("log");
   const TABS = [["log", "🏋️ Log"], ["body", "📏 Body"], ["progress", "📈 Progress"], ["export", "⬇️ Export"]];
   return (
@@ -94,7 +94,7 @@ export default function GymLogPage({ onBack }) {
       <div className="gl-tabs" role="tablist">
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gl-tab ${tab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === "log" ? <LogTab /> : tab === "body" ? <BodyTab /> : tab === "progress" ? <ProgressTab /> : <ExportTab />}
+      {tab === "log" ? <LogTab /> : tab === "body" ? <BodyTab onOpenWeight={onOpenWeight} /> : tab === "progress" ? <ProgressTab /> : <ExportTab />}
     </div>
   );
 }
@@ -104,29 +104,29 @@ export default function GymLogPage({ onBack }) {
 export function LogTab() { return <ExerciseLogger />; }
 
 // ------------------------------------------------------------------------------------------------ BODY
-function BodyTab() {
+function BodyTab({ onOpenWeight }) {
   const { body, profile } = useGymStore();
   const unit = profile.unit;
   const [date, setDate] = useState(getLocalDate());
-  const [w, setW] = useState(""); const [bf, setBf] = useState(""); const [vals, setVals] = useState({}); const [note, setNote] = useState("");
+  const [bf, setBf] = useState(""); const [vals, setVals] = useState({}); const [note, setNote] = useState("");
   const [height, setHeight] = useState(profile.heightCm ? String(profile.heightCm) : "");
-  const dayRec = body.find((b) => b.date === date);
+  const dayAll = body.find((b) => b.date === date);
+  const dayRec = dayAll && !dayAll.fromMain ? dayAll : undefined;   // a day that only has a main-page weight is not a gym-log record
+  const dayKg = dayAll ? dayAll.weightKg : undefined;
   const key = dayRec ? `${dayRec.id}:${dayRec.at}:${unit}` : `none:${date}:${unit}`;
   useEffect(() => { // load the day's saved values into the form when the date (or the stored record) changes
-    setW(dayRec?.weightKg ? String(Math.round(toDisp(dayRec.weightKg, unit) * 100) / 100) : ""); setBf(dayRec?.bodyFat ? String(dayRec.bodyFat) : "");
+    setBf(dayRec?.bodyFat ? String(dayRec.bodyFat) : "");
     const v = {}; if (dayRec) for (const s of G.SITES) if (dayRec.sites[s.key]) v[s.key] = String(dayRec.sites[s.key]);
     setVals(v); setNote(dayRec?.note || "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const save = () => {
-    const weightKg = w.trim() ? parseW(w, unit) : null;
-    if (w.trim() && (weightKg === null || weightKg < 20 || weightKg > 400)) return notify("That does not look like a body weight.", "error");
     const fat = bf.trim() ? G.parseNum(bf, 2, 70) : null;
     if (bf.trim() && fat === null) return notify("Body fat should be between 2 and 70 %.", "error");
     const sites = {};
     for (const s of G.SITES) { const t = vals[s.key]; if (!t || !t.trim()) continue; const n = G.parseNum(t, 5, 300); if (n === null) return notify(`Check ${s.label.toLowerCase()}: measurements are in cm (for example 82.5).`, "error"); sites[s.key] = n; }
-    if (weightKg === null && fat === null && !Object.keys(sites).length) return notify("Fill in at least one number.", "error");
-    saveBody({ date, weightKg: weightKg ?? undefined, bodyFat: fat ?? undefined, sites, note: note.trim() || undefined }) ? notify("Saved. See the trend in Progress.", "success") : notify("Your browser would not save this. Download a backup.", "error");
+    if (fat === null && !Object.keys(sites).length) return notify("Fill in at least one number.", "error");
+    saveBody({ date, bodyFat: fat ?? undefined, sites, note: note.trim() || undefined }) ? notify("Saved. See the trend in Progress.", "success") : notify("Your browser would not save this. Download a backup.", "error");
   };
   const del = async (b) => { if (await confirmAction(prettyDate(b.date), { title: "Delete this entry?", confirmText: "Delete" })) removeBody(b.id); };
   const wPts = G.seriesOf(body, "weightKg"), latestW = wPts.length ? wPts[wPts.length - 1].value : undefined;
@@ -138,9 +138,9 @@ function BodyTab() {
   return (
     <>
       <DateBar date={date} onChange={setDate} />
-      <Card title="Weigh-in" sub={`Fill in only what you measured. Weight in ${unit}, tape measurements in cm.${dayRec ? " Editing this day’s entry." : ""}`}>
+      <Card title="Measurements" sub={`Fill in only what you measured. Tape measurements in cm.${dayRec ? " Editing this day’s entry." : ""}`}>
         <div className="gl-grid2">
-          <Field label={`Body weight (${unit})`} value={w} onChange={setW} placeholder={latestW ? String(toDisp(latestW, unit)) : unit} />
+          <div className="gl-field"><span className="gl-label">Body weight</span><p className="gl-muted" style={{ margin: 0 }}><b>{dayKg ? fmtW(dayKg, unit) : latestW ? `${fmtW(latestW, unit)} (latest)` : "Not logged yet"}</b> · comes from your Weight page (Home).{onOpenWeight ? <> <button type="button" className="gl-link" onClick={onOpenWeight}>Log weight</button></> : null}</p></div>
           <Field label="Body fat % (optional)" value={bf} onChange={setBf} placeholder={loggedBf ? String(loggedBf) : "%"} />
         </div>
         <h4 className="gl-h4">Tape measurements (cm)</h4>
@@ -178,7 +178,7 @@ function BodyTab() {
           {sorted.slice(0, 40).map((b) => (
             <div className="gl-li" key={b.id}>
               <button type="button" className="gl-li-main" onClick={() => setDate(b.date)}><b>{prettyDate(b.date)}</b><span className="gl-muted">{[b.weightKg ? fmtW(b.weightKg, unit) : "", b.bodyFat ? `${b.bodyFat}% fat` : "", Object.keys(b.sites).length ? `${Object.keys(b.sites).length} tape` : ""].filter(Boolean).join(" · ")}</span></button>
-              <Btn kind="danger" label={`Delete ${prettyDate(b.date)}`} onClick={() => del(b)}>🗑</Btn>
+              {!b.fromMain && <Btn kind="danger" label={`Delete ${prettyDate(b.date)}`} onClick={() => del(b)}>🗑</Btn>}
             </div>
           ))}
         </Card>
@@ -242,10 +242,10 @@ function ProgressTab() {
             <div className="gl-row"><Btn kind="primary" onClick={saveG}>Save goal</Btn><Btn onClick={() => setEditing(false)}>Cancel</Btn>{goal && <Btn kind="danger" onClick={() => { saveGoal(null); setEditing(false); }}>Remove goal</Btn>}</div>
           </>
         ) : !goal || !progress.length && !ALL.some((k) => targetOf(k)) ? (
-          <p className="gl-muted">No goal yet. Click “Set goal” to add a target weight, body fat or measurements, then log your weigh-ins in the Body tab.</p>
+          <p className="gl-muted">No goal yet. Click “Set goal” to add a target weight, body fat or measurements, then log your weight on the Weight page and your measurements in the Body tab.</p>
         ) : (
           <>
-            <p className="gl-muted">Started {prettyDate(goal.startDate)}{goal.targetDate ? ` · aiming for ${prettyDate(goal.targetDate)}` : ""}{!progress.length ? " · log a reading in the Body tab to see progress" : ""}</p>
+            <p className="gl-muted">Started {prettyDate(goal.startDate)}{goal.targetDate ? ` · aiming for ${prettyDate(goal.targetDate)}` : ""}{!progress.length ? " · log your weight on the Weight page to see progress" : ""}</p>
             {progress.map((p) => (
               <div className="gl-goal" key={p.key}>
                 <div className="gl-between"><b>{G.METRIC_LABEL[p.key]}</b><b style={{ color: p.reached ? "var(--success)" : undefined }}>{p.reached ? "Goal reached 🎉" : `${p.pct}%`}</b></div>
@@ -259,7 +259,7 @@ function ProgressTab() {
           </>
         )}
       </Card>
-      <Card title="Body trend" sub={rawD.length ? "Dots are readings; the line smooths out day-to-day swings. Dashed green = goal." : "Log weight or measurements in the Body tab to see a chart."}>
+      <Card title="Body trend" sub={rawD.length ? "Dots are readings; the line smooths out day-to-day swings. Dashed green = goal." : "Log your weight on the Weight page, or measurements in the Body tab, to see a chart."}>
         {metrics.length > 0 && (
           <>
             <div className="gl-chips">{metrics.map((k) => <Chip key={k} active={m === k} onClick={() => setMetric(k)}>{G.METRIC_LABEL[k]}</Chip>)}</div>

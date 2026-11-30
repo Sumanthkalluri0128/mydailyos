@@ -5,7 +5,8 @@
 //   * utils/gymRecordRunner.js: the log itself, to the person's own account, so the phone and other browsers show the same log. Off
 //     until the person turns it on (Gym log > Export > "Sync across my devices").
 // Otherwise data leaves only when the person clicks a download button (gymDownload.js).
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { getMainWeight, overlayBody, useMainWeight } from "./mainWeight";
 import { cleanBody, cleanEntry, sane } from "./gymClean";
 import { applyRecords } from "./gymRecords";
 import { currentOwner } from "./cacheOwner";
@@ -60,9 +61,13 @@ export function consumeBulkChange() { const b = bulkChange; bulkChange = false; 
 // The same, for the sync of the log itself (utils/gymRecordRunner.js): only a clear or restore the person asked for may delete many records.
 export function consumeBulkRecords() { const b = bulkRecords; bulkRecords = false; return b; }
 export function useGymStore() {
-  return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => { follow(); return state; }, () => EMPTY);
+  const raw = useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => { follow(); return state; }, () => EMPTY);
+  const main = useMainWeight();
+  // Body weight is never kept in the Gym log: it is the weight from the main Weight page (see utils/mainWeight.js).
+  return useMemo(() => ({ ...raw, body: overlayBody(raw.body, main) }), [raw, main]);
 }
-export const gymId = (p = "g") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+/** The log as the screens see it (weight from the main page). The sync of the log itself keeps using getGym(), so main weights are never copied into it. */
+export const getGymView = () => { const g = getGym(); return { ...g, body: overlayBody(g.body, getMainWeight()) }; };export const gymId = (p = "g") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 export function saveEntry(e) {
   const clean = cleanEntry(e);
@@ -74,7 +79,7 @@ export const removeEntry = (id) => set((s) => ({ entries: s.entries.filter((x) =
 export function saveBody(b) {
   return set((s) => {
     const same = s.body.find((x) => x.date === b.date);
-    const merged = { id: same?.id || gymId("b"), at: Date.now(), date: b.date, weightKg: b.weightKg ?? same?.weightKg, bodyFat: b.bodyFat ?? same?.bodyFat, sites: { ...(same?.sites || {}), ...b.sites }, note: b.note || same?.note };
+    const merged = { id: same?.id || gymId("b"), at: Date.now(), date: b.date, weightKg: same?.weightKg, bodyFat: b.bodyFat ?? same?.bodyFat, sites: { ...(same?.sites || {}), ...b.sites }, note: b.note || same?.note };
     const clean = cleanBody(merged);
     return { body: clean ? [...s.body.filter((x) => x.id !== merged.id && x.date !== b.date), clean] : s.body };
   });

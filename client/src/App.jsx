@@ -47,6 +47,7 @@ import { currentBoost } from "./utils/weatherStore";
 import { getLocalDate } from "./utils/date";
 import { apiFetch } from "./config/api";
 import { startGymSync } from "./utils/gymSyncRunner";
+import { setMainWeight } from "./utils/mainWeight";
 import { startRecordSync } from "./utils/gymRecordRunner";
 import { API_URL } from "./config";
 
@@ -217,6 +218,12 @@ function App() {
   // ============================================================
 
   const [profile, setProfile] = useState(null);
+
+  // The one body weight for the whole app: the Gym log, Exercise and Workout plans read it from here (utils/mainWeight.js).
+  useEffect(() => {
+    setMainWeight({ logs: weightHistory, profileKg: profile?.currentWeightKg ?? latestWeight });
+  }, [weightHistory, profile, latestWeight]);
+
 
   // ============================================================
   // TODAY
@@ -657,7 +664,7 @@ function App() {
         {shell}
         <main key="gymlog" className="dashboard fx-page">
           <TabSuspense tab={currentPage}>
-            <GymLogPage onBack={() => setCurrentPage("workouts")} />
+            <GymLogPage onBack={() => setCurrentPage("workouts")} onOpenWeight={() => setCurrentPage("weight")} />
           </TabSuspense>
         </main>
       </div>
