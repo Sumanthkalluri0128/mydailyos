@@ -570,3 +570,8 @@
 
 /* Keep roaming stickers clear of the muscle-history chart and its progress bars. */
 body:has(.hp-muscles) .cp-layer { display: none; }
+.hp-muscle-caption small { color: var(--text-muted); font-size: .75rem; font-weight: 500; }
+.hp-secondary-note, .hp-untrained { display: flex; align-items: flex-start; gap: 7px; }
+.hp-status-dot { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; margin-top: .34em; }
+.hp-status-dot.secondary { background: #FFA000; }
+.hp-status-dot.idle { background: #818b9a; }

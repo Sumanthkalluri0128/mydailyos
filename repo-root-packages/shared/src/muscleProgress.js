@@ -2,7 +2,7 @@
 //
 //   mergeWorkouts(local, remote, { hidden })  one list of finished workouts: this device's own plus the ones the server has (done on the phone, another browser,
 //                                             or before this browser's storage was cleared). The same workout (same id) is counted once, this device's copy wins.
-//   muscleReport(workouts)                    -> { tally, levels, groups, top, untrained, sets, days }   what the muscles got, for the single body figure and the list
+//   muscleReport(workouts)                    -> { tally, levels, groups, top, secondaryOnly, untrained, sets, days }   what the muscles got, for the single body figure and the list
 //   periodBounds(range, anchor)               -> { from, to } (inclusive YYYY-MM-DD, or null for all time)
 //   previousAnchor(range, anchor)             -> the anchor of the period before
 //   compare(cur, prev)                        -> { workouts, minutes, kcal, volume, sets } each { now, before, diff, pct } (pct null when there was nothing before)
@@ -76,7 +76,8 @@ function tallyWorkout(w) {
  *   levels     { [region]: { level: 'primary' | 'secondary', sets, days } }   -> bodyFigure.figureFills
  *   groups     muscleMap.groupsOf(tally): every muscle of each group touched, so you see which parts
  *   top        the muscle groups by sets, busiest first: [{ group, label, sets, days, share (0-1) }]
- *   untrained  labels of the muscle groups no main-muscle work reached (a hint for what to add)
+ *   secondaryOnly groups touched only as helper muscles (amber on the figure)
+ *   untrained  groups with no primary or secondary involvement (grey on the figure)
  *   sets, days total sets done and the number of different days trained
  */
 export function muscleReport(workouts) {
@@ -103,9 +104,18 @@ export function muscleReport(workouts) {
   }).filter((g) => g.sets > 0).sort((a, b) => b.sets - a.sets);
   const most = Math.max(1, ...top.map((g) => g.sets));
   top.forEach((g) => { g.share = g.sets / most; });
-  const done = new Set(top.map((g) => g.group));
+  // Keep the textual summary consistent with the figure's three states:
+  // primary = direct focus, secondary = helper involvement, absent = not worked.
+  const direct = new Set(top.map((g) => g.group));
+  const touched = new Set(GROUPS.filter(([group]) => REGIONS.some((r) => r.group === group && flat[r.id])) .map(([group]) => group));
+  const secondaryOnly = GROUPS
+    .filter(([group]) => touched.has(group) && !direct.has(group))
+    .map(([, label]) => label);
+  const untrained = GROUPS
+    .filter(([group]) => !touched.has(group))
+    .map(([, label]) => label);
   const sets = (workouts || []).reduce((n, w) => n + doneExercises(w).reduce((m, e) => m + e.sets, 0), 0);
-  return { tally: flat, levels: flat, groups, top, untrained: GROUPS.filter(([g]) => !done.has(g)).map(([, label]) => label), sets, days: dayList.size, line: summaryLine(flat, 6) };
+  return { tally: flat, levels: flat, groups, top, secondaryOnly, untrained, sets, days: dayList.size, line: summaryLine(flat, 6) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------- progress

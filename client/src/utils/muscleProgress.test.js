@@ -30,6 +30,20 @@ test("squats light up the legs and glutes; untouched groups are listed", () => {
   assert.ok(r.untrained.includes("Chest"));
   assert.equal(r.sets, 4);
 });
+
+test("secondary involvement is not mislabeled as untrained", () => {
+  const r = muscleReport([w("mix", "2026-11-30", [
+    { id: "plank", name: "Plank", cat: "core", sets: [{ r: 30, w: 0, done: true }] },
+    { id: "treadmill", name: "Treadmill walk", cat: "cardio", sets: [{ r: 20, w: 0, done: true }] },
+  ])]);
+  assert.ok(r.top.some((g) => g.label === "Core"));
+  assert.ok(r.secondaryOnly.includes("Legs"));
+  assert.ok(r.secondaryOnly.includes("Glutes"));
+  assert.ok(!r.untrained.includes("Legs"));
+  assert.ok(!r.untrained.includes("Glutes"));
+  assert.ok(r.untrained.includes("Chest"));
+});
+
 test("an exercise the name rules do not know uses the muscles it was saved with", () => {
   const r = muscleReport([w("a", "2026-11-30", [{ id: "zz", name: "Zzz Mystery Move", muscles: ["lats"], sets: [{ r: 10, w: 5, tk: 5, done: true }] }])]);
   assert.equal(r.levels.lats.level, "primary");
@@ -54,7 +68,7 @@ test("the figure has a shape for every muscle region of the library, on the fron
   assert.equal(FIGURE.topInset, 72);
   assert.equal(FIGURE.sourceHeight, 1000);
   const f = figureFills({ lats: { level: "primary", sets: 6 }, calves: { level: "secondary", sets: 3 } });
-  assert.equal(f.lats.worked, true); assert.equal(f.lats.fillOpacity, 0.22); assert.equal(f.hamstrings.worked, false); assert.equal(f.calves.fillOpacity, 0.14);
+  assert.equal(f.lats.worked, true); assert.equal(f.lats.fillOpacity, 0.48); assert.equal(f.hamstrings.worked, false); assert.equal(f.calves.fillOpacity, 0.42);
 });
 
 test("Daily range: one day's bounds, the day before, and a custom-plan exercise still lights its muscles", () => {

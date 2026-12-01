@@ -39,7 +39,7 @@ export default function HistoryProgress({ list, prev, everything, today, range }
                 {MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}
                 <span><i style={{ background: "#818b9a" }} />Not worked</span>
               </div>
-              <p className="hp-muscle-caption">Muscle groups worked in this period</p>
+              <p className="hp-muscle-caption">Primary muscle focus <small>· bars show main-target sets</small></p>
               <ul className="hp-groups">
                 {rep.top.map((g) => (
                   <li key={g.group}>
@@ -48,7 +48,8 @@ export default function HistoryProgress({ list, prev, everything, today, range }
                   </li>
                 ))}
               </ul>
-              {rep.untrained.length > 0 && <p className="wp-muted wp-small hp-untrained">Not trained in this period: {rep.untrained.join(", ")}.</p>}
+              {rep.secondaryOnly.length > 0 && <p className="wp-muted wp-small hp-secondary-note"><i className="hp-status-dot secondary" />Secondary involvement: {rep.secondaryOnly.join(", ")}.</p>}
+              {rep.untrained.length > 0 && <p className="wp-muted wp-small hp-untrained"><i className="hp-status-dot idle" />Not worked in this period: {rep.untrained.join(", ")}.</p>}
             </div>
           </div>
         )}
