@@ -58,6 +58,6 @@ export function sane(raw) {
         entries: (Array.isArray(o.entries) ? o.entries : []).map(cleanEntry).filter(Boolean),
         body: (Array.isArray(o.body) ? o.body : []).map(cleanBody).filter(Boolean),
         goal,
-        profile: { unit: p.unit === 'lb' ? 'lb' : 'kg', heightCm: num(p.heightCm), sex: p.sex === 'male' || p.sex === 'female' ? p.sex : undefined },
+        profile: { unit: p.unit === 'lb' ? 'lb' : 'kg', heightCm: num(p.heightCm), sex: p.sex === 'male' || p.sex === 'female' ? p.sex : undefined, speedUnit: p.speedUnit === 'mph' || p.speedUnit === 'pace' || p.speedUnit === 'kmh' ? p.speedUnit : undefined },
     };
 }

@@ -75,13 +75,13 @@ export function topSet(e) {
 }
 export const entryBestE1rm = (e) => (isTimed(e.unit) ? 0 : validSets(e).reduce((m, s) => Math.max(m, e1rm(s.kg, s.reps)), 0));
 /** Compact "3 × 10 @ 40 kg" style line ("3 × 12 @ BW" when no weight was typed: body weight). `fmtKg` converts kg for display. */
-export function setsLine(e, fmtKg = (k) => `${k} kg`) {
+export function setsLine(e, fmtKg = (k) => `${k} kg`, speedUnit = 'pace') {
     const v = validSets(e);
     if (!v.length)
         return 'No sets';
     const u = e.unit === 'sec' ? 's' : e.unit === 'min' ? ' min' : '';
     const same = v.every((s) => s.kg === v[0].kg && s.reps === v[0].reps && s.pace === v[0].pace && (s.incline || 0) === (v[0].incline || 0));
-    const one = (s) => `${s.reps}${u}${!isTimed(e.unit) ? (s.kg > 0 ? ` @ ${fmtKg(s.kg)}` : ' @ BW') : ''}${e.unit === 'min' && s.pace ? ` @ ${fmtPace(s.pace)}/km` : ''}${e.unit === 'min' && s.pace && (s.incline || 0) > 0 ? ` ↑${s.incline}%` : ''}`;
+    const one = (s) => `${s.reps}${u}${!isTimed(e.unit) ? (s.kg > 0 ? ` @ ${fmtKg(s.kg)}` : ' @ BW') : ''}${e.unit === 'min' && s.pace ? ` @ ${fmtSpeed(s.pace, speedUnit)} ${speedLabel(speedUnit)}` : ''}${e.unit === 'min' && s.pace && (s.incline || 0) > 0 ? ` ↑${s.incline}%` : ''}`;
     if (same && v.length > 1)
         return `${v.length} × ${one(v[0])}`;
     return v.map(one).join(', ');
@@ -401,6 +401,42 @@ export function fmtPace(pace) {
         s = 0;
     }
     return `${m}:${String(s).padStart(2, '0')}`;
+}
+// ---- speed units: the treadmill shows km/h or mph, people type that, and we store pace (min per km) so old logs and the calorie maths are untouched.
+export const KM_PER_MILE = 1.609344;
+export const SPEED_UNITS = ['kmh', 'mph', 'pace'];
+export const speedUnitOf = (profile) => (profile && (profile.speedUnit === 'mph' || profile.speedUnit === 'pace') ? profile.speedUnit : 'kmh');
+export const speedLabel = (u) => (u === 'mph' ? 'mph' : u === 'pace' ? '/km' : 'km/h');
+export const speedFieldName = (u) => (u === 'mph' ? 'speed (mph)' : u === 'pace' ? 'pace /km' : 'speed (km/h)');
+export const speedPlaceholder = (u) => (u === 'mph' ? '3.5' : u === 'pace' ? '6:30' : '6');
+/** Speed typed in the chosen unit -> pace (min per km), the stored form. null when blank or outside 2-30 km/h-equivalent. */
+export function parseSpeed(text, u) {
+  if (u === 'pace') return parsePace(text);
+  if (text === undefined) return null;
+  const t = String(text).trim().replace(',', '.');
+  if (!t) return null;
+  const v = Number(t);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  const kmh = u === 'mph' ? v * KM_PER_MILE : v;
+  const pace = 60 / kmh;
+  return pace >= PACE_MIN && pace <= PACE_MAX ? Math.round(pace * 10000) / 10000 : null;
+}
+/** Stored pace -> text in the chosen unit: 6.5 -> "9.2" (km/h), "5.7" (mph) or "6:30" (pace). */
+export function fmtSpeed(pace, u) {
+  if (u === 'pace') return fmtPace(pace);
+  const kmh = 60 / pace;
+  return String(Math.round((u === 'mph' ? kmh / KM_PER_MILE : kmh) * 10) / 10);
+}
+/** Re-type a speed from one unit to another (used when the person flips the unit with a number already in the box). Unreadable text is left as typed. */
+export function convertSpeedText(text, from, to) {
+  const p = parseSpeed(text, from);
+  return p === null ? text : fmtSpeed(p, to);
+}
+/** Error text that tells the person what to type in their unit. */
+export function speedHelp(u) {
+  return u === 'pace' ? 'Type the average pace per km like 6:30 (6 min 30 s). It must be between 2:00 and 30:00.'
+    : u === 'mph' ? 'Type the treadmill speed in mph, like 3.5. It must be between about 1.3 and 18.6 mph.'
+    : 'Type the treadmill speed in km/h, like 6. It must be between 2 and 30 km/h.';
 }
 /** Distance covered by one minute-timed set with a pace, in km (0 when there is no pace). */
 export const setKm = (e, s) => (e.unit === 'min' && s.pace && s.pace > 0 ? Math.round((s.reps / s.pace) * 100) / 100 : 0);

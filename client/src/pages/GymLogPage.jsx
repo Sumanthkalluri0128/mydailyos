@@ -291,7 +291,7 @@ function ProgressTab() {
               {totalVol > 0 && <Stat l="Total volume" v={fmtW(totalVol, unit)} />}
             </div>
             <span className="gl-label">Recent sessions</span>
-            {entries.filter((e) => e.exId === exSel).sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1)).slice(0, 6).map((e) => <div className="gl-li" key={e.id}><span className="gl-muted">{prettyDate(e.date)}</span><b>{G.setsLine(e, (k) => fmtW(k, unit))}</b></div>)}
+            {entries.filter((e) => e.exId === exSel).sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1)).slice(0, 6).map((e) => <div className="gl-li" key={e.id}><span className="gl-muted">{prettyDate(e.date)}</span><b>{G.setsLine(e, (k) => fmtW(k, unit), G.speedUnitOf(profile))}</b></div>)}
           </>
         )}
       </Card>

@@ -52,3 +52,15 @@ test("the figure has a shape for every muscle region of the library, on the fron
   const f = figureFills({ lats: { level: "primary", sets: 6 }, calves: { level: "secondary", sets: 3 } });
   assert.equal(f.lats.worked, true); assert.equal(f.lats.opacity, 1); assert.equal(f.hamstrings.worked, false); assert.ok(f.calves.opacity < 1);
 });
+
+test("Daily range: one day's bounds, the day before, and a custom-plan exercise still lights its muscles", () => {
+  assert.deepEqual(periodBounds("day", "2026-12-01"), { from: "2026-12-01", to: "2026-12-01" });
+  assert.equal(previousAnchor("day", "2026-12-01"), "2026-11-30");
+  assert.equal(previousAnchor("day", "2026-03-01"), "2026-02-28");
+  // a custom exercise the phone had no name for (name = its id): the muscles saved with it are used
+  const custom = w("c1", "2026-12-01", [{ id: "c-abc", name: "c-abc", muscles: ["biceps"], sets: [{ r: 10, w: 10, tk: 10, done: true }] }]);
+  const other = w("c2", "2026-11-30", [sq()]);
+  const day = within([custom, other], periodBounds("day", "2026-12-01"));
+  assert.equal(day.length, 1);
+  assert.equal(muscleReport(day).levels.biceps.level, "primary");
+});

@@ -15,7 +15,7 @@ export default function HistoryProgress({ list, prev, everything, today, range }
   const rep = useMemo(() => muscleReport(list), [list]);
   const cmp = useMemo(() => (range === "all" ? null : compare(list, prev)), [list, prev, range]);
   const bars = useMemo(() => weekBars(everything, today, 8), [everything, today]);
-  const word = range === "month" ? "last month" : "last week";
+  const word = range === "day" ? "yesterday" : range === "month" ? "last month" : "last week";
   const maxV = Math.max(1, ...bars.map((b) => b.volume)), maxW = Math.max(1, ...bars.map((b) => b.workouts));
   const has = list.length > 0;
   return (

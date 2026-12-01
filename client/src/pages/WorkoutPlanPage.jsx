@@ -846,19 +846,19 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
   const list = useMemo(() => within(all, periodBounds(range, anchor)), [all, range, anchor]);
   const prevList = useMemo(() => (range === "all" ? [] : within(all, periodBounds(range, previousAnchor(range, anchor)))), [all, range, anchor]);
   const sum = summarize(list);
-  const shift = (n) => setAnchor((a) => (range === "week" ? addDays(a, n * 7) : (() => { const d = fromStr(a); d.setMonth(d.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; })()));
-  const label = range === "all" ? "All time" : range === "month" ? fromStr(anchor).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : mondayOf(anchor) === mondayOf(today) ? "This week" : `${prettyDate(mondayOf(anchor))} – ${prettyDate(addDays(mondayOf(anchor), 6))}`;
+  const shift = (n) => setAnchor((a) => (range === "day" ? addDays(a, n) : range === "week" ? addDays(a, n * 7) : (() => { const d = fromStr(a); d.setMonth(d.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; })()));
+  const label = range === "all" ? "All time" : range === "day" ? (anchor === today ? "Today" : prettyDate(anchor)) : range === "month" ? fromStr(anchor).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : mondayOf(anchor) === mondayOf(today) ? "This week" : `${prettyDate(mondayOf(anchor))} – ${prettyDate(addDays(mondayOf(anchor), 6))}`;
   const del = async (s) => { if (await confirmAction(`Delete ${s.title} on ${prettyDate(s.date)}? Its calories are removed from your Exercise log too.`, { title: "Delete workout", confirmText: "Delete", cancelText: "Keep" })) onDelete(s); };
 
   return (
     <div>
       <div className="wp-seg wide" role="tablist" aria-label="Range">
-        {[["week", "Weekly"], ["month", "Monthly"], ["all", "All time"]].map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={range === id} className={range === id ? "on" : ""} onClick={() => { setRange(id); setAnchor(today); }}>{l}</button>)}
+        {[["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["all", "All time"]].map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={range === id} className={range === id ? "on" : ""} onClick={() => { setRange(id); setAnchor(today); }}>{l}</button>)}
       </div>
       <div className="wp-range">
         <button type="button" className="wp-icon-btn" onClick={() => shift(-1)} disabled={range === "all"} aria-label="Previous">‹</button>
         <b>{label}</b>
-        <button type="button" className="wp-icon-btn" onClick={() => shift(1)} disabled={range === "all" || (range === "week" ? mondayOf(anchor) >= mondayOf(today) : anchor.slice(0, 7) >= today.slice(0, 7))} aria-label="Next">›</button>
+        <button type="button" className="wp-icon-btn" onClick={() => shift(1)} disabled={range === "all" || (range === "day" ? anchor >= today : range === "week" ? mondayOf(anchor) >= mondayOf(today) : anchor.slice(0, 7) >= today.slice(0, 7))} aria-label="Next">›</button>
       </div>
       <div className="wp-stats">
         <div><small>Workouts</small><b>{sum.workouts}</b></div>

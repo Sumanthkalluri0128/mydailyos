@@ -21,11 +21,13 @@ const mondayOf = (s) => { const d = fromStr(s); return addDays(s, -((d.getDay() 
 /** Inclusive bounds of a period, or null for all time. */
 export function periodBounds(range, anchor) {
   if (range === 'all') return null;
+  if (range === 'day') { const d = String(anchor).slice(0, 10); return { from: d, to: d }; }
   if (range === 'month') { const p = String(anchor).slice(0, 7); const d = fromStr(`${p}-01`); d.setMonth(d.getMonth() + 1, 0); return { from: `${p}-01`, to: toStr(d) }; }
   const m = mondayOf(anchor); return { from: m, to: addDays(m, 6) };
 }
 /** The same kind of period, one step back. */
 export function previousAnchor(range, anchor) {
+  if (range === 'day') return addDays(String(anchor).slice(0, 10), -1);
   if (range === 'month') { const d = fromStr(`${String(anchor).slice(0, 7)}-01`); d.setMonth(d.getMonth() - 1, 1); return toStr(d); }
   return addDays(mondayOf(anchor), -7);
 }
