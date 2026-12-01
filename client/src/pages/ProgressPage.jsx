@@ -10,6 +10,7 @@ import PatternsCard from "../components/PatternsCard";
 import { getLocalDate } from "../utils/date";
 import { notify } from "../utils/notify";
 import WeightReveal from "../components/WeightReveal";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 function parseDate(value) {
   const [y, m, d] = String(value).split("-").map(Number);
@@ -146,9 +147,9 @@ function TrendChart({ data, metric, label, unit = "", decimals = 0 }) {
 
 function ProgressPage({ onBack }) {
   const today = getLocalDate();
-  const [mode, setMode] = useState("week");
+  const [mode, setMode] = usePersistedChoice("progress-mode", "week", ["day", "week", "month", "year"]);
   const [anchor, setAnchor] = useState(today);
-  const initial = getPeriodRange("week", today);
+  const initial = getPeriodRange(mode, today); // the saved period (not always the week) so the dates match the selected button
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [data, setData] = useState(null);

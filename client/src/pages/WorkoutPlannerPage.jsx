@@ -9,6 +9,7 @@ import { getLocalDate } from "../utils/date";
 import { KINDS, WEEKDAYS, addDays, dayState, exercisesToText, itemState, itemsOn, kindMeta, monthGrid, mondayOf, parseExercises, patternFromRows, shiftMonth, weekDays, weekTotals } from "../utils/workoutPlanView";
 import "./gymlog.css";
 import "./workoutPlanner.css";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const fmtDay = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" });
 const fmtShort = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -18,7 +19,7 @@ const EMPTY_FORM = { kind: "strength", title: "", minutes: "", exercises: "", no
 /** Plan workouts for any day, a week or a month ahead. A planned workout shows as done when your own exercise log covers it. */
 export default function WorkoutPlannerPage({ onBack, onStart }) {
   const today = getLocalDate();
-  const [view, setView] = useState("week");
+  const [view, setView] = usePersistedChoice("wplanner-view", "week", ["week", "month"]);
   const [start, setStart] = useState(mondayOf(today));
   const [month, setMonth] = useState(today);
   const [data, setData] = useState({ items: [], days: {} });

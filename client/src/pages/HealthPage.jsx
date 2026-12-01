@@ -6,6 +6,7 @@ import { API_URL } from "../config";
 import { getLocalDate } from "../utils/date";
 import { stepCalories } from "../utils/energy";
 import GoalBar from "../components/GoalBar";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const TABS = [
   { id: "steps", label: "👟 Steps", unit: "steps" }, { id: "sleep", label: "😴 Sleep", unit: "h" },
@@ -35,7 +36,7 @@ function Bars({ logs, target }) {
 }
 
 export default function HealthPage({ onBack }) {
-  const [tab, setTab] = useState("steps");
+  const [tab, setTab] = usePersistedChoice("health-tab", "steps", ["steps", "sleep", "heartRate", "bloodPressure", "glucose", "waist", "chest", "hips", "arm", "thigh"]);
   const [logs, setLogs] = useState([]);
   const [value, setValue] = useState("");
   const [value2, setValue2] = useState("");

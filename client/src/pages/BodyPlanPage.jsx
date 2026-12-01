@@ -10,6 +10,7 @@ import { apiFetch } from "../config/api";
 import { getLocalDate } from "../utils/date";
 import { notify } from "../utils/notify";
 import { Section, Lines, TrainingSetup, Analysis } from "./TrainingSections";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const ICON = { lean: "🌿", athletic: "🏃", muscular: "🏋️", balanced: "🧘" };
 const TAPE_LABEL = { waist: "Waist", neck: "Neck", hips: "Hips", chest: "Chest", arm: "Upper arm", thigh: "Thigh" };
@@ -37,7 +38,7 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
   const [pick, setPick] = useState(seed ? seed.chosen || "" : "");
   const [vals, setVals] = useState({});
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState(startTab || "eating");
+  const [tab, setTab] = usePersistedChoice("bodyplan-tab", "eating", ["eating", "me", "more"], startTab);
   const [prefs, setPrefs] = useState(() => prefsOf(seed && seed.plan)); // the training setup being edited; previewed on the server, saved with "Use this plan"
 
   const load = useCallback(async (type, tp) => {

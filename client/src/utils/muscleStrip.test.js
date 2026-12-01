@@ -58,6 +58,11 @@ test("the screens mount the strip: Today card, History card, workout summary", (
   assert.ok(page.includes("<MuscleStrip exercises={recordExercises(s)}"));
   assert.ok(view.includes("<MuscleStrip exercises={trainedExercises(active, day, swaps)}"));
   const strip = read("../components/workout/MuscleStrip.jsx");
-  assert.ok(strip.includes("loading=\"lazy\"") || read("../components/workout/MuscleMap.jsx").includes("loading=\"lazy\""));   // the picture itself lazy-loads
+  const figure = read("../components/workout/BodyFigure.jsx");
+  assert.ok(strip.includes("<BodyFigure levels={levels}"));
+  assert.ok(strip.includes("picturesFor(exercises, max)"));
+  assert.ok(figure.includes("muscle-body-base.webp"));
+  assert.ok(figure.includes("FIGURE.regions.map"));
+  assert.ok(existsSync(new URL("../../public/muscle-body-base.webp", import.meta.url)));
   assert.ok(strip.includes("No muscle work"));
 });

@@ -12,6 +12,7 @@ import { backupJson, bodyCsv, parseBackup, workoutsCsv } from "../utils/gymExpor
 import { useRecordSyncStatus, setRecordSync, syncRecordsNow } from "../utils/gymRecordRunner";
 import { clearGym, gymId, removeBody, removeEntry, replaceGym, saveBody, saveEntry, saveGoal, saveProfile, useGymStore } from "../utils/gymStore";
 import { downloadText, gymFileName, gymMime } from "../utils/gymDownload";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const KG_PER_LB = 0.45359237;
 const toDisp = (kg, unit) => (unit === "lb" ? Math.round((kg / KG_PER_LB) * 10) / 10 : Math.round(kg * 10) / 10);
@@ -84,7 +85,7 @@ function LineChart({ raw, trend, goal, fmt = (n) => String(Math.round(n * 10) / 
 
 // ------------------------------------------------------------------------------------------------ page
 export default function GymLogPage({ onBack, onOpenWeight }) {
-  const [tab, setTab] = useState("log");
+  const [tab, setTab] = usePersistedChoice("gymlog-tab", "log", ["log", "body", "progress", "export"]);
   const TABS = [["log", "🏋️ Log"], ["body", "📏 Body"], ["progress", "📈 Progress"], ["export", "⬇️ Export"]];
   return (
     <div className="gl-page">

@@ -1,43 +1,32 @@
-// The body pictures: which muscles a day (or the whole week) trains, shown with the muscle image library (public/muscles, red = main muscle, orange = helper).
-// Which picture fits a day, and the exercise-to-muscle rules, live in utils/muscleMap.js (shared with the phone); this file is only the screen.
+// Daily and weekly muscle focus use one shaded anatomical figure. Exercise-to-muscle rules remain in utils/muscleMap.js (shared with the phone).
 import { useMemo, useState } from "react";
-import { GROUP_LABEL, dayExercises, groupsOf, imagesFor, summaryLine, weekImages, weekTally } from "../../utils/muscleMap";
+import { GROUP_LABEL, dayExercises, groupsOf, summaryLine, weekImages, weekTally } from "../../utils/muscleMap";
+import BodyFigure from "./BodyFigure";
 
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** One picture from the library, by its file name. */
-export function MusclePic({ file, label, className = "" }) {
-  return <img className={`mm-pic ${className}`} src={`/muscles/${file}.webp`} alt={label} loading="lazy" decoding="async" draggable="false" />;
-}
-
-/** What a day trains as pictures: the best-fitting one big, the rest of the main muscles smaller under it. */
+/** One data-driven anatomical figure shows every region hit by the selected day. */
 export function DayPictures({ tally, label }) {
-  const pics = useMemo(() => imagesFor(tally), [tally]);
-  if (!pics.length) return <p className="wp-muted wp-small mm-none">No muscle work on this day.</p>;
+  if (!Object.keys(tally || {}).length) return <p className="wp-muted wp-small mm-none">No muscle work on this day.</p>;
+  const line = summaryLine(tally) || groupsOf(tally).map((g) => g.label).join(", ");
   return (
-    <div className="mm-pics" aria-label={label}>
-      {pics.map((p, i) => (
-        <figure key={p.key} className={`mm-shot${i === 0 ? " hero" : ""}`}>
-          <MusclePic file={p.file} label={`${p.label} highlighted`} />
-          <figcaption>{p.label}</figcaption>
-        </figure>
-      ))}
-    </div>
+    <figure className="mm-body-shot" aria-label={label}>
+      <BodyFigure levels={tally} label={`${label}: ${line}`} />
+      <figcaption>{line}</figcaption>
+    </figure>
   );
 }
 
-/** The whole week: a picture for every muscle trained, with how many days work it. */
+/** The week uses the same figure, with every week's worked region lit together. */
 export function WeekPictures({ week }) {
   const pics = useMemo(() => weekImages(week), [week]);
   if (!pics.length) return <p className="wp-muted wp-small mm-none">No muscle work this week.</p>;
   return (
-    <div className="mm-pics mm-weekgrid" aria-label="Muscles trained this week">
-      {pics.map((p) => (
-        <figure key={p.key} className="mm-shot">
-          <MusclePic file={p.file} label={`${p.label} highlighted`} />
-          <figcaption>{p.label}<b className={p.level === "primary" ? "p" : "s"}>{p.days} day{p.days === 1 ? "" : "s"}</b></figcaption>
-        </figure>
-      ))}
+    <div className="mm-week-focus">
+      <BodyFigure levels={week} label={`Muscles trained this week: ${pics.map((p) => p.label).join(", ")}`} />
+      <div className="mm-week-focus-list">
+        {pics.map((p) => <span key={p.key}>{p.label}<b>{p.days}d</b></span>)}
+      </div>
     </div>
   );
 }
@@ -60,10 +49,11 @@ export function MuscleList({ tally }) {
   );
 }
 
-/** The small picture on a day button: the best-fitting picture for that day, or a dash on a rest day. */
+/** The small preview on each day button uses the same shaded body illustration. */
 function MiniPic({ tally, label }) {
-  const first = useMemo(() => imagesFor(tally, 1)[0], [tally]);
-  return first ? <MusclePic file={first.file} label={label} className="mm-mini" /> : <span className="mm-mini mm-restpic" role="img" aria-label={`${label}: none`}>–</span>;
+  return Object.keys(tally || {}).length
+    ? <span className="mm-mini-wrap"><BodyFigure levels={tally} label={label} className="mm-mini-figure" showLabels={false} /></span>
+    : <span className="mm-mini mm-restpic" role="img" aria-label={`${label}: none`}>–</span>;
 }
 
 /**
@@ -78,7 +68,6 @@ export default function MuscleWeek({ days, todayDow = 0, title = "Muscles traine
   const [sel, setSel] = useState(start);       // a day index, or -1 for the whole week
   const idx = sel >= list.length ? 0 : sel;
   const weekAsTally = useMemo(() => Object.fromEntries(Object.entries(wt.week).map(([id, x]) => [id, { level: x.level, sets: x.sets }])), [wt]);
-  const weekTop = useMemo(() => weekImages(wt.week).slice(0, 4), [wt]);
   const tally = idx === -1 ? weekAsTally : wt.byDay[idx] || {};
   const lab = (d, i) => d.short || SHORT[(d.dow || i + 1) - 1];
   const exs = idx === -1 ? [] : dayExercises(list[idx]);
@@ -87,7 +76,7 @@ export default function MuscleWeek({ days, todayDow = 0, title = "Muscles traine
   return (
     <section className="wp-card mm-card" aria-label={title}>
       <h3 className="wp-h">{title}</h3>
-      <div className="mm-strip" role="tablist" aria-label="Day of the week">
+      <div className="mm-days" role="tablist" aria-label="Day of the week">
         {list.map((d, i) => {
           const t = wt.byDay[i] || {}, has = Object.keys(t).length > 0;
           return (
@@ -98,7 +87,7 @@ export default function MuscleWeek({ days, todayDow = 0, title = "Muscles traine
           );
         })}
         <button type="button" role="tab" aria-selected={idx === -1} className={`mm-day mm-weekbtn${idx === -1 ? " on" : ""}`} onClick={() => setSel(-1)}>
-          <span className="mm-mosaic" aria-hidden="true">{weekTop.map((p) => <MusclePic key={p.key} file={p.file} label="" />)}</span>
+          <span className="mm-mosaic"><BodyFigure levels={weekAsTally} label="Whole week muscle focus" className="mm-mini-figure" showLabels={false} /></span>
           <span>Week</span>
         </button>
       </div>

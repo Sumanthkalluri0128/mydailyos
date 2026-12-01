@@ -8,6 +8,7 @@ import { getLocalDate } from "../../utils/date";
 import { loadState, addDays, fromStr, mondayOf } from "../../utils/workoutStore";
 import { mergeWorkouts, periodBounds, previousAnchor, within } from "../../utils/muscleProgress";
 import "../workout/workoutplan.css";
+import { usePersistedChoice } from "../../utils/persistedChoice";
 
 const RANGES = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]];
 const pretty = (s) => fromStr(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -30,7 +31,7 @@ export default function ExerciseMuscles({ logs = [], refreshKey = 0 }) {
   const owner = useMemo(() => currentOwner(), []);
   const today = getLocalDate();
   const server = useServerWorkouts(owner, today);
-  const [range, setRange] = useState("day");
+  const [range, setRange] = usePersistedChoice("exmuscles-range", "day", ["day", "week", "month"]);
   const [anchor, setAnchor] = useState(today);
   const [local, setLocal] = useState(() => loadState(owner).sessions || []);
   // a workout was just finished or an exercise just logged: read this browser's workouts again and ask the server for its newest list

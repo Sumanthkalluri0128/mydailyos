@@ -1,3 +1,9 @@
+# Reload stays on the same page
+
+- **Fix:** reloading (or a refresh after an update) used to throw you back to Home because the open page was only kept in memory. The page is now kept in the address (`#/food`, `#/weight`, `#/workouts` ...), so a reload, a copied link and the browser Back / Forward buttons all stay on the page you were on. Home has no hash. The old `#admin` link and the Google sign-in return still work.
+- New: `client/src/utils/pageRoute.js`; wired in `App.jsx` (`setCurrentPage` + back/forward listener). Test: `src/utils/pageRoute.test.js` (also checks every page App.jsx shows is in the list).
+- **Tabs inside pages stay too** (kept for this browser tab only, so a new visit starts fresh): Gym log (Log / Body / Progress / Export), Goals, Health, Progress period (Day / Week / Month / Year; "Custom" opens on the week), Workout planner (Week / Month), Body plan (Eating / Me / More), the workout History period and the Exercise muscles period. The Workout page's own views and the Training tab were already remembered. New: `utils/choiceStore.js`, `utils/persistedChoice.js`; test `src/utils/choiceStore.test.js`.
+
 # v83 + History that shows what you did: server workouts, one muscle picture, progress
 
 - **Why History said 0.** The Workout & Body > History tab listed only workouts saved in *this browser's* storage, while "My lifts" reads the server. A workout done on the phone, in another browser, or before the browser's storage was cleared left lifts on the server but nothing in History. History now merges this browser's workouts with the server's (same workout id is counted once, this browser's copy wins). Server-only rows carry a small "synced" tag and open like any other (sets, total lifted, delete).

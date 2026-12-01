@@ -32,6 +32,7 @@ import { resolveTargets } from "./utils/energy";
 import { currentOwner } from "./utils/cacheOwner";
 import { PageSkeleton } from "./motion/PageTransition";
 import { withTransition } from "./motion/motion";
+import { pageFromHash, urlForPage } from "./utils/pageRoute";
 import AppNav from "./components/AppNav";
 import LateMount from "./components/LateMount";
 import MedReminderHost from "./components/MedReminderHost";
@@ -85,10 +86,22 @@ function App() {
     return () => (window.cancelIdleCallback ? window.cancelIdleCallback(handle) : clearTimeout(handle));
   }, []);
 
+  // The page lives in the address (#/food, #/weight ...), so reloading stays on it. #admin still opens the plain admin page (the server still checks).
   const [currentPage, setCurrentPageRaw] =
-    useState(() => (typeof location !== "undefined" && location.hash === "#admin" ? "admin" : "dashboard")); // #admin opens the plain admin page (the server still checks)
-  // Cross-fade between pages with the View Transitions API (falls back to the .fx-page CSS entrance).
-  const setCurrentPage = (page) => withTransition(() => setCurrentPageRaw(page));
+    useState(() => (typeof location !== "undefined" ? pageFromHash(location.hash) : "dashboard"));
+  const setCurrentPage = (page) => withTransition(() => {
+    try {
+      if (typeof location !== "undefined" && pageFromHash(location.hash) !== page) history.pushState(null, "", urlForPage(page, location));
+    } catch { /* the address is only a bonus: the page still switches */ }
+    setCurrentPageRaw(page);
+  });
+  // Back / forward, or someone editing the address: follow it.
+  useEffect(() => {
+    const sync = () => setCurrentPageRaw(pageFromHash(location.hash));
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => { window.removeEventListener("popstate", sync); window.removeEventListener("hashchange", sync); };
+  }, []);
 
   useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }, [currentPage]); // every page opens at its top, instantly
   useEffect(() => { refreshFlags(); }, []); // feature flags: from the saved copy now, from the server when it is older than 6 hours

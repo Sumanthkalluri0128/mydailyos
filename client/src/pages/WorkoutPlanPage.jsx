@@ -40,6 +40,7 @@ import { liftPayload } from "../utils/exerciseLoad";
 import { ActiveDays, Progress, Safety } from "./TrainingSections";
 import { mainKgNow, useMainWeight } from "../utils/mainWeight";
 import "../components/workout/workoutplan.css";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const VIEWS = [["today", "Today", "🏠"], ["plan", "My plan", "📋"], ["body", "Body", "💪"], ["library", "Library", "📚"], ["history", "History", "🕘"]];
 const KCAL_ACTIVITY = { strength: "Strength Training", conditioning: "Bodyweight circuit", recovery: "Walking - Moderate" };
@@ -833,7 +834,7 @@ function LibraryView({ list, favs, onFav, openSheet }) {
 
 // ================================================================================================================ History
 function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
-  const [range, setRange] = useState("week");
+  const [range, setRange] = usePersistedChoice("wp-history-range", "week", ["day", "week", "month", "all"]);
   const [anchor, setAnchor] = useState(today);
   const [open, setOpen] = useState(null);
   // this browser's workouts plus the server's (a workout deleted here stays hidden until the server has dropped it too)

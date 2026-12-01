@@ -15,6 +15,7 @@ import { refreshCtx } from "../motion/ctxStore";
 import { CHARS, ALL, accent, stickerUrl, stickerFor, stickerList } from "../motion/chars";
 import { say } from "../motion/talk";
 import WeightReveal, { useWeightRevealed } from "../components/WeightReveal";
+import { usePersistedChoice } from "../utils/persistedChoice";
 
 const METRICS = [
   { id: "workouts", label: "Workout days", unit: "days", def: 12 },
@@ -50,7 +51,7 @@ export default function GoalsPage({ onBack }) {
   const [data, setData] = useState(null);
   const [album, setAlbum] = useState(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState("short");
+  const [tab, setTab] = usePersistedChoice("goals-tab", "short", ["short", "long"]);
   const [form, setForm] = useState(null);
   const [packFor, setPackFor] = useState("any");
   const [pack, setPack] = useState(null);      // { stage: 'shake'|'reveal', sticker }

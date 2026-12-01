@@ -32,7 +32,7 @@ export default function HistoryProgress({ list, prev, everything, today, range }
         {rep.sets === 0 ? <p className="wp-muted">{has ? "No muscle work recorded in this period." : "Nothing trained in this period yet."}</p> : (
           <>
             <BodyFigure levels={rep.levels} label={`Muscles trained: ${rep.line}`} />
-            <div className="hp-legend" aria-hidden="true">{MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}<span><i style={{ background: "#59606e" }} />Not worked</span></div>
+            <div className="hp-legend" aria-hidden="true">{MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}<span><i style={{ background: "#818b9a" }} />Not worked</span></div>
             <ul className="hp-groups">
               {rep.top.map((g) => (
                 <li key={g.group}>
