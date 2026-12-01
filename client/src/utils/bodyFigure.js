@@ -54,10 +54,10 @@ export const FIGURE_REGION_IDS = [
 ];
 
 export const FIGURE_COLORS = {
-  // Red (main) vs blue (secondary): opposite hues, so they stay apart on the grayscale artwork and for colour-blind users.
-  primary: "#FF1E4D", primaryStroke: "#FFC7D3",
-  secondary: "#1EA7FF", secondaryStroke: "#BFE5FF",
-  label: "#aab1bf", idle: "#818b9a",
+  // Blue (main) vs red (secondary) vs skin (not worked): opposite hues, so they stay apart on the grayscale artwork and for colour-blind users.
+  primary: "#1EA7FF", primaryStroke: "#BFE5FF",
+  secondary: "#FF1E4D", secondaryStroke: "#FFC7D3",
+  label: "#aab1bf", idle: "#E0A582", skin: "#E0A582",
 };
 
 export function figureFills(levels) {
@@ -65,7 +65,8 @@ export function figureFills(levels) {
   for (const r of FIGURE.regions) {
     const value = levels?.[r.id];
     if (!value?.level) {
-      out[r.id] = { worked: false, fill: "none", fillOpacity: 0, stroke: "none", strokeOpacity: 0, level: null };
+      // Not worked: tinted skin colour so it is easy to tell from the worked (blue/red) muscles.
+      out[r.id] = { worked: false, fill: FIGURE_COLORS.skin, fillOpacity: 0.5, stroke: "none", strokeOpacity: 0, strokeWidth: 0, level: null };
       continue;
     }
     const primary = value.level === "primary";
@@ -73,9 +74,9 @@ export function figureFills(levels) {
       worked: true,
       level: primary ? "primary" : "secondary",
       fill: primary ? FIGURE_COLORS.primary : FIGURE_COLORS.secondary,
-      // Main muscles are solid and strong; secondary muscles are lighter and a different hue (blue):
-      // red = worked hard, blue = helped. Never make the main colour lighter than the secondary one.
-      fillOpacity: primary ? 0.9 : 0.5,
+      // Main muscles are solid and strong; secondary muscles are lighter and a different hue (red):
+      // blue = worked hard, red = helped. Never make the main colour lighter than the secondary one.
+      fillOpacity: primary ? 0.9 : 0.6,
       // Avoid bright path borders: adjacent compartments share edges and strokes can create stripes.
       stroke: "none",
       strokeOpacity: 0,

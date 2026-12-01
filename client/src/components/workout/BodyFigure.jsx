@@ -21,7 +21,7 @@ export default function BodyFigure({ levels, label = "Muscles trained", classNam
         <g clipPath="url(#hp-body-clip)">
         {FIGURE.regions.map((region) => {
         const fill = fills[region.id];
-        if (!fill.worked) return null;
+        if (fill.fill === "none") return null;
         return (
           <g
             key={region.id}

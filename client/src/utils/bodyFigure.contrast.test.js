@@ -7,10 +7,11 @@ const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <=
 
 test("main muscle is stronger than secondary and the two hues are clearly different", () => {
   const f = figureFills({ lats: { level: "primary" }, calves: { level: "secondary" } });
+  assert.equal(f.hamstrings.fill, FIGURE_COLORS.skin, "not worked is skin coloured");
   assert.ok(f.lats.fillOpacity > f.calves.fillOpacity, "main must be more opaque than secondary");
   assert.ok(f.lats.fillOpacity >= 0.8);
   const [r1, , b1] = rgb(FIGURE_COLORS.primary), [r2, , b2] = rgb(FIGURE_COLORS.secondary);
-  assert.ok(r1 > 200 && b1 < 120, "main is red");
-  assert.ok(r2 < 80 && b2 > 200, "secondary is blue");
+  assert.ok(r1 < 80 && b1 > 200, "main is blue");
+  assert.ok(r2 > 200 && b2 < 120, "secondary is red");
   assert.ok(Math.abs(lum(FIGURE_COLORS.primary) - lum(FIGURE_COLORS.secondary)) > 0.1, "different brightness too");
 });

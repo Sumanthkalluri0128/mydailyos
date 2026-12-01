@@ -37,7 +37,7 @@ export default function HistoryProgress({ list, prev, everything, today, range }
             <div className="hp-muscle-details">
               <div className="hp-legend" aria-hidden="true">
                 {MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}
-                <span><i style={{ background: "#818b9a" }} />Not worked</span>
+                <span><i style={{ background: "#E0A582" }} />Not worked</span>
               </div>
               <p className="hp-muscle-caption">Primary muscle focus <small>· bars show main-target sets</small></p>
               <ul className="hp-groups">

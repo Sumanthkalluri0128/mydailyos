@@ -22,7 +22,7 @@ export default function MuscleStrip({ exercises, max = 1, label = "Muscles", emp
       {legend && (
         <div className="mm-strip-legend" aria-hidden="true">
           {MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}
-          <span><i style={{ background: "#818b9a" }} />Not worked</span>
+          <span><i style={{ background: "#E0A582" }} />Not worked</span>
         </div>
       )}
     </div>
