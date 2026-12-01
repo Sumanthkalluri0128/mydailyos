@@ -16,7 +16,9 @@ export default function BodyFigure({ levels, label = "Muscles trained", classNam
       preserveAspectRatio="xMidYMid meet"
     >
       <g transform={`translate(0 ${FIGURE.topInset})`}>
+        <defs><clipPath id="hp-body-clip"><path d={FIGURE.silhouette} /></clipPath></defs>
         <image href="/muscle-body-base.webp" x="0" y="0" width={FIGURE.width} height={FIGURE.sourceHeight} preserveAspectRatio="xMidYMid meet" />
+        <g clipPath="url(#hp-body-clip)">
         {FIGURE.regions.map((region) => {
         const fill = fills[region.id];
         if (!fill.worked) return null;
@@ -37,6 +39,7 @@ export default function BodyFigure({ levels, label = "Muscles trained", classNam
           </g>
         );
       })}
+        </g>
         {showLabels && FIGURE.labels.map((item) => (
           <text key={item.text} x={item.x} y={item.y} fill={C.label} fontSize="20" textAnchor="middle" letterSpacing="3">{item.text}</text>
         ))}
