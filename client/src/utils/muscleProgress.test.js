@@ -48,7 +48,7 @@ test("weekBars: 8 weeks, the current one last", () => {
 });
 test("the figure has a shape for every muscle region of the library, on the front or back", () => {
   assert.deepEqual(REGIONS.map((x) => x.id).filter((id) => !FIGURE_REGION_IDS.includes(id)), []);
-  assert.ok(FIGURE.regions.every((r) => /^M[-\d. ]/.test(r.d) && !r.d.includes("NaN")));
+  assert.ok(FIGURE.regions.every((r) => r.markers.length > 0 && r.markers.every((m) => [m.x, m.y, m.rx, m.ry].every(Number.isFinite) && m.rx > 0 && m.ry > 0)));
   const f = figureFills({ lats: { level: "primary", sets: 6 }, calves: { level: "secondary", sets: 3 } });
   assert.equal(f.lats.worked, true); assert.equal(f.lats.opacity, 1); assert.equal(f.hamstrings.worked, false); assert.ok(f.calves.opacity < 1);
 });
