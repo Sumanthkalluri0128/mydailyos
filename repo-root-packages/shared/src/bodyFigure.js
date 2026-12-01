@@ -2,10 +2,10 @@
 // Small radial highlights communicate focus without painting broad, inaccurate polygons.
 // IDs match muscleMap.REGION_DEFS and are shared by web + mobile.
 const pair = (x, y, rx, ry, center = 120) => [{ x, y, rx, ry }, { x: 2 * center - x, y, rx, ry }];
-const region = (id, view, markers) => ({ id, view, markers });
+const region = (id, view, markers) => ({ id, view, markers: markers.map((m) => ({ ...m, y: m.y * 1.024 })) });
 
 export const FIGURE = {
-  viewBox: '0 0 480 500', width: 480, height: 500,
+  viewBox: '0 0 480 512', width: 480, height: 512,
   regions: [
     // Front view (figure centre x=120)
     region('traps-upper', 'front+back', [...pair(106, 94, 13, 10), ...pair(346, 96, 12, 20, 360)]),
@@ -35,7 +35,7 @@ export const FIGURE = {
     region('glute-max', 'back', pair(342, 243, 15, 16, 360)),
     region('hamstrings', 'back', pair(342, 300, 12, 34, 360)),
   ],
-  labels: [{ text: 'FRONT', x: 120, y: 494 }, { text: 'BACK', x: 360, y: 494 }],
+  labels: [{ text: 'FRONT', x: 120, y: 506 }, { text: 'BACK', x: 360, y: 506 }],
 };
 
 // Preserve the original muscle IDs used by workout mapping, even where two ids

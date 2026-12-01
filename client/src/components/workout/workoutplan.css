@@ -532,7 +532,7 @@
 .hp-cmp > div { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--wp-line); display: grid; gap: 2px; font-size: .85rem; color: var(--text-muted); }
 .hp-cmp b { font-size: 1.3rem; color: var(--text); }
 .hp-delta { font-weight: 700; font-size: .75rem; } .hp-delta.up { color: var(--wp-ok); } .hp-delta.down { color: var(--wp-hot); } .hp-delta.flat { color: var(--text-muted); }
-.hp-figure { display: block; width: 100%; max-width: 520px; height: auto; margin: 8px auto 0; border-radius: 18px; }
+.hp-figure { display: block; width: 100%; max-width: 640px; height: auto; margin: 8px auto 0; border-radius: 18px; }
 .hp-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 10px 0; font-size: .82rem; color: var(--text-muted); }
 .hp-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
 .hp-groups { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
@@ -547,3 +547,6 @@
 .hp-bars small { font-size: .68rem; color: var(--text-muted); }
 .wp-badge-src { font-size: .72rem; font-weight: 800; color: var(--text-muted); border: 1px solid var(--wp-line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
 @media (max-width: 520px) { .hp-cmp { grid-template-columns: 1fr; } .hp-groups li { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Keep roaming stickers clear of the muscle-history chart and its progress bars. */
+body:has(.hp-muscles) .cp-layer { display: none; }
