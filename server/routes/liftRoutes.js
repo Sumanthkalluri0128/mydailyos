@@ -3,6 +3,9 @@
 // to adapt; this is the place to LOOK at your lifts over time, whichever plan they came from.
 const express = require('express');
 const LiftEntry = require('../models/LiftEntry');
+const BodyPlanSession = require('../models/BodyPlanSession');
+const ActivityLog = require('../models/ActivityLog');
+const { buildWorkouts } = require('../lib/workoutHistory');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
@@ -68,6 +71,22 @@ router.get('/summary', wrap(async (req, res) => {
     .select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean();
   // rows saved before the id table existed may still carry the other app's id: merge them here so the history is one line
   res.json({ success: true, days, exercises: summarize(rows.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) }))) });
+}));
+
+// GET /api/lifts/workouts?days=400&date=YYYY-MM-DD   the finished workouts as History shows them (any device, any plan), newest first.
+// Rebuilt from the lifts, the Smart-program sessions and the calorie entries, so History is never emptier than "My lifts".
+router.get('/workouts', wrap(async (req, res) => {
+  const days = Math.round(v.number(req.query.days, 'days', { min: 7, max: 1095, required: false, def: 400 }));
+  const today = req.query.date ? v.date(req.query.date) : todayUtc();
+  const range = { $gte: addDays(today, -days), $lte: addDays(today, 1) };
+  const userId = req.user.id;
+  const [lifts, sessions, logs] = await Promise.all([
+    LiftEntry.find({ userId, date: range }).select('sessionId date title exerciseId name cat muscles mode hands timed sets').sort({ date: -1 }).limit(4000).lean(),
+    BodyPlanSession.find({ userId, date: range, status: { $ne: 'skipped' } }).select('clientId date title minutes feel notes exercises').sort({ date: -1 }).limit(600).lean(),
+    ActivityLog.find({ userId, date: range, clientId: { $regex: '^(bp-wp-|wp-|ws-)' } }).select('clientId date activityName durationMinutes caloriesBurned notes').sort({ date: -1 }).limit(1000).lean(),
+  ]);
+  const rows = lifts.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) }));
+  res.json({ success: true, workouts: buildWorkouts({ lifts: rows, sessions: sessions.map((s) => ({ ...s, exercises: (s.exercises || []).map((e) => ({ ...e, id: canonicalLiftId(e.id) })) })), logs }) });
 }));
 
 // GET /api/lifts?exercise=<id>&days=365   every stored entry of ONE exercise, newest first (the table under a chart)

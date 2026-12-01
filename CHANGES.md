@@ -1,3 +1,13 @@
+# v83 + History that shows what you did: server workouts, one muscle picture, progress
+
+- **Why History said 0.** The Workout & Body > History tab listed only workouts saved in *this browser's* storage, while "My lifts" reads the server. A workout done on the phone, in another browser, or before the browser's storage was cleared left lifts on the server but nothing in History. History now merges this browser's workouts with the server's (same workout id is counted once, this browser's copy wins). Server-only rows carry a small "synced" tag and open like any other (sets, total lifted, delete).
+- **Server:** new `GET /api/lifts/workouts?days=&date=` rebuilds each finished workout from the lifts, the Smart-program sessions and the calorie entries (`lib/workoutHistory.js`). Deleting a server-only workout uses the right call (Smart session, or the `wp-` / `ws-` calorie entry) plus its lifts; it stays hidden until the server has dropped it.
+- **One muscle picture for the period.** New single front + back body (`bodyFigure.js`, shared with the phone) with all 24 muscle regions as separate shapes, so every muscle you trained in the week / month / all time is lit on ONE image: red = main muscle, orange = helper, deeper colour = more sets. Below it, the muscle groups by sets and days, and which groups were not trained.
+- **Progress.** Workouts, sets and kg lifted against the previous week / month, and an 8-week chart (bar = kg lifted, number = workouts). The shared logic is `muscleProgress.js`.
+- Group sets count the busiest part of the group (adding the parts would count one squat set four times).
+- Tests: `src/utils/muscleProgress.test.js`, `server/test/workoutHistory.unit.test.js`; browser check `e2e/history.mjs` (`npm run e2e:history`).
+- Note: the older `tools/syncShared.mjs` copy was brought level with `repo-root-tools/syncShared.mjs`; the sync tool now also drops `.js` from sibling imports in the phone copy.
+
 # v82 + one weight: body weight is entered on the main Weight page only
 
 - **One source for body weight.** The Gym log's Body tab no longer has a weight box. Body weight there (BMI, lean mass, the weight chart, goal progress, the calories of an exercise with no weight set) now comes from the weight you log on the main Weight page / Home (`utils/mainWeight.js`, fed by `App.jsx`). The Body tab shows it read-only with a "Log weight" link; days that only have a main-page weight appear in History as read-only rows.

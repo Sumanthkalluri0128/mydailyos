@@ -516,3 +516,25 @@
 .pp2-alt-list label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
 .pp-stage-list li.pp-stage-row { flex-wrap: wrap; justify-content: flex-start; }
 .pp-stage-list li.pp-stage-row > span:first-child { flex: 1 1 140px; font-weight: 700; }
+
+/* ---- History: muscle picture + progress ---- */
+.hp { display: grid; gap: 12px; margin: 0 0 14px; }
+.hp-cmp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hp-cmp > div { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--wp-line); display: grid; gap: 2px; font-size: .85rem; color: var(--text-muted); }
+.hp-cmp b { font-size: 1.3rem; color: var(--text); }
+.hp-delta { font-weight: 700; font-size: .75rem; } .hp-delta.up { color: var(--wp-ok); } .hp-delta.down { color: var(--wp-hot); } .hp-delta.flat { color: var(--text-muted); }
+.hp-figure { display: block; width: 100%; max-width: 520px; height: auto; margin: 8px auto 0; border-radius: 18px; }
+.hp-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 10px 0; font-size: .82rem; color: var(--text-muted); }
+.hp-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
+.hp-groups { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.hp-groups li { display: grid; grid-template-columns: minmax(7.5rem, 11rem) 1fr; align-items: center; gap: 10px; }
+.hp-gn { display: grid; } .hp-gn small { color: var(--text-muted); font-size: .78rem; }
+.hp-bar { height: 10px; border-radius: 999px; background: var(--chip-bg); overflow: hidden; } .hp-bar i { display: block; height: 100%; border-radius: 999px; background: #E11D48; }
+.hp-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; }
+.hp-bars > div { display: grid; justify-items: center; gap: 3px; }
+.hp-col { display: flex; align-items: flex-end; width: 100%; height: 96px; border-radius: 8px; background: var(--chip-bg); overflow: hidden; }
+.hp-col i { display: block; width: 100%; border-radius: 8px 8px 0 0; background: var(--wp-hot-fill); }
+.hp-bars .now .hp-col i { background: var(--wp-ok); }
+.hp-bars small { font-size: .68rem; color: var(--text-muted); }
+.wp-badge-src { font-size: .72rem; font-weight: 800; color: var(--text-muted); border: 1px solid var(--wp-line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+@media (max-width: 520px) { .hp-cmp { grid-template-columns: 1fr; } .hp-groups li { grid-template-columns: 1fr; gap: 4px; } }

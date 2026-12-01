@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mergeWorkouts, muscleReport, compare, weekBars, periodBounds, previousAnchor, within } from "./muscleProgress.js";
+import { FIGURE, FIGURE_REGION_IDS, figureFills } from "./bodyFigure.js";
+import { REGIONS } from "./muscleMap.js";
+
+const w = (id, date, ex, extra = {}) => ({ id, date, minutes: 30, kcal: 100, startedAt: 1, exercises: ex, ...extra });
+const sq = (n = 3) => ({ id: "bs", name: "Barbell Squat", sets: Array.from({ length: n }, () => ({ r: 8, w: 30, tk: 30, done: true })) });
+
+test("a workout only the server has is shown, and one both have is counted once (the device copy wins)", () => {
+  const all = mergeWorkouts([w("a", "2026-11-30", [sq()])], [w("a", "2026-11-30", []), w("b", "2026-11-29", [sq(2)])]);
+  assert.deepEqual(all.map((x) => [x.id, x.from]), [["a", "device"], ["b", "server"]]);
+  assert.equal(all[0].exercises.length, 1);
+});
+test("a deleted workout does not come back from the server", () => {
+  assert.equal(mergeWorkouts([], [w("b", "2026-11-29", [sq()])], { hidden: ["b"] }).length, 0);
+});
+test("periods: week is Monday to Sunday, month is the calendar month, all time has no bounds", () => {
+  assert.deepEqual(periodBounds("week", "2026-12-01"), { from: "2026-11-30", to: "2026-12-06" });
+  assert.deepEqual(periodBounds("month", "2026-12-15"), { from: "2026-12-01", to: "2026-12-31" });
+  assert.equal(periodBounds("all", "2026-12-01"), null);
+  assert.equal(previousAnchor("week", "2026-12-01"), "2026-11-23");
+  assert.equal(previousAnchor("month", "2026-01-15"), "2025-12-01");
+  assert.equal(within([w("a", "2026-11-30", [])], periodBounds("week", "2026-12-01")).length, 1);
+});
+test("squats light up the legs and glutes; untouched groups are listed", () => {
+  const r = muscleReport([w("a", "2026-11-30", [sq(4)])]);
+  assert.ok(r.levels["quad-outer"] && r.levels["quad-outer"].level === "primary");
+  assert.equal(r.levels["quad-outer"].sets, 4);
+  assert.ok(r.untrained.includes("Chest"));
+  assert.equal(r.sets, 4);
+});
+test("an exercise the name rules do not know uses the muscles it was saved with", () => {
+  const r = muscleReport([w("a", "2026-11-30", [{ id: "zz", name: "Zzz Mystery Move", muscles: ["lats"], sets: [{ r: 10, w: 5, tk: 5, done: true }] }])]);
+  assert.equal(r.levels.lats.level, "primary");
+});
+test("compare gives the change and no percentage when there was nothing before", () => {
+  const c = compare([w("a", "2026-11-30", [sq(3)])], []);
+  assert.equal(c.workouts.pct, null);
+  assert.equal(c.volume.now, 720);
+  assert.equal(compare([w("a", "d", [sq(3)]), w("b", "d", [sq(3)])], [w("c", "d", [sq(3)])]).workouts.pct, 100);
+});
+test("weekBars: 8 weeks, the current one last", () => {
+  const b = weekBars([w("a", "2026-11-30", [sq(3)])], "2026-12-01", 8);
+  assert.equal(b.length, 8);
+  assert.equal(b[7].monday, "2026-11-30");
+  assert.equal(b[7].workouts, 1);
+});
+test("the figure has a shape for every muscle region of the library, on the front or back", () => {
+  assert.deepEqual(REGIONS.map((x) => x.id).filter((id) => !FIGURE_REGION_IDS.includes(id)), []);
+  assert.ok(FIGURE.regions.every((r) => /^M[-\d. ]/.test(r.d) && !r.d.includes("NaN")));
+  const f = figureFills({ lats: { level: "primary", sets: 6 }, calves: { level: "secondary", sets: 3 } });
+  assert.equal(f.lats.worked, true); assert.equal(f.lats.opacity, 1); assert.equal(f.hamstrings.worked, false); assert.ok(f.calves.opacity < 1);
+});

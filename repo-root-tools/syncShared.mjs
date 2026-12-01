@@ -30,6 +30,8 @@ const FILES = [
   ['coneGeometry.js', 'utils/coneGeometry.js', 'utils/coneGeometry.ts', NOCHECK],
   ['exerciseLoad.js', 'utils/exerciseLoad.js', 'utils/exerciseLoad.ts', NOCHECK],
   ['muscleMap.js', 'utils/muscleMap.js', 'utils/muscleMap.ts', NOCHECK],
+  ['bodyFigure.js', 'utils/bodyFigure.js', 'utils/bodyFigure.ts', NOCHECK],
+  ['muscleProgress.js', 'utils/muscleProgress.js', 'utils/muscleProgress.ts', NOCHECK],
   ...['en', 'hi', 'ta', 'te'].map((l) => [`i18n/${l}.json`, `i18n/${l}.json`, `i18n/${l}.json`, '']),
 ];
 // Safety: a translation copy that has keys the shared source lacks is NEWER than the source. Never overwrite it (that would delete translations).
@@ -43,7 +45,8 @@ for (const [name, web, phone, top0, webTop = '', server = null] of FILES) {
   const top = top0.replace('__TYPES__', top0.includes('__TYPES__') ? read(path.join(SRC, 'energy.types.txt')) + '\n' : '');
   const src = read(path.join(SRC, name));
   if (/\bfrom\s+['"](react|react-native)['"]|require\(['"](react|react-native)['"]\)/.test(src)) { console.log(`REFUSED  ${name} imports react: shared code must be framework-free`); bad += 1; continue; }
-  const targets = [[W, web, webTop, src], [M, phone, top, src]];
+  const phoneSrc = src.replace(/(from\s+['"]\.\/[\w-]+)\.js(['"])/g, '$1$2');   // the phone's bundler wants './muscleMap', the web's tests './muscleMap.js'
+  const targets = [[W, web, webTop, src], [M, phone, top, phoneSrc]];
   if (server) targets.push([S, server, BANNER, toCommonJs(src)]);
   for (const [base, rel, prefix, text] of targets) {
     const target = path.join(base, rel); const want = prefix + text;

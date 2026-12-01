@@ -15,9 +15,12 @@ import { currentOwner } from "../utils/cacheOwner";
 import { notify } from "../utils/notify";
 import { confirmAction } from "../utils/confirm";
 import { DAYS, GUIDE, PLAN, SMART_ID, FILTERS, MUSCLE_LABEL, dayById, findExercise, libraryList } from "../data/workoutPlan";
-import { addDays, fromStr, inRange, loadState, mondayOf, newActive, phaseFor, saveState, streak, summarize, totalsOfDay, volumeOf, weekNumber, weekStrip, elapsedSec, recordExercises } from "../utils/workoutStore";
+import { addDays, fromStr, loadState, mondayOf, newActive, phaseFor, saveState, streak, summarize, totalsOfDay, volumeOf, weekNumber, weekStrip, elapsedSec, recordExercises } from "../utils/workoutStore";
 import { findInDays, mergeLibrary, programToDays, sessionPayload, smartPhase, smartProgression, smartStrip, variantDay } from "../utils/unifiedPlan";
 import useSmartPlan, { smartUsable } from "../utils/useSmartPlan";
+import useServerWorkouts from "../utils/useServerWorkouts";
+import { mergeWorkouts, periodBounds, previousAnchor, within } from "../utils/muscleProgress";
+import HistoryProgress from "../components/workout/HistoryProgress";
 import { dropQueued } from "../offline/offlineApi";
 import { addPending, deletePath, deleteRequest, queuedCreateOf, runPending } from "../utils/sessionDelete";
 import { outcomeOf, pickToSync, reasonFor, runSync } from "../utils/syncRun";
@@ -89,6 +92,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
     requestAnimationFrame(() => { const el = tabsRef.current; if (el && el.getBoundingClientRect().top < 0) window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 66, behavior: "instant" }); });
   }, []);
   const smart = useSmartPlan(owner, today);
+  const server = useServerWorkouts(owner, today);   // workouts the server has (phone, other browser): History shows them with this browser's own
   const [dayOpen, setDayOpen] = useState(null);
   const [selDay, setSelDay] = useState(null);
   const [running, setRunning] = useState(false);
@@ -193,7 +197,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
     } catch { /* kept on the list, tried again later */ } finally { deleting.current = false; }
   }, [smart.setPlan]); // eslint-disable-line react-hooks/exhaustive-deps
   const deleteSession = useCallback((s) => {
-    const request = deleteRequest(s.id, { smart: s.planId === SMART_ID });
+    const request = deleteRequest(s.id, { smart: s.planId === SMART_ID || s.smart === true, classicPrefix: s.logClientId ? String(s.logClientId).split("-")[0] : "wp" });
     setSt((x) => { const synced = { ...(x.synced || {}) }; delete synced[s.id]; const failed = { ...(x.failed || {}) }; delete failed[s.id]; return { ...x, liftDel: { ...(x.liftDel || {}), [s.id]: true }, sessions: x.sessions.filter((y) => y.id !== s.id), synced, failed, pendingDeletes: addPending(x.pendingDeletes, request) }; });
   }, []);
   // send the waiting deletes now, when the connection is back, when the tab returns, and every 30 s while any wait
@@ -445,7 +449,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
       {view === "body" && <div className="wp-body"><BodyPlanPage embedded seed={smart.data} startTab={bodyTab} onSaved={() => { window.dispatchEvent(new Event("ff:refresh")); smart.reload(); }} /></div>}
       {view === "library" && <LibraryView list={library} favs={st.favs} onFav={onFav} openSheet={openSheet} />}
       {view === "history" && (<>
-        <HistoryView st={st} onDelete={deleteSession} onRetry={retrySession} today={today} go={setView} />
+        <HistoryView st={st} remote={server.list} onDelete={deleteSession} onRetry={retrySession} today={today} go={setView} />
         <LiftTracker />
       </>)}
       {sheetEl}
@@ -828,11 +832,19 @@ function LibraryView({ list, favs, onFav, openSheet }) {
 }
 
 // ================================================================================================================ History
-function HistoryView({ st, onDelete, onRetry, today, go }) {
+function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
   const [range, setRange] = useState("week");
   const [anchor, setAnchor] = useState(today);
   const [open, setOpen] = useState(null);
-  const list = useMemo(() => inRange(st.sessions, range, anchor).slice().sort((a, b) => (a.date === b.date ? b.startedAt - a.startedAt : a.date < b.date ? 1 : -1)), [st.sessions, range, anchor]);
+  // this browser's workouts plus the server's (a workout deleted here stays hidden until the server has dropped it too)
+  const hiddenKey = `${Object.keys(st.liftDel || {}).join(",")}|${(st.pendingDeletes || []).map((d) => d.clientId).join(",")}`;
+  const all = useMemo(() => {
+    const hidden = [...Object.keys(st.liftDel || {}), ...(st.pendingDeletes || []).map((d) => String(d.clientId).replace(/^(bp-wp-|wp-|ws-)/, ""))];
+    return mergeWorkouts(st.sessions, remote, { hidden });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.sessions, remote, hiddenKey]);
+  const list = useMemo(() => within(all, periodBounds(range, anchor)), [all, range, anchor]);
+  const prevList = useMemo(() => (range === "all" ? [] : within(all, periodBounds(range, previousAnchor(range, anchor)))), [all, range, anchor]);
   const sum = summarize(list);
   const shift = (n) => setAnchor((a) => (range === "week" ? addDays(a, n * 7) : (() => { const d = fromStr(a); d.setMonth(d.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; })()));
   const label = range === "all" ? "All time" : range === "month" ? fromStr(anchor).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : mondayOf(anchor) === mondayOf(today) ? "This week" : `${prettyDate(mondayOf(anchor))} – ${prettyDate(addDays(mondayOf(anchor), 6))}`;
@@ -854,6 +866,7 @@ function HistoryView({ st, onDelete, onRetry, today, go }) {
         <div><small>Calories</small><b>~{sum.kcal.toLocaleString()}</b></div>
         <div><small>Lifted</small><b>{sum.volume.toLocaleString()}<span> kg</span></b></div>
       </div>
+      {all.length > 0 && <HistoryProgress list={list} prev={prevList} everything={all} today={today} range={range} />}
       <h3 className="wp-h">Workouts</h3>
       {list.length === 0 ? (
         <div className="wp-empty"><p>No workouts {range === "all" ? "yet" : "in this period"}.</p><button type="button" className="wp-btn hot" onClick={() => go("today")}>Start today's workout</button></div>
@@ -863,7 +876,7 @@ function HistoryView({ st, onDelete, onRetry, today, go }) {
             <li key={s.id} className={open === s.id ? "open" : ""}>
               <button type="button" className="wp-hist-row" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
                 <span className="wp-ok" aria-hidden="true">✓</span>
-                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}</b><small>{s.minutes} min · ~{s.kcal} kcal{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
+                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}{s.from === "server" && <span className="wp-badge-src" title="Saved on your account from another device or browser">synced</span>}</b><small>{s.minutes} min · ~{s.kcal} kcal{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
                 <span className="wp-go" aria-hidden="true">{open === s.id ? "⌄" : "›"}</span>
               </button>
               {st.failed && st.failed[s.id] && (
@@ -877,7 +890,7 @@ function HistoryView({ st, onDelete, onRetry, today, go }) {
                   <MuscleStrip exercises={recordExercises(s)} max={2} label="Muscles trained" />
                   {s.exercises.length ? s.exercises.map((e) => (
                     <div key={e.id} className="wp-hx"><b>{e.name}</b>{e.from ? <small> (instead of {e.from})</small> : null}<span>{e.sets.map((t) => (t.w > 0 ? `${t.w}×${t.r}` : `${t.r}`)).join("  ·  ")}</span></div>
-                  )) : <p className="wp-muted">No sets logged. {s.checks} of {s.checksTotal} items ticked.</p>}
+                  )) : <p className="wp-muted">No sets logged.{s.checksTotal ? ` ${s.checks} of ${s.checksTotal} items ticked.` : ""}</p>}
                   {volumeOf(s) > 0 && <p className="wp-muted wp-small">Total lifted: {volumeOf(s).toLocaleString()} kg</p>}
                   {s.notes && <p className="wp-note">“{s.notes}”</p>}
                   <button type="button" className="wp-link danger" onClick={() => del(s)}>Delete this workout</button>
