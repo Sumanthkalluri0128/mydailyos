@@ -13,6 +13,7 @@ import Training from "../components/Training";
 // ONE logger for everything you do: the same screen as the Gym log (sets x reps x weight for lifts, seconds for holds, minutes + pace for cardio).
 // What you log here lands in the Gym log and is counted once in Exercise and Home (utils/gymSyncRunner.js), so nothing is entered twice.
 import ExerciseLogger from "../components/exercise/ExerciseLogger";
+import ExerciseMuscles from "../components/exercise/ExerciseMuscles";
 
 function ExercisePage({ onBack }) {
   const [activities, setActivities] = useState([]);
@@ -551,6 +552,8 @@ function ExercisePage({ onBack }) {
       </div>
 
       <Training activities={activities} onLogged={fetchLogs} />
+
+      <ExerciseMuscles logs={history} refreshKey={logs.length} />
 
 
 
