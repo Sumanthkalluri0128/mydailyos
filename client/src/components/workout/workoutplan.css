@@ -470,22 +470,22 @@
 .mm-shot.hero { grid-column: 1 / -1; }
 .mm-shot figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .78rem; font-weight: 800; color: var(--text); }
 .mm-shot figcaption b { font-size: .7rem; padding: 1px 8px; border-radius: 999px; color: #fff; }
-.mm-shot figcaption b.p { background: #e11d48; }
-.mm-shot figcaption b.s { background: #f59e0b; color: #1a1205; }
+.mm-shot figcaption b.p { background: #F20D4F; }
+.mm-shot figcaption b.s { background: #FFA000; color: #1a1205; }
 .mm-none { text-align: center; }
 .mm-title { margin: 0; font-weight: 800; text-align: center; }
 .mm-line { margin: 0; text-align: center; }
 .mm-legend { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; font-size: .76rem; color: var(--text-muted); }
 .mm-sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; border: 1px solid color-mix(in srgb, var(--text-muted) 55%, transparent); }
-.mm-sw.p { background: #e11d48; border-color: #e11d48; }
-.mm-sw.s { background: #f59e0b; border-color: #f59e0b; }
+.mm-sw.p { background: #F20D4F; border-color: #F20D4F; }
+.mm-sw.s { background: #FFA000; border-color: #FFA000; }
 .mm-sw:not(.p):not(.s) { background: #818b9a; border-color: #818b9a; }
 .mm-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mm-groups li { display: grid; gap: 4px; }
 .mm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mm-chip { padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; border: 1.5px solid var(--wp-line); color: var(--text-muted); }
-.mm-chip.p { background: #e11d48; border-color: #e11d48; color: #fff; }
-.mm-chip.s { background: color-mix(in srgb, #f59e0b 25%, var(--surface)); border-color: #f59e0b; color: var(--text); }
+.mm-chip.p { background: #F20D4F; border-color: #F20D4F; color: #fff; }
+.mm-chip.s { background: color-mix(in srgb, #FFA000 25%, var(--surface)); border-color: #FFA000; color: var(--text); }
 .mm-chip i { font-style: normal; margin-left: 6px; opacity: .85; font-size: .72rem; }
 .mm-ex summary { cursor: pointer; font-weight: 700; font-size: .85rem; }
 .mm-ex ul { margin: 6px 0 0; padding-left: 18px; font-size: .85rem; }
@@ -532,13 +532,21 @@
 .hp-cmp > div { padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--wp-line); display: grid; gap: 2px; font-size: .85rem; color: var(--text-muted); }
 .hp-cmp b { font-size: 1.3rem; color: var(--text); }
 .hp-delta { font-weight: 700; font-size: .75rem; } .hp-delta.up { color: var(--wp-ok); } .hp-delta.down { color: var(--wp-hot); } .hp-delta.flat { color: var(--text-muted); }
-.hp-figure { display: block; width: 100%; max-width: 640px; height: auto; margin: 8px auto 0; border-radius: 18px; }
-.hp-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 10px 0; font-size: .82rem; color: var(--text-muted); }
+.hp-muscles { overflow: hidden; }
+.hp-figure { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; border-radius: 18px; background: #05060a; }
+.hp-muscle-overview { display: grid; grid-template-columns: minmax(0, 360px) minmax(280px, 1fr); align-items: center; gap: clamp(20px, 3vw, 34px); }
+.hp-figure-panel { display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%; }
+.hp-figure-main { width: 100%; max-width: 360px; margin: 0; }
+.hp-muscle-details { min-width: 0; display: grid; align-content: center; gap: 12px; padding: 8px 2px; }
+.hp-muscle-caption { margin: 0; color: var(--text-muted); font-size: .84rem; font-weight: 700; }
+.hp-legend { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px 16px; margin: 0; font-size: .82rem; color: var(--text-muted); }
 .hp-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
-.hp-groups { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.hp-groups { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.hp-muscle-details .hp-groups li { grid-template-columns: minmax(104px, 148px) minmax(0, 1fr); gap: 12px; }
+.hp-untrained { margin: 0; }
 .hp-groups li { display: grid; grid-template-columns: minmax(7.5rem, 11rem) 1fr; align-items: center; gap: 10px; }
 .hp-gn { display: grid; } .hp-gn small { color: var(--text-muted); font-size: .78rem; }
-.hp-bar { height: 10px; border-radius: 999px; background: var(--chip-bg); overflow: hidden; } .hp-bar i { display: block; height: 100%; border-radius: 999px; background: #E11D48; }
+.hp-bar { height: 10px; border-radius: 999px; background: var(--chip-bg); overflow: hidden; } .hp-bar i { display: block; height: 100%; border-radius: 999px; background: #F20D4F; }
 .hp-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; }
 .hp-bars > div { display: grid; justify-items: center; gap: 3px; }
 .hp-col { display: flex; align-items: flex-end; width: 100%; height: 96px; border-radius: 8px; background: var(--chip-bg); overflow: hidden; }
@@ -546,7 +554,19 @@
 .hp-bars .now .hp-col i { background: var(--wp-ok); }
 .hp-bars small { font-size: .68rem; color: var(--text-muted); }
 .wp-badge-src { font-size: .72rem; font-weight: 800; color: var(--text-muted); border: 1px solid var(--wp-line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
-@media (max-width: 520px) { .hp-cmp { grid-template-columns: 1fr; } .hp-groups li { grid-template-columns: 1fr; gap: 4px; } }
+@media (max-width: 820px) {
+  .hp-muscle-overview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hp-figure-panel { max-width: 360px; width: 100%; margin: 0 auto; }
+  .hp-figure-main { max-width: 360px; }
+  .hp-muscle-details { gap: 10px; }
+}
+@media (max-width: 520px) {
+  .hp-cmp { grid-template-columns: 1fr; }
+  .hp-groups li, .hp-muscle-details .hp-groups li { grid-template-columns: 1fr; gap: 4px; }
+  .hp-muscle-overview { gap: 12px; }
+  .hp-figure-panel { max-width: 340px; }
+  .hp-figure-main { max-width: 340px; }
+}
 
 /* Keep roaming stickers clear of the muscle-history chart and its progress bars. */
 body:has(.hp-muscles) .cp-layer { display: none; }

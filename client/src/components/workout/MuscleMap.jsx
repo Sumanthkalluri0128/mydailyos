@@ -94,7 +94,7 @@ export default function MuscleWeek({ days, todayDow = 0, title = "Muscles traine
       <p className="mm-title">{idx === -1 ? "Whole week: a picture for every muscle, with how many days it is worked" : `${lab(list[idx], idx)}${list[idx].title ? ` · ${list[idx].title}` : ""}`}</p>
       {idx !== -1 && line && <p className="wp-muted wp-small mm-line">Main muscles: {line}</p>}
       {idx === -1 ? <WeekPictures week={wt.week} /> : <DayPictures tally={tally} label={`${lab(list[idx], idx)} muscles`} />}
-      <div className="mm-legend" aria-hidden="true"><span><i className="mm-sw p" />Main muscle</span><span><i className="mm-sw s" />Helper (shown orange in the combined pictures)</span><span><i className="mm-sw" />Not worked</span></div>
+      <div className="mm-legend" aria-hidden="true"><span><i className="mm-sw p" />Main muscle</span><span><i className="mm-sw s" />Secondary muscle</span><span><i className="mm-sw" />Not worked</span></div>
       <MuscleList tally={tally} />
       {idx !== -1 && exs.length > 0 && <details className="mm-ex"><summary>{exs.length} exercise{exs.length === 1 ? "" : "s"} this day</summary><ul>{exs.map((e, i) => <li key={`${e.id}${i}`}>{e.name}</li>)}</ul></details>}
       {idx === -1 && <p className="wp-muted wp-small">{Object.keys(GROUP_LABEL).filter((g) => groupsOf(weekAsTally).some((x) => x.group === g)).length} of 7 muscle groups are trained this week.</p>}

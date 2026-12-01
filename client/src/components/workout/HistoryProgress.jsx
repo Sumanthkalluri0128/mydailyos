@@ -30,19 +30,27 @@ export default function HistoryProgress({ list, prev, everything, today, range }
       <section className="wp-card hp-muscles" aria-label="Muscles trained">
         <h3 className="wp-h">Muscles you trained</h3>
         {rep.sets === 0 ? <p className="wp-muted">{has ? "No muscle work recorded in this period." : "Nothing trained in this period yet."}</p> : (
-          <>
-            <BodyFigure levels={rep.levels} label={`Muscles trained: ${rep.line}`} />
-            <div className="hp-legend" aria-hidden="true">{MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}<span><i style={{ background: "#818b9a" }} />Not worked</span></div>
-            <ul className="hp-groups">
-              {rep.top.map((g) => (
-                <li key={g.group}>
-                  <span className="hp-gn"><b>{g.label}</b><small>{g.sets} sets · {g.days} day{g.days === 1 ? "" : "s"}</small></span>
-                  <span className="hp-bar" aria-hidden="true"><i style={{ width: `${Math.max(6, Math.round(g.share * 100))}%` }} /></span>
-                </li>
-              ))}
-            </ul>
-            {rep.untrained.length > 0 && <p className="wp-muted wp-small">Not trained in this period: {rep.untrained.join(", ")}.</p>}
-          </>
+          <div className="hp-muscle-overview">
+            <div className="hp-figure-panel">
+              <BodyFigure className="hp-figure-main" levels={rep.levels} label={`Muscles trained: ${rep.line}`} />
+            </div>
+            <div className="hp-muscle-details">
+              <div className="hp-legend" aria-hidden="true">
+                {MUSCLE_LEGEND.map(([k, t, col]) => <span key={k}><i style={{ background: col }} />{t}</span>)}
+                <span><i style={{ background: "#818b9a" }} />Not worked</span>
+              </div>
+              <p className="hp-muscle-caption">Muscle groups worked in this period</p>
+              <ul className="hp-groups">
+                {rep.top.map((g) => (
+                  <li key={g.group}>
+                    <span className="hp-gn"><b>{g.label}</b><small>{g.sets} sets · {g.days} day{g.days === 1 ? "" : "s"}</small></span>
+                    <span className="hp-bar" aria-hidden="true"><i style={{ width: `${Math.max(6, Math.round(g.share * 100))}%` }} /></span>
+                  </li>
+                ))}
+              </ul>
+              {rep.untrained.length > 0 && <p className="wp-muted wp-small hp-untrained">Not trained in this period: {rep.untrained.join(", ")}.</p>}
+            </div>
+          </div>
         )}
       </section>
       <section className="wp-card hp-weeks" aria-label="Last 8 weeks">
