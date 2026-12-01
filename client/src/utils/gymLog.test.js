@@ -29,7 +29,7 @@ test("Navy body fat matches the server formula", () => {
 test("CSV is safe and has one row per valid set", () => {
   assert.equal(csvCell("=1+1"), "'=1+1"); assert.equal(csvCell("a,b"), '"a,b"');
   const lines = workoutsCsv([E("e1", "2026-11-01", "bench", [[40, 10], [0, 0], [42.5, 8]], { name: "Bench press, flat" })]).replace("\uFEFF", "").trim().split("\r\n");
-  assert.equal(lines.length, 3); assert.ok(lines[1].startsWith('2026-11-01,"Bench press, flat",chest,1,40,88.2,10,reps,53.3,400,' + (Math.round((5 - 1) * 3.5 * 70 / 200 * 1.5 * 10) / 10)));
+  assert.equal(lines.length, 3); assert.ok(lines[1].startsWith('2026-11-01,"Bench press, flat",chest,1,40,88.2,10,reps,53.3,400,' + (Math.round(((6 - 1) * 3.5 * 70 / 200 * 0.5 + (2 - 1) * 3.5 * 70 / 200 * 1) * 10) / 10)));
   assert.equal(bodyCsv([B("2026-11-01", { weightKg: 80, sites: { waist: 90 } })], { unit: "kg" }).split("\r\n")[0].split(",").length, 17);
 });
 test("backup round-trips and junk is rejected", () => {
@@ -42,7 +42,7 @@ test("backup round-trips and junk is rejected", () => {
 
 test("calories burned use the app formula and the logged body weight", () => {
   const e = E("e1", "2026-11-05", "bench", [[40, 10]], { name: "Bench press" });
-  assert.equal(G.entryKcal(e, 80), Math.round((5 - 1) * 3.5 * 80 / 200 * 1.5)); // net: MET 5 counts 1 MET of resting energy that maintenance already has
+  assert.equal(G.entryKcal(e, 80), Math.round((6 - 1) * 3.5 * 80 / 200 * 0.5 + (2 - 1) * 3.5 * 80 / 200 * 1)); // 30 s of lifting at MET 6 plus the 60 s rest at MET 2, each net of the 1 MET of resting energy that maintenance already has
   assert.equal(G.kcalIn([e], [B("2026-11-01", { weightKg: 80 })], "2026-11-01", "2026-11-07"), G.entryKcal(e, 80));
   assert.equal(G.kcalIn([e], [], "2026-11-01", "2026-11-07"), G.entryKcal(e, 70));
   assert.equal(G.entryKcal(E("e2", "d", "run", [[0, 30]], { name: "Treadmill Run", cat: "cardio", unit: "min" }), 70), 294); // run MET 9 -> net 8: 8 x 3.5 x 70 / 200 x 30

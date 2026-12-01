@@ -32,7 +32,7 @@ import MuscleStrip from "../components/workout/MuscleStrip";
 import { dayExercises } from "../utils/muscleMap";
 import LiftTracker from "../components/workout/LiftTracker";
 import { customIdOf, customToDays, sourceFor } from "../utils/customPlans";
-import { lookupExercise } from "../utils/exerciseLookup";
+import { lookupExercise, pickPool } from "../utils/exerciseLookup";
 import { liftPayload } from "../utils/exerciseLoad";
 import { ActiveDays, Progress, Safety } from "./TrainingSections";
 import { mainKgNow, useMainWeight } from "../utils/mainWeight";
@@ -126,7 +126,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
       };
     }
     if (customPlan) {
-      const days = customToDays(customPlan, lookupExercise, weightKg); // library, wide catalogue and typed exercises all open with steps + picture
+      const days = customToDays(customPlan, lookupExercise, weightKg, pickPool()); // library, wide catalogue and typed exercises all open with steps + picture
       const week = weekNumber(st.startDate, today);
       const strip = weekStrip(st.sessions, today, days);
       return {

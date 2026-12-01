@@ -76,7 +76,7 @@ test("newActive prefills from history and a swap; finishActive keeps only ticked
   a.checks.d1w1 = true;
   const rec = finishActive(a, d1, { swaps: { "incline-pushup": "incline-pushup--knee-push-up" }, weightKg: 78, feel: "good", notes: "x", now: 1000 + 50 * 60000 });
   assert.equal(rec.exercises.length, 1); assert.equal(rec.exercises[0].id, "incline-pushup--knee-push-up"); assert.equal(rec.exercises[0].from, "Incline Push-up");
-  assert.equal(rec.minutes, 50); assert.equal(rec.checks, 1); assert.ok(rec.kcal > 40 && rec.kcal < 150); // v82: ONE ticked set and a warm-up tick in 50 min is mostly the light MET 2 leftover (about 78 kcal). The old flat MET 5 x 50 min said ~270.
+  assert.equal(rec.minutes, 50); assert.equal(rec.checks, 1); assert.ok(rec.kcal > 5 && rec.kcal < 60); // v83: ONE ticked set and a warm-up tick are counted from the sets and the tick only; the 50 minutes on the clock add nothing. The old flat MET 5 x 50 min said ~270.
 });
 test("personal bests need a history and a higher estimated 1RM", () => {
   const prev = sess("2026-10-26", "d1", [ex("lat-pulldown", [[40, 10]])]);

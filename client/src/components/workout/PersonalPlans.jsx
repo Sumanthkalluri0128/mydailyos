@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { DAYS, FILTERS, MUSCLE_LABEL, libraryList } from "../../data/workoutPlan";
 import { GYM_CATALOG } from "../../utils/gymCatalog";
 import { pickerList, sortExercises } from "../../utils/exerciseDetail";
-import { lookupExercise } from "../../utils/exerciseLookup";
+import { lookupExercise, pickPool } from "../../utils/exerciseLookup";
 import { dayExercises, groupsOf, tallyOf } from "../../utils/muscleMap";
 import MuscleWeek from "./MuscleMap";
 import { buildIndex, searchExercises } from "../../utils/exerciseSearch";
@@ -14,7 +14,7 @@ import { FigThumb } from "./bits";
 import { confirmAction } from "../../utils/confirm";
 import { notify } from "../../utils/notify";
 import { COOL, TEMPLATES, WARM, dayEstimate, kitKcal, mainKcal, suggestWarmCool, templateDays, weekKcal } from "../../utils/planKit";
-import { MAX_ITEMS, MAX_KIT, MAX_PLANS, addItem, addKit, addPlan, clearDay, moveItem, newPlan, planFromDays, planFromTemplate, removeItem, removeKit, removePlan, renamePlan, setDayTitle, setWarmCool, sourceFor, trainingDays, transferDay, transferItems, updateItem, updateKit } from "../../utils/customPlans";
+import { MAX_ITEMS, MAX_KIT, MAX_PLANS, addItem, addKit, addPlan, clearDay, moveItem, newPlan, planFromDays, planFromTemplate, removeItem, removeKit, removePlan, renamePlan, setDayTitle, setWarmCool, sourceFor, trainingDays, transferDay, transferItems, updateItem, updateKit, MAX_ALTS, isRepsText, shiftReps, suggestAlts } from "../../utils/customPlans";
 
 const SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const KEYWORDS = [[/leg|quad|calf|squat/i, "t-legs"], [/push|pull|ppl/i, "t-ppl"], [/upper|lower|split/i, "t-ul"], [/full/i, "t-fb"], [/fat|cut|loss|lean|burn/i, "t-fat"], [/glute|butt|tone/i, "t-glute"], [/home|bodyweight|no equip/i, "t-home"]];
@@ -124,7 +124,7 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
             </div>
             {(staged[stageDow] || []).length > 0 && (
               <ul className="pp-stage-list" aria-label={`${SHORT[stageDow - 1]} exercises`}>
-                {staged[stageDow].map((it) => <li key={it.id}><span>{it.name}</span><button type="button" className="secondary-button pp-del" aria-label={`Remove ${it.name}`} onClick={() => setStaged((m) => ({ ...m, [stageDow]: m[stageDow].filter((x) => x.id !== it.id) }))}>✕</button></li>)}
+                {staged[stageDow].map((it) => <li key={it.id} className="pp-stage-row"><span>{it.name}</span><SetsReps it={it} onSets={(n) => setStaged((m) => ({ ...m, [stageDow]: m[stageDow].map((x) => (x.id === it.id ? { ...x, sets: Math.min(10, Math.max(1, n)) } : x)) }))} onReps={(v) => setStaged((m) => ({ ...m, [stageDow]: m[stageDow].map((x) => (x.id === it.id ? { ...x, reps: v } : x)) }))} /><button type="button" className="secondary-button pp-del" aria-label={`Remove ${it.name}`} onClick={() => setStaged((m) => ({ ...m, [stageDow]: m[stageDow].filter((x) => x.id !== it.id) }))}>✕</button></li>)}
               </ul>
             )}
             <button type="button" className="pp2-add" aria-expanded={stageOpen} onClick={() => setStageOpen((o) => !o)}>{stageOpen ? "Hide exercise list" : `＋ Add exercises to ${SHORT[stageDow - 1]}`}</button>
@@ -134,6 +134,54 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
         <button type="button" className="primary-button" onClick={create}>＋ Create {selected ? selected.name : tpl === "classic" ? "copy of Classic" : "blank plan"}</button>
       </div>
     </section>
+  );
+}
+
+
+/** Sets and reps (or seconds / minutes) for one exercise, always visible: − / + for the sets, a box for the reps with its own − / +. The box saves as you type
+ *  only when what is typed is a whole entry ("10", "8-12"), so typing "8-" or clearing it to retype never rewrites it under you. */
+function SetsReps({ it, onSets, onReps }) {
+  const [txt, setTxt] = useState(null);   // what is being typed; null = show the saved value
+  const word = it.unit === "min" ? "Minutes" : it.unit === "sec" ? "Seconds" : "Reps";
+  const step = it.unit === "sec" ? 5 : 1;
+  return (
+    <div className="pp2-sr">
+      <div className="pp2-step" role="group" aria-label={`${it.name} sets`}>
+        <span>Sets</span>
+        <button type="button" aria-label={`Fewer sets of ${it.name}`} disabled={it.sets <= 1} onClick={() => onSets(it.sets - 1)}>−</button>
+        <b>{it.sets}</b>
+        <button type="button" aria-label={`More sets of ${it.name}`} disabled={it.sets >= 10} onClick={() => onSets(it.sets + 1)}>＋</button>
+      </div>
+      <div className="pp2-step" role="group" aria-label={`${it.name} ${word.toLowerCase()}`}>
+        <span>{word}</span>
+        <button type="button" aria-label={`Fewer ${word.toLowerCase()} for ${it.name}`} onClick={() => { setTxt(null); onReps(shiftReps(it.reps, -step)); }}>−</button>
+        <input className="pp2-reps-in" inputMode="numeric" value={txt == null ? it.reps : txt} aria-label={`${it.name} ${word.toLowerCase()} (for example 10 or 8-12)`}
+          onFocus={() => setTxt(it.reps)} onChange={(e) => { setTxt(e.target.value); if (isRepsText(e.target.value)) onReps(e.target.value); }} onBlur={() => setTxt(null)} />
+        <button type="button" aria-label={`More ${word.toLowerCase()} for ${it.name}`} onClick={() => { setTxt(null); onReps(shiftReps(it.reps, step)); }}>＋</button>
+      </div>
+    </div>
+  );
+}
+
+/** "If I can't do this one": the exercises you keep as swaps (ticked), then automatic ones for the same muscles. In the workout the Swap button offers these. */
+function AltPanel({ it, day, onChange }) {
+  const chosen = it.alts || [];
+  const ids = new Set(chosen.map((a) => a.id));
+  const auto = useMemo(() => suggestAlts(it, pickPool(), lib, day.items.map((x) => x.id), 8).filter((a) => !ids.has(a.id)), [it.id, day.items.length, chosen.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = [...chosen, ...auto];
+  const flip = (a) => onChange(ids.has(a.id) ? chosen.filter((x) => x.id !== a.id) : chosen.length >= MAX_ALTS ? chosen : [...chosen, a]);
+  return (
+    <div className="pp2-alts">
+      <p className="wp-muted wp-small">Can’t do {it.name} today (machine busy, sore joint, no equipment)? Tick the ones you want to swap to during the workout. {chosen.length ? "" : "If you tick none, the best matches for the same muscles are offered automatically."}</p>
+      {list.length === 0 && <p className="wp-muted wp-small">No close match in the library for this one.</p>}
+      <ul className="pp2-alt-list">
+        {list.map((a) => (
+          <li key={a.id}>
+            <label><input type="checkbox" checked={ids.has(a.id)} disabled={!ids.has(a.id) && chosen.length >= MAX_ALTS} onChange={() => flip(a)} /> <span>{a.name}</span></label>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -235,16 +283,12 @@ function Editor({ plan, kg, setPlans, onDone, onUse, active }) {
                         <button type="button" className="secondary-button pp-del" aria-label={`Delete ${it.name}`} onClick={() => { upd(removeItem, dow, it.id); setSel((x) => x.filter((y) => y !== it.id)); }}>🗑</button>
                       </div>
                     </div>
+                    <SetsReps it={it} onSets={(n) => upd(updateItem, dow, it.id, { sets: n })} onReps={(v) => upd(updateItem, dow, it.id, { reps: v })} />
+                    <button type="button" className="pp2-link pp2-alt-btn" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.id)}>⇄ Alternatives{(it.alts || []).length ? ` (${it.alts.length})` : ""} {isOpen ? "▴" : "▾"}</button>
                     {isOpen && (
                       <div className="pp2-ex-f">
                         <FigThumb ex={l.id ? l : it} size={44} />
-                        <div className="pp2-step" role="group" aria-label={`${it.name} sets`}>
-                          <span>Sets</span>
-                          <button type="button" aria-label="Fewer sets" disabled={it.sets <= 1} onClick={() => upd(updateItem, dow, it.id, { sets: it.sets - 1 })}>−</button>
-                          <b>{it.sets}</b>
-                          <button type="button" aria-label="More sets" disabled={it.sets >= 10} onClick={() => upd(updateItem, dow, it.id, { sets: it.sets + 1 })}>＋</button>
-                        </div>
-                        <label className="pp2-reps"><span>{it.unit === "min" ? "Minutes" : it.unit === "sec" ? "Seconds" : "Reps"}</span><input value={it.reps} aria-label={`${it.name} reps`} onChange={(e) => upd(updateItem, dow, it.id, { reps: e.target.value })} /></label>
+                        <AltPanel it={it} day={day} onChange={(alts) => upd(updateItem, dow, it.id, { alts })} />
                       </div>
                     )}
                   </div>

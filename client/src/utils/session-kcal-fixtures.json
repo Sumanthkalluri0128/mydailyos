@@ -1,7 +1,7 @@
 {
  "_about": "One workout, three apps: the same sessionKcal input must give the same number on the server, the website and the phone. Copy kept identical in server/test/fixtures, client/src/utils and the phone's utils/__tests__.",
  "userSession": {
-  "name": "76 min / 25 sets / 78.7 kg (the screenshot workout: was 416 kcal with the flat MET)",
+  "name": "76 min / 25 sets / 78.7 kg (the screenshot workout: 416 kcal with the flat MET, 227 with rests at lifting intensity; now from the sets only, the clock is not used)",
   "kg": 78.7,
   "countedMinutes": 76,
   "sets": [
@@ -159,14 +159,14 @@
   "warm": [],
   "cool": [],
   "expect": {
-   "total": 227,
-   "setsKcal": 176.6,
-   "leftoverKcal": 50.9,
+   "total": 115,
+   "setsKcal": 115.4,
+   "leftoverKcal": 0,
    "modelledMin": 39.1,
-   "leftoverMin": 36.9,
+   "leftoverMin": 0,
    "range": [
-    215,
-    260
+    105,
+    125
    ]
   }
  },

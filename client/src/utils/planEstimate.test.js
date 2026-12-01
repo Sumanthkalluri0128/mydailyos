@@ -11,10 +11,10 @@ const d1 = fx.plan.days[0];
 const planDay = { ...d1, items: d1.items.map((i) => ({ ...i, unit: i.unit === "seconds" ? "sec" : i.unit })) };
 const lib = () => null;
 
-test("the builder shows 38 min and 166 kcal for the fixture day: the same numbers as the server and the phone", () => {
+test("the builder shows 38 min and 151 kcal for the fixture day: the same numbers as the server and the phone", () => {
   const e = dayEstimate(planDay, fx.kg, lib);
   assert.deepEqual([e.warmMin, e.mainMin, e.coolMin, e.totalMin], [4, 32, 3, 38]);
-  assert.deepEqual([e.warmKcal, e.mainKcal, e.coolKcal, e.totalKcal], [13, 146, 7, 166]);
+  assert.deepEqual([e.warmKcal, e.mainKcal, e.coolKcal, e.totalKcal], [13, 130, 7, 151]);
 });
 
 test("no weight: minutes still show, kcal are null (the screens say calculating), never a 70 kg number", () => {
@@ -24,7 +24,7 @@ test("no weight: minutes still show, kcal are null (the screens say calculating)
     assert.equal(kitKcal(WARM[0], kg), null); assert.equal(mainKcal(planDay.items[0], kg, null), null);
   }
   assert.equal(weekKcal({ days: [planDay] }, 0, lib), null);
-  assert.equal(weekKcal({ days: [planDay] }, fx.kg, lib), 166);
+  assert.equal(weekKcal({ days: [planDay] }, fx.kg, lib), 151);
 });
 
 test("the kit table the phone reads (KIT_MET) is the plan kit's: same ids, same intensities", () => {
@@ -56,7 +56,7 @@ test("customToDays (the live web plan) uses the same estimate for the warm-up mi
 test("the live web day (Today / My plan) carries the builder's numbers; without a weight its kcal is null, not 70 kg", () => {
   const plan = { id: "p", name: "n", days: [{ ...d1, items: planDay.items }] };
   const withKg = customToDays(plan, lib, fx.kg).find((x) => x.kcal != null);
-  assert.equal(withKg.kcal, 166); assert.equal(withKg.minutes, "38");
+  assert.equal(withKg.kcal, 151); assert.equal(withKg.minutes, "38");
   const noKg = customToDays(plan, lib, undefined).find((x) => x.blocks.some((b) => b.id === "warm"));
   assert.equal(noKg.kcal, null); assert.equal(noKg.minutes, "38");
 });

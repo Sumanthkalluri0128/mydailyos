@@ -305,7 +305,7 @@ export function parseNum(text, min = 0, max = 100000) {
 }
 // ------------------------------------------------------------------------------------------------ calories burned (estimate)
 // Same formula as the rest of the app (energy.estimateBurn): (MET - 1) x 3.5 x body kg / 200 per minute, i.e. only what the exercise itself burns (resting energy is already in your maintenance).
-// Time per set = reps x ~3 s of work + ~60 s rest (holds use their own seconds, cardio uses its minutes). It is an ESTIMATE:
+// Time per set = reps x ~3 s of work + ~60 s rest (holds use their own seconds, cardio uses its minutes). The work is counted at the exercise's MET and the rest at REST_SET_MET (2), not at lifting intensity. It is an ESTIMATE:
 // real burn depends on effort, rest and fitness, and lifting burns far less than most gym-machine numbers suggest.
 /** Body weight used when no weight is logged in the Gym log. 70 until the app learns the profile weight (setDefaultBodyKg), so calories here match the rest of the app. */
 export let DEFAULT_BODY_KG = 70;
@@ -315,6 +315,8 @@ export function setDefaultBodyKg(kg) {
         DEFAULT_BODY_KG = n;
 }
 export const REST_SEC = 60, TEMPO_SEC = 3;
+/** Between sets: not lifting, but above lying still. Rest is counted at this, never at the lifting MET. */
+export const REST_SET_MET = 2;
 const ISOLATION = /curl|extension|raise|fly|kickback|pushdown|shrug|crunch|twist|wrist|calf|abduction|adduction|pullover|face pull|pec deck|rear delt|woodchopper|pallof|toe touch|hydrant|donkey|svend|superman|bird dog|dead bug/i;
 /** MET (energy intensity) for an exercise, by what it is. Compendium-style values, rounded. */
 export function metFor(cat, name, unit) {
@@ -343,12 +345,12 @@ export function metFor(cat, name, unit) {
         return 6;
     }
     if (unit === 'sec')
-        return /carry/.test(n) ? 5 : 3; // holds: planks, wall sits, carries
+        return /carry/.test(n) ? 6 : 4; // holds: planks, wall sits, carries (working MET; the rest after each set is counted separately)
     if (/swing|thruster|clean|snatch|slam|wall ball|get-up|burpee|jump|box jump/.test(n))
-        return 6;
+        return 7;
     if (ISOLATION.test(n) || c === 'core')
-        return 3.5;
-    return 5; // compound lifts: squat, deadlift, presses, rows, pull-ups, dips
+        return 4.5;
+    return 6; // compound lifts (the MET while LIFTING; rest between sets is REST_SET_MET): squat, deadlift, presses, rows, pull-ups, dips
 }
 // ------------------------------------------------------------------------------------------------ treadmill pace
 // For minute-timed cardio the person can add an average pace (min per km). Calories then come from the actual speed instead of a flat guess:
@@ -412,16 +414,23 @@ export function setMinutes(unit, s) {
         return (Math.max(0, s.reps) + REST_SEC) / 60;
     return (Math.max(0, s.reps) * TEMPO_SEC + REST_SEC) / 60;
 }
+/** Minutes of actual work in one set (no rest). */
+export function setWorkMinutes(unit, s) {
+    const r = Math.max(0, s.reps);
+    return unit === 'min' ? r : unit === 'sec' ? r / 60 : (r * TEMPO_SEC) / 60;
+}
+/** kcal of one set: the work at the exercise's MET plus the rest after it at REST_SET_MET (cardio has no rest). */
+const setBurn = (e, s, kg) => estimateBurn(setMet(e, s), kg, setWorkMinutes(e.unit, s)) + (e.unit === 'min' ? 0 : estimateBurn(REST_SET_MET, kg, REST_SEC / 60));
 export function entryMinutes(e) { return validSets(e).reduce((n, s) => n + setMinutes(e.unit, s), 0); }
 /** Estimated kcal for one logged exercise at a given body weight. */
 export function entryKcal(e, bodyKg = DEFAULT_BODY_KG) {
     const kg = bodyKg > 0 ? bodyKg : DEFAULT_BODY_KG;
-    return Math.round(validSets(e).reduce((n, s) => n + estimateBurn(setMet(e, s), kg, setMinutes(e.unit, s)), 0));
+    return Math.round(validSets(e).reduce((n, s) => n + setBurn(e, s, kg), 0));
 }
 /** Kcal for a single set (used in the CSV). Includes that set's share of rest. */
 export function setKcal(e, s, bodyKg = DEFAULT_BODY_KG) {
     const kg = bodyKg > 0 ? bodyKg : DEFAULT_BODY_KG;
-    return Math.round(estimateBurn(setMet(e, s), kg, setMinutes(e.unit, s)) * 10) / 10;
+    return Math.round(setBurn(e, s, kg) * 10) / 10;
 }
 /** The person's logged body weight for a date: the latest reading on or before it, else the earliest after it, else null. */
 export function bodyKgOn(body, date) {

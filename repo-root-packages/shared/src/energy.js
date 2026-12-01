@@ -418,11 +418,16 @@ function weightProgress({ startKg, currentKg, targetKg, paceKgPerWeek = 0.5 } = 
 // sessionKcal() is the ONE number for "what did this workout burn". The server, the website and the phone all call it (this file is copied to each),
 // so a workout shows the same kcal everywhere. It is an ESTIMATE; lifting burns far less than the flat "MET x wall-clock minutes" guess that
 // counted every rest, setup and idle minute at full effort.
-//   kcal = sum over DONE sets of estimateBurn(setMet, kg, setMinutes)     the lifting work, with its prescribed rest (~3 s a rep + 60 s rest)
+//   kcal = sum over DONE sets of  work + rest, counted SEPARATELY (setKcalOf):
+//            work = the seconds you are actually lifting (~3 s a rep) at the exercise's working MET (metFor)
+//            rest = the rest after the set (60 s unless the plan says otherwise) at REST_SET_MET (2: standing, breathing hard, still recovering)
+//          Resting is NOT counted at lifting intensity. Averaged over a normal set (10 reps, 60 s rest) a compound lift comes to ~3.3 MET, which is the
+//          Compendium of Physical Activities figure for a whole resistance-training session (3.5 MET, rests included).
 //        + warm-up / cool-down items that were done (their dose and MET)
 //        + (counted minutes - modelled minutes - kit minutes, never below 0) at a light MET 2   walking between machines, setup, extra rest
 // REST_MET (1) is still taken off everywhere: resting energy is already in maintenance.
 const REST_SEC = 60, TEMPO_SEC = 3;       // rest after a set, seconds a rep takes
+const REST_SET_MET = 2;                   // between sets: not lifting, but above lying still (breathing and heart rate recovering)
 const LEFTOVER_MET = 2;                   // the minutes the model does not cover (between machines, setup, long rests)
 const PACE_MIN = 2, PACE_MAX = 30, INCLINE_MAX = 40;
 const ISOLATION = /curl|extension|raise|fly|kickback|pushdown|shrug|crunch|twist|wrist|calf|abduction|adduction|pullover|face pull|pec deck|rear delt|woodchopper|pallof|toe touch|hydrant|donkey|svend|superman|bird dog|dead bug/i;
@@ -442,10 +447,10 @@ function metFor(cat, name, unit) {
     if (/stretch/.test(nm)) return 2.3;
     return 6;
   }
-  if (unit === 'sec') return /carry/.test(nm) ? 5 : 3; // holds: planks, wall sits, carries
-  if (/swing|thruster|clean|snatch|slam|wall ball|get-up|burpee|jump|box jump/.test(nm)) return 6;
-  if (ISOLATION.test(nm) || c === 'core') return 3.5;
-  return 5; // compound lifts: squat, deadlift, presses, rows, pull-ups, dips
+  if (unit === 'sec') return /carry/.test(nm) ? 6 : 4; // holds: planks, wall sits, carries (working MET: the rest after each set is counted separately)
+  if (/swing|thruster|clean|snatch|slam|wall ball|get-up|burpee|jump|box jump/.test(nm)) return 7;
+  if (ISOLATION.test(nm) || c === 'core') return 4.5;
+  return 6; // compound lifts: squat, deadlift, presses, rows, pull-ups, dips (the MET while LIFTING; rest between sets is REST_SET_MET)
 }
 const cleanIncline = (g) => { const v = Number(g); return Number.isFinite(v) && v > 0 ? Math.min(INCLINE_MAX, Math.round(v * 10) / 10) : 0; };
 /** MET from a treadmill pace (min per km) and incline: ACSM walking / running equations, blended between 6 and 8 km/h. */
@@ -459,12 +464,23 @@ function metForPace(pace, incline = 0) {
 }
 /** MET for one set: from the pace when a minute-timed set has one, otherwise from what the exercise is. `e` = { cat, name, unit }, `s` = { pace, incline }. */
 const setMet = (e, s) => (e.unit === 'min' && s && s.pace && s.pace >= PACE_MIN ? metForPace(s.pace, s.incline) : metFor(e.cat, e.name, e.unit));
-/** Minutes one set takes, rest included: minutes for cardio, seconds + rest for holds, reps x 3 s + rest for lifts. */
-function setMinutes(unit, s) {
+const restSecOf = (s) => { const r = Number(s && s.restSec); return Number.isFinite(r) && r >= 0 ? Math.min(r, 600) : REST_SEC; };
+/** Minutes of actual work in one set: the minutes for cardio, the seconds for holds, reps x 3 s for lifts. No rest. */
+function setWorkMinutes(unit, s) {
   const r = Math.max(0, Number(s && s.reps) || 0);
   if (unit === 'min') return r;
-  if (unit === 'sec') return (r + REST_SEC) / 60;
-  return (r * TEMPO_SEC + REST_SEC) / 60;
+  if (unit === 'sec') return r / 60;
+  return (r * TEMPO_SEC) / 60;
+}
+/** Minutes one set takes, rest included (the clock time): work, plus the rest after it (60 s unless `s.restSec` says otherwise; cardio has none). */
+function setMinutes(unit, s) {
+  return setWorkMinutes(unit, s) + (unit === 'min' ? 0 : restSecOf(s) / 60);
+}
+/** Calories of one set: the work at the exercise's MET plus the rest at REST_SET_MET (each net of resting energy, see estimateBurn). `e` = { cat, name, unit }. */
+function setKcalOf(e, s, kg) {
+  const unit = e.unit === 'min' || e.unit === 'sec' ? e.unit : 'reps';
+  const rest = unit === 'min' ? 0 : restSecOf(s) / 60;
+  return estimateBurn(setMet({ cat: e.cat, name: e.name, unit }, s), kg, setWorkMinutes(unit, s)) + estimateBurn(REST_SET_MET, kg, rest);
 }
 /** "3 min" -> 3, "30 sec" -> 0.5, "10 reps" -> 0.5 (about 3 s a rep), "10 / side" or "30 sec / side" doubles it. Unreadable text counts as 1 minute. */
 function doseMinutes(dose) {
@@ -493,13 +509,14 @@ function sessionKcalParts({ sets = [], kg, countedMinutes = 0, warm = [], cool =
     if (!(Number(s && s.reps) > 0)) continue;
     const unit = s.unit === 'min' || s.unit === 'sec' ? s.unit : 'reps';
     const min = setMinutes(unit, s);
-    setsKcal += estimateBurn(setMet({ cat: s.cat, name: s.name, unit }, s), w, min);
+    setsKcal += setKcalOf({ cat: s.cat, name: s.name, unit }, s, w);
     modelledMin += min;
   }
   const kit = [...(Array.isArray(warm) ? warm : []), ...(Array.isArray(cool) ? cool : [])];
   const kitMin = kit.reduce((t, x) => t + kitItemMinutes(x), 0);
   const kitKcal = kit.reduce((t, x) => t + kitItemKcal(x, w), 0);
-  const leftoverMin = Math.max(0, n(countedMinutes) - modelledMin - kitMin);
+  // the clock is NOT used when sets were logged: a phone left in the locker, a long chat between sets or a forgotten Finish must not change the calories. Only a session with no sets at all falls back to its minutes.
+  const leftoverMin = setsKcal > 0 || kit.length ? 0 : Math.max(0, n(countedMinutes) - modelledMin - kitMin);
   const leftoverKcal = leftoverMin * estimateBurn(LEFTOVER_MET, w, 1);
   const total = Math.max(0, Math.round(setsKcal + kitKcal + leftoverKcal));
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -533,9 +550,10 @@ function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
     if (!it) continue;
     const unit = it.unit === 'min' || it.unit === 'sec' ? it.unit : 'reps';
     const sets = Math.max(1, Math.round(Number(it.sets)) || 3), reps = repsMid(it.reps);
-    const min = setMinutes(unit, { reps });
+    const set = { reps, restSec: it.restSec };
+    const min = setMinutes(unit, set);
     mainMin += sets * min;
-    if (hasKg) mainK += sets * estimateBurn(setMet({ cat: it.cat, name: it.name, unit }, {}), w, min);
+    if (hasKg) mainK += sets * setKcalOf({ cat: it.cat, name: it.name, unit }, set, w);
   }
   const kit = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map((x) => ({ min: kitItemMinutes(x), met: kitMetFor(x) }));
   const wk = kit(warm), ck = kit(cool);
@@ -556,6 +574,6 @@ export {
   EXERCISE_CREDIT, ACTIVITY_MULTIPLIER, KCAL_PER_KG, KCAL_PER_STEP_PER_KG, DEFAULT_TARGET,
   bmr, goalDirection, expectedEnergy, dailyTarget, dayBalance,
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,
-  REST_SEC, TEMPO_SEC, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
+  REST_SEC, TEMPO_SEC, REST_SET_MET, setWorkMinutes, setKcalOf, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
   resolveTargets, weightProgress, kcalFromMacros, macroMismatch,
 };

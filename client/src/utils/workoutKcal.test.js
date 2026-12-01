@@ -28,8 +28,11 @@ test("the Gym log gives the same kcal as the formula for the same MET and minute
   const walk = { id: "w", date: "2026-11-12", exId: "w", name: "Walking", cat: "cardio", unit: "min", sets: [{ kg: 0, reps: 30 }], at: 1 };
   assert.equal(G.entryKcal(walk, 80), Math.round(estimateBurn(G.metFor("cardio", "Walking", "min"), 80, 30)));
   const squat = { id: "s", date: "2026-11-12", exId: "s", name: "Back Squat", cat: "legs", unit: "reps", sets: [{ kg: 60, reps: 10 }, { kg: 60, reps: 10 }], at: 1 };
-  assert.equal(G.entryKcal(squat, 80), Math.round(estimateBurn(5, 80, G.entryMinutes(squat))));
-  assert.equal(G.setKcal(squat, squat.sets[0], 80), Math.round(estimateBurn(5, 80, G.setMinutes("reps", squat.sets[0])) * 10) / 10);
+  // each set: 30 s of lifting at MET 6 plus the 60 s rest at MET 2 (rest is not counted at lifting intensity)
+  const oneSet = estimateBurn(6, 80, 0.5) + estimateBurn(2, 80, 1);
+  assert.equal(G.entryKcal(squat, 80), Math.round(2 * oneSet));
+  assert.equal(G.setKcal(squat, squat.sets[0], 80), Math.round(oneSet * 10) / 10);
+  assert.equal(G.entryMinutes(squat), 3);                       // the clock time still includes the rest
 });
 
 test("a treadmill pace is a net figure too: walking at 5 km/h flat is 2.38 MET above rest", () => {

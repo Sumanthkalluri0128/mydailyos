@@ -11,13 +11,13 @@ for (const s of fx.userSession.sets) (byName[s.name] = byName[s.name] || { id: s
 const exercises = Object.values(byName);
 
 test('the number the app showed is stored as is (rounded), so History, the summary and the server entry agree', () => {
-  assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent: 227 }), 227);
-  assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent: 226.6 }), 227);
-  assert.equal(smartSessionKcal({ exercises, kg: 0, minutes: 76, sent: 227 }), 227);     // even before the profile weight is known
+  assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent: 115 }), 115);
+  assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent: 115.4 }), 115);
+  assert.equal(smartSessionKcal({ exercises, kg: 0, minutes: 76, sent: 115 }), 115);     // even before the profile weight is known
 });
 
-test('an older app that sends no number gets the shared model from the sets: 227 for the screenshot workout, not 419', () => {
-  for (const sent of [undefined, null, '', 'abc', -1, 99999]) assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent }), 227, String(sent));
+test('an older app that sends no number gets the shared model from the sets: 115 for the screenshot workout, not 419', () => {
+  for (const sent of [undefined, null, '', 'abc', -1, 99999]) assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76, sent }), 115, String(sent));
   assert.equal(smartSessionKcal({ exercises, kg: 78.7, minutes: 76 }), E.sessionKcal({ sets: fx.userSession.sets, kg: 78.7, countedMinutes: 76 }));
 });
 

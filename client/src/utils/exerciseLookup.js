@@ -3,9 +3,9 @@
 // Cached: the library is built once, so opening a plan or a picker with 200+ exercises stays instant.
 import { libraryList } from "../data/workoutPlan.js";
 import { GYM_CATALOG } from "./gymCatalog.js";
-import { detailFor } from "./exerciseDetail.js";
+import { detailFor, pickerList, sortExercises } from "./exerciseDetail.js";
 
-let cache = null;
+let cache = null, poolCache = null;
 function index() {
   if (cache) return cache;
   const byId = new Map(), byName = new Map();
@@ -24,4 +24,7 @@ export function lookupExercise(id, item) {
   if (item && item.name) return detailFor({ id, name: item.name, cat: item.cat || "other", unit: item.unit });
   return null;
 }
-export const resetLookupCache = () => { cache = null; };
+export const resetLookupCache = () => { cache = null; poolCache = null; };
+
+/** Every exercise a plan can hold, one row each ({ id, name, cat, unit, gear, builtin }), sorted by muscle group: the picker list, and where automatic alternatives are chosen from. Built once. */
+export const pickPool = () => poolCache || (poolCache = sortExercises(pickerList(libraryList(), GYM_CATALOG), {}));

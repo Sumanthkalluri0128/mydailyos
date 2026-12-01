@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DAYS, findExercise, libraryList } from "../data/workoutPlan.js";
 import { weekStrip, streak, newActive, finishActive, suggestNext } from "./workoutStore.js";
 import { findInDays } from "./unifiedPlan.js";
-import { addItem, addPlan, cleanPlans, clearDay, customIdOf, customToDays, moveItem, newPlan, parseReps, planFromDays, removeItem, removePlan, renamePlan, setDayTitle, sourceFor, updateItem, MAX_ITEMS, MAX_PLANS } from "./customPlans.js";
+import { cleanAlts, isRepsText, shiftReps, suggestAlts, addItem, addPlan, cleanPlans, clearDay, customIdOf, customToDays, moveItem, newPlan, parseReps, planFromDays, removeItem, removePlan, renamePlan, setDayTitle, sourceFor, updateItem, MAX_ITEMS, MAX_PLANS } from "./customPlans.js";
 
 const lib = libraryList();
 const lookup = (id) => lib.find((x) => x.id === id) || null;
@@ -172,4 +172,59 @@ test("calorie estimate follows sets, reps and body weight", () => {
   assert.equal(doseMinutes("3 min"), 3);
   assert.equal(doseMinutes("30 sec / side"), 1);
   assert.ok(COOL.every((c) => c.id.startsWith("cd-")) && WARM.every((w) => w.id.startsWith("wu-")));
+});
+
+// ---- sets / reps you can always see and type, and alternatives for "I can't do this one today"
+import { pickerList } from "./exerciseDetail.js";
+import { lookupExercise } from "./exerciseLookup.js";
+
+test("the reps box: whole entries save as you type, half-typed ones do not, and + / - move a range together", () => {
+  for (const t of ["10", "8-12", " 8 - 12 ", "8\u201312", "200"]) assert.equal(isRepsText(t), true, t);
+  for (const t of ["", "8-", "-", "abc", "8-12-14", "1234", "8 12"]) assert.equal(isRepsText(t), false, t);
+  assert.equal(shiftReps("10", 1), "11"); assert.equal(shiftReps("8-12", 1), "9-13"); assert.equal(shiftReps("8-12", -1), "7-11");
+  assert.equal(shiftReps("1", -1), "1"); assert.equal(shiftReps("200", 5), "200"); assert.equal(shiftReps("30", 5), "35");
+});
+
+test("alternatives you choose are kept per exercise (max 6, no duplicates, never itself) and cleared with an empty list", () => {
+  assert.deepEqual(cleanAlts([{ id: "a", name: "A" }, { id: "a", name: "dup" }, { id: "me", name: "self" }, { name: "no id" }, null], "me"), [{ id: "a", name: "A" }]);
+  assert.equal(cleanAlts(Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, name: `X${i}` }))).length, 6);
+  const p = newPlan("Alt", 1);
+  let plans = addItem([p], p.id, 1, { id: "bench", name: "Bench", cat: "chest", unit: "reps", sets: 3, reps: "8-12" });
+  assert.equal("alts" in plans[0].days[0].items[0], false);                       // none chosen: the stored shape is unchanged
+  plans = updateItem(plans, p.id, 1, "bench", { alts: [{ id: "db", name: "DB press" }, { id: "bench", name: "self" }] });
+  assert.deepEqual(plans[0].days[0].items[0].alts, [{ id: "db", name: "DB press" }]);
+  assert.deepEqual(cleanPlans(JSON.parse(JSON.stringify(plans)))[0].days[0].items[0].alts, [{ id: "db", name: "DB press" }]);   // survives saving and loading
+  plans = updateItem(plans, p.id, 1, "bench", { sets: 4 });
+  assert.equal(plans[0].days[0].items[0].alts.length, 1); assert.equal(plans[0].days[0].items[0].sets, 4);   // changing sets keeps them
+  plans = updateItem(plans, p.id, 1, "bench", { alts: [] });
+  assert.equal("alts" in plans[0].days[0].items[0], false);
+});
+
+test("suggestAlts: same muscles and the same kind of count, never what is already on the day, a different kind of equipment first", () => {
+  const pool = pickerList(libraryList(), GYM_CATALOG);
+  const base = pool.find((e) => /bench press/i.test(e.name) && e.cat === "chest") || pool.find((e) => e.cat === "chest" && e.unit === "reps");
+  const out = suggestAlts(base, pool, lookupExercise, [], 4);
+  assert.ok(out.length >= 2, "a chest press has alternatives");
+  for (const a of out) { const e = pool.find((x) => x.id === a.id); assert.notEqual(a.id, base.id); assert.equal(e.unit, base.unit); }
+  const skip = suggestAlts(base, pool, lookupExercise, out.map((a) => a.id), 4);
+  for (const a of skip) assert.ok(!out.some((o) => o.id === a.id), "excluded ids never come back");
+  const plank = pool.find((e) => e.unit === "sec");
+  if (plank) for (const a of suggestAlts(plank, pool, lookupExercise, [], 6)) assert.equal(pool.find((x) => x.id === a.id).unit, "sec");   // a hold swaps to a hold
+  assert.deepEqual(suggestAlts(null, pool), []);
+});
+
+test("a custom plan day gives every exercise alternatives (yours first), so Swap in the workout is never empty", () => {
+  const pool = pickerList(libraryList(), GYM_CATALOG);
+  const bench = pool.find((e) => e.cat === "chest" && e.unit === "reps");
+  const other = pool.find((e) => e.cat === "chest" && e.unit === "reps" && e.id !== bench.id);
+  const p = newPlan("Chest", 1);
+  let plans = addItem([p], p.id, 1, { id: bench.id, name: bench.name, cat: "chest", unit: "reps", sets: 3, reps: "8-12" });
+  const withAuto = customToDays(plans[0], lookupExercise, 80, pool)[0].blocks.find((b) => b.type === "sets").items[0];
+  assert.ok(withAuto.alts.length >= 3, `auto alternatives: ${withAuto.alts.length}`);
+  assert.ok(withAuto.alts.every((a) => a.alt && a.parent === bench.id && a.id !== bench.id && a.name));
+  plans = updateItem(plans, p.id, 1, bench.id, { alts: [{ id: other.id, name: other.name }] });
+  const mine = customToDays(plans[0], lookupExercise, 80, pool)[0].blocks.find((b) => b.type === "sets").items[0];
+  assert.equal(mine.alts[0].id, other.id); assert.equal(mine.alts[0].note, "Your alternative");
+  assert.equal(new Set(mine.alts.map((a) => a.id)).size, mine.alts.length);
+  assert.equal(mine.sets, 3); assert.equal(mine.reps, "8-12");                    // a swap keeps your sets and reps (the live workout copies them from the base)
 });

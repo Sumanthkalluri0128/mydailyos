@@ -9,16 +9,16 @@ const fx = require('./fixtures/session-kcal-fixtures.json');
 
 const light = { age: 30, sex: 'male', heightCm: 175, currentWeightKg: 78.7, activityLevel: 'light', goals: { targetWeightKg: 72 } };
 const sedentary = { ...light, activityLevel: 'sedentary' };
-const session = E.sessionKcal({ sets: fx.userSession.sets, kg: 78.7, countedMinutes: 76 });   // 227, the screenshot workout
+const session = E.sessionKcal({ sets: fx.userSession.sets, kg: 78.7, countedMinutes: 76 });   // 115, the screenshot workout
 const flat = Math.round((E.sessionMet('strength') - 1) * 3.5 * 78.7 / 200 * 76);               // what a flat MET 5 over 76 min said: 419
 
-test('credit is 0.7 x (burn - baseline): the 76 min / 25 set session earns about 159 kcal of food on a sedentary plan, not ~293', () => {
+test('credit is 0.7 x (burn - baseline): the 76 min / 25 set session earns about 81 kcal of food on a sedentary plan, not ~293', () => {
   const b = E.dayBalance(sedentary, { workout: session });
   const base = E.expectedEnergy(sedentary).baselineActivityKcal;
-  assert.equal(session, 227);
+  assert.equal(session, 115);
   assert.equal(base, 0);
   assert.equal(b.bonus, Math.round(0.7 * (session - base)));
-  assert.equal(b.bonus, 159);
+  assert.equal(b.bonus, 81);
   assert.equal(E.dayBalance(sedentary, { workout: flat }).bonus, 293);   // the old inflated input
   assert.ok(b.bonus < 293 * 0.6);
 });
@@ -40,9 +40,9 @@ test('steps taken during a logged workout are not counted twice', () => {
   assert.equal(overlap, 105);
   const raw = E.dayBalance(sedentary, { workout: session, steps: stepK });
   const fixed = E.dayBalance(sedentary, { workout: session, steps: stepK, workoutMinutes: 76 });
-  assert.equal(raw.burned, 227 + 236); assert.equal(raw.stepOverlap, 0);     // no minutes passed: exactly the old behaviour
-  assert.equal(fixed.burned, 227 + 236 - 105); assert.equal(fixed.stepOverlap, 105);
-  assert.equal(fixed.bonus, Math.round(0.7 * (227 + 236 - 105)));
+  assert.equal(raw.burned, 115 + 236); assert.equal(raw.stepOverlap, 0);     // no minutes passed: exactly the old behaviour
+  assert.equal(fixed.burned, 115 + 236 - 105); assert.equal(fixed.stepOverlap, 105);
+  assert.equal(fixed.bonus, Math.round(0.7 * (115 + 236 - 105)));
   assert.ok(fixed.bonus < raw.bonus);
   assert.ok(fixed.burned >= session);                                         // the workout itself is never reduced
 });

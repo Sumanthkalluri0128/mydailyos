@@ -506,3 +506,13 @@
 .mm-strip-line { flex: 1 1 120px; }
 .mm-strip-legend { display: flex; gap: 12px; font-size: .72rem; color: var(--muted, #8a93a6); }
 .mm-strip-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+/* sets / reps always visible on each exercise, and the "if I can't do this one" panel */
+.pp2-sr { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 8px 0 2px; }
+.pp2-reps-in { width: 74px; min-height: 40px; padding: 6px 8px; text-align: center; border-radius: 10px; border: 1px solid var(--border); font: inherit; font-weight: 700; background: var(--surface); color: var(--text); box-sizing: border-box; }
+.pp2-alt-btn { margin-top: 4px; }
+.pp2-alts { flex: 1 1 220px; min-width: 0; }
+.pp2-alt-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.pp2-alt-list label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.pp-stage-list li.pp-stage-row { flex-wrap: wrap; justify-content: flex-start; }
+.pp-stage-list li.pp-stage-row > span:first-child { flex: 1 1 140px; font-weight: 700; }

@@ -10,14 +10,15 @@ const main = day.items.map((i) => ({ cat: i.cat, name: i.name, unit: i.unit === 
 
 test('the fixture day: every part worked out by hand', () => {
   const kg = fx.kg, e = E.plannedDayEstimate({ main, warm: day.warm, cool: day.cool, kg });
-  const bench = 3 * burn(5, kg, (10 * 3 + 60) / 60), raise = 4 * burn(3.5, kg, (15 * 3 + 60) / 60), plank = 3 * burn(3, kg, (45 + 60) / 60), walk = burn(5, kg, 15);
+  const rest = burn(2, kg, 1);                                                      // 60 s between sets at MET 2, not at lifting intensity
+  const bench = 3 * (burn(6, kg, 30 / 60) + rest), raise = 4 * (burn(4.5, kg, 45 / 60) + rest), plank = 3 * (burn(4, kg, 45 / 60) + rest), walk = burn(5, kg, 15);
   const warm = burn(3.8, kg, 3) + burn(2.8, kg, 0.5), cool = burn(2.3, kg, 1) + burn(3, kg, 2);   // "30 sec / side" = 1 min; a move you typed counts MET 3
   assert.equal(e.mainKcal, Math.round(bench + raise + plank + walk));
   assert.equal(e.warmKcal, Math.round(warm)); assert.equal(e.coolKcal, Math.round(cool));
   assert.equal(e.totalKcal, Math.round(bench + raise + plank + walk + warm + cool));
   assert.equal(e.mainMin, Math.round(3 * 1.5 + 4 * 1.75 + 3 * 1.75 + 15));
   assert.equal(e.totalMin, Math.round(3.5 + 31.75 + 3));
-  assert.deepEqual([e.totalMin, e.totalKcal], [38, 166]);
+  assert.deepEqual([e.totalMin, e.totalKcal], [38, 151]);
 });
 
 test('the minutes need no weight; every kcal is null until the weight is a real number (no 70 kg)', () => {
