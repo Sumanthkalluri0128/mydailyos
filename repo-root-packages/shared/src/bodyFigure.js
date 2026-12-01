@@ -54,9 +54,9 @@ export const FIGURE_REGION_IDS = [
 ];
 
 export const FIGURE_COLORS = {
-  // High-contrast fills stay vivid on the grayscale artwork while retaining its texture.
-  primary: "#F20D4F", primaryStroke: "#FFC0D0",
-  secondary: "#FFA000", secondaryStroke: "#FFE2A3",
+  // Red (main) vs blue (secondary): opposite hues, so they stay apart on the grayscale artwork and for colour-blind users.
+  primary: "#FF1E4D", primaryStroke: "#FFC7D3",
+  secondary: "#1EA7FF", secondaryStroke: "#BFE5FF",
   label: "#aab1bf", idle: "#818b9a",
 };
 
@@ -73,9 +73,9 @@ export function figureFills(levels) {
       worked: true,
       level: primary ? "primary" : "secondary",
       fill: primary ? FIGURE_COLORS.primary : FIGURE_COLORS.secondary,
-      // Secondary muscles are intentionally almost as visible as primary muscles:
-      // the hue identifies their role, not a barely-visible intensity difference.
-      fillOpacity: primary ? 0.48 : 0.42,
+      // Main muscles are solid and strong; secondary muscles are lighter and a different hue (blue):
+      // red = worked hard, blue = helped. Never make the main colour lighter than the secondary one.
+      fillOpacity: primary ? 0.9 : 0.5,
       // Avoid bright path borders: adjacent compartments share edges and strokes can create stripes.
       stroke: "none",
       strokeOpacity: 0,

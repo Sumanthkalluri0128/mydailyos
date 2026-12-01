@@ -68,7 +68,7 @@ test("the figure has a shape for every muscle region of the library, on the fron
   assert.equal(FIGURE.topInset, 72);
   assert.equal(FIGURE.sourceHeight, 1000);
   const f = figureFills({ lats: { level: "primary", sets: 6 }, calves: { level: "secondary", sets: 3 } });
-  assert.equal(f.lats.worked, true); assert.equal(f.lats.fillOpacity, 0.48); assert.equal(f.hamstrings.worked, false); assert.equal(f.calves.fillOpacity, 0.42);
+  assert.equal(f.lats.worked, true); assert.equal(f.lats.fillOpacity, 0.9); assert.equal(f.hamstrings.worked, false); assert.equal(f.calves.fillOpacity, 0.5);
 });
 
 test("Daily range: one day's bounds, the day before, and a custom-plan exercise still lights its muscles", () => {

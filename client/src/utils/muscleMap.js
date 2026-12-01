@@ -321,4 +321,4 @@ export function picturesFor(exercises, max = 4) {
   return { tally, pics, empty: !pics.length, fallback };
 }
 /** The legend every screen uses (same as the week view): red = main muscle, orange = helper. */
-export const MUSCLE_LEGEND = [['primary', 'Main muscle', '#F20D4F'], ['secondary', 'Secondary muscle', '#FFA000']];
+export const MUSCLE_LEGEND = [['primary', 'Main muscle', '#FF1E4D'], ['secondary', 'Secondary muscle', '#1EA7FF']];
