@@ -1,10 +1,16 @@
-import { useEffect, useState, Suspense, lazy } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, Suspense, lazy } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { loadWithRetry } from "./utils/chunkRecovery";
 import "./components/errorBoundary.css";
 // Every tab sits in its own error boundary (reported to Sentry with the tab name); switching tabs clears the error.
-const TabSuspense = ({ tab, children }) => <ErrorBoundary scope="tab" name={String(tab || "")} resetKey={tab}><Suspense fallback={<PageSkeleton variant="list" />}>{children}</Suspense></ErrorBoundary>;
+// "Refresh this page" bumps a counter; the key makes the open page start over (and fetch again) without reloading the app.
+const TabSuspense = ({ tab, children }) => {
+  const n = useSyncExternalStore(subscribeRefresh, refreshCount, refreshCount);
+  return <ErrorBoundary scope="tab" name={String(tab || "")} resetKey={`${tab}:${n}`}><Suspense key={n} fallback={<PageSkeleton variant="list" />}>{children}</Suspense></ErrorBoundary>;
+};
 import { refreshFlags } from "./utils/flagStore";
+import { subscribeRefresh, refreshCount, refreshThisPage } from "./utils/pageRefresh";
+import { installScrollSaver, restoreScroll, savedScroll, saveScrollNow } from "./utils/scrollRestore";
 import { loadTone } from "./utils/coachTone";
 import { loadFeatures } from "./utils/features";
 import "./App.css";
@@ -89,7 +95,11 @@ function App() {
   // The page lives in the address (#/food, #/weight ...), so reloading stays on it. #admin still opens the plain admin page (the server still checks).
   const [currentPage, setCurrentPageRaw] =
     useState(() => (typeof location !== "undefined" ? pageFromHash(location.hash) : "dashboard"));
+  const restoreNext = useRef(true); // true for the first screen after a reload
+  const pageRef = useRef(currentPage); pageRef.current = currentPage;
   const setCurrentPage = (page) => withTransition(() => {
+    saveScrollNow(pageRef.current); // keep where the page being left was scrolled to (for the back button)
+    restoreNext.current = false;    // a tap on a tab opens the page at its top
     try {
       if (typeof location !== "undefined" && pageFromHash(location.hash) !== page) history.pushState(null, "", urlForPage(page, location));
     } catch { /* the address is only a bonus: the page still switches */ }
@@ -97,13 +107,23 @@ function App() {
   });
   // Back / forward, or someone editing the address: follow it.
   useEffect(() => {
-    const sync = () => setCurrentPageRaw(pageFromHash(location.hash));
+    const sync = () => { saveScrollNow(pageRef.current); restoreNext.current = true; setCurrentPageRaw(pageFromHash(location.hash)); }; // back / forward: return to where that page was left
     window.addEventListener("popstate", sync);
     window.addEventListener("hashchange", sync);
     return () => { window.removeEventListener("popstate", sync); window.removeEventListener("hashchange", sync); };
   }, []);
 
-  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); }, [currentPage]); // every page opens at its top, instantly
+  // Where each page is scrolled to is kept (sessionStorage) so a reload, or the back button, comes back to the same spot.
+  // Tapping a tab still opens that page at its top, instantly.
+  useEffect(() => installScrollSaver(() => pageRef.current), []);
+  useEffect(() => {
+    if (restoreNext.current) { // first screen after a reload, or after back / forward
+      const y = savedScroll(currentPage);
+      if (y > 0) return restoreScroll(y);
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    return undefined;
+  }, [currentPage]);
   useEffect(() => { refreshFlags(); }, []); // feature flags: from the saved copy now, from the server when it is older than 6 hours
 
   // Bumped when changes made offline finish syncing, so the dashboard reloads with the real numbers.
@@ -412,6 +432,7 @@ function App() {
         go={setCurrentPage}
         theme={theme}
         onToggleTheme={toggleTheme}
+        onRefresh={refreshThisPage}
         avatar={avatarInitial}
         name={(profile?.name || "").split(" ")[0]}
         streak={streak}

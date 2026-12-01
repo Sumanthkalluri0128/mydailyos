@@ -37,7 +37,7 @@ const PILL_IDS = PILL.map((p) => p[0]);
 const KEYS = { dashboard: "home", foodLogger: "log", planner: "planner", recipes: "recipes", food: "food", water: "water", exercise: "exercise", weight: "weight", health: "health", goals: "goals", habit: "habit", task: "task", progress: "progress" };
 const GROUP_KEYS = { "Today": "group.today", "Eat": "group.eat", "Move & body": "group.move", "Stay on track": "group.track" };
 
-export default function AppNav({ current, go, theme, onToggleTheme, avatar, name, streak, onAsk }) {
+export default function AppNav({ current, go, theme, onToggleTheme, onRefresh, avatar, name, streak, onAsk }) {
   useFeatures(); // re-render when something unlocks or the switch changes
   const { t } = useT();
   const label = (id, fallback) => (KEYS[id] ? t(`nav.${KEYS[id]}`) : fallback);
@@ -100,6 +100,7 @@ export default function AppNav({ current, go, theme, onToggleTheme, avatar, name
         </nav>
         <div className="nv-right">
           <button type="button" className="nv-round nv-quick" onClick={() => window.dispatchEvent(new Event("ff:palette"))} aria-label="Quick add (Ctrl K)" title="Quick add (Ctrl K)">＋</button>
+          {onRefresh && <button type="button" className="nv-round" onClick={onRefresh} aria-label="Refresh this page" title="Refresh this page (keeps your place)">↻</button>}
           <button type="button" className="nv-round" onClick={() => go("task")} aria-label="Tasks and reminders" title="Tasks and reminders">🔔</button>
           {flame}
           <button type="button" className="nv-round" onClick={onToggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title="Light / dark">{theme === "dark" ? "☀️" : "🌙"}</button>
@@ -114,6 +115,7 @@ export default function AppNav({ current, go, theme, onToggleTheme, avatar, name
         </button>
         <div className="nv-top-actions">
           {flame}
+          {onRefresh && <button type="button" className="nv-theme" onClick={onRefresh} aria-label="Refresh this page">↻</button>}
           <button type="button" className="nv-theme" onClick={onToggleTheme} aria-label="Toggle dark mode">{theme === "dark" ? "☀️" : "🌙"}</button>
           <button type="button" className="nv-avatar" onClick={() => go("profile")} aria-label="Profile">{avatar}</button>
         </div>

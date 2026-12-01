@@ -10,6 +10,7 @@ export function clearSession() {
   // email) so they are still sent if the same person signs back in.
   localStorage.removeItem("mydailyos_dash_v1");
   localStorage.removeItem("flexfit_gymsync_v1"); // what was sent from the gym log belongs to that account
+  try { sessionStorage.removeItem("ff_scroll_v1"); } catch { /* ignore */ } // saved scroll positions belong to the person who left
 }
 
 /** Sign-out on purpose: nothing of this person stays in the browser. */

@@ -107,3 +107,7 @@
 
 ## Treadmill / run speed unit (km/h, mph or min/km)
 Treadmill, Running, Walking and every other minute-timed cardio set now has a "Speed in" picker: **km/h**, **mph** or **min/km**. Type what the machine shows; the app stores pace (min per km) as before, so old logs, the calorie maths (ACSM speed + incline) and exports are unchanged. Changing the unit converts the numbers already typed. The choice is saved per account (`profile.speedUnit`, default km/h) and also drives how sets are shown ("30 min @ 6 km/h"). Distance shows km and miles. Helpers in `gymMath`: `parseSpeed`, `fmtSpeed`, `convertSpeedText`, `speedUnitOf`, `speedLabel`, `speedHelp`.
+
+## Today tab counts workouts done anywhere (web)
+- Workout & Body > Today now reads this browser's workouts AND the ones the server has (phone, other browser). Before, a workout finished elsewhere left "This week 0/6", "Streak 0", "All time 0" and "Start workout".
+- Code: client/src/pages/WorkoutPlanPage.jsx (everySession, withServerDone, TodayView).

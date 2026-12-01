@@ -118,14 +118,24 @@ export default function WorkoutPlanPage({ startView, profile }) {
   const body = smart.data && smart.data.plan && smart.data.plan.ready ? { chosen: smart.data.chosen, plan: smart.data.plan } : null;
   const mainKg = mainKgNow(useMainWeight());   // the weight from the main Weight page always wins; the plan's own copy is only a fallback
   const weightKg = mainKg || (body && body.plan.body && body.plan.body.weightKg) || st.weightKg;
+  // Every finished workout, wherever it was done: this browser's own plus the ones the server has (phone, another browser). Today, the week strip, the streak
+  // and the totals all read THIS list; before, they read only this browser's own, so a workout finished on the phone left "0" and "Start workout" here.
+  const hiddenKey = `${Object.keys(st.liftDel || {}).join(",")}|${(st.pendingDeletes || []).map((d) => d.clientId).join(",")}`;
+  const everySession = useMemo(() => {
+    const hidden = [...Object.keys(st.liftDel || {}), ...(st.pendingDeletes || []).map((d) => String(d.clientId).replace(/^(bp-wp-|wp-|ws-)/, ""))];
+    return mergeWorkouts(st.sessions, server.list, { hidden }).map((x) => (x.from === "server" ? { ...x, planId: x.smart ? SMART_ID : "server" } : x));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.sessions, server.list, hiddenKey]);
+  // a workout the server has carries no plan day, only a date: that date's training day counts as done
+  const withServerDone = (strip) => strip.map((c) => (c.status !== "done" && c.day.kind !== "rest" && everySession.some((x) => x.from === "server" && x.date === c.date) ? { ...c, status: "done" } : c));
   const plan = useMemo(() => {
     if (smartOn) {
       const p = smart.data.plan, program = p.training.program;
       const days = programToDays(program, { weightKg, adapt: p.adapt });
-      const strip = smartStrip(program, days, st.sessions, today);
+      const strip = withServerDone(smartStrip(program, days, everySession, today));
       return {
         smart: true, name: "Smart program", days, strip, week: 0, phase: smartPhase(p.adapt), program, adapt: p.adapt || null, progression: smartProgression(program),
-        run: streak(st.sessions, today, days, ["rest", "recovery"]),
+        run: streak(everySession, today, days, ["rest", "recovery"]),
         goal: { done: strip.filter((c) => c.status === "done" && c.day.kind === "strength").length, planned: days.filter((d) => d.kind === "strength").length },
         find: (id) => findInDays(days, id), byId: (id) => days.find((d) => d.id === id) || null,
       };
@@ -133,23 +143,23 @@ export default function WorkoutPlanPage({ startView, profile }) {
     if (customPlan) {
       const days = customToDays(customPlan, lookupExercise, weightKg, pickPool()); // library, wide catalogue and typed exercises all open with steps + picture
       const week = weekNumber(st.startDate, today);
-      const strip = weekStrip(st.sessions, today, days);
+      const strip = withServerDone(weekStrip(st.sessions, today, days));
       return {
         smart: false, custom: true, name: customPlan.name, days, strip, week, phase: { id: "custom", label: "Your own plan", tip: "Reach the top of your rep range on every set and the next session suggests a little more weight." }, program: null, adapt: null, progression: GUIDE.progression,
-        run: streak(st.sessions, today, days),
+        run: streak(everySession, today, days),
         goal: { done: strip.filter((c) => c.status === "done" && c.day.kind !== "rest").length, planned: days.filter((d) => d.kind !== "rest").length },
         find: (id) => findInDays(days, id), byId: (id) => days.find((d) => d.id === id) || null,
       };
     }
     const week = weekNumber(st.startDate, today);
-    const strip = weekStrip(st.sessions, today);
+    const strip = withServerDone(weekStrip(st.sessions, today));
     return {
       smart: false, name: PLAN.name, days: DAYS, strip, week, phase: phaseFor(week), program: null, adapt: null, progression: GUIDE.progression,
-      run: streak(st.sessions, today),
+      run: streak(everySession, today),
       goal: { done: strip.filter((c) => c.status === "done" && c.day.kind !== "rest").length, planned: DAYS.filter((d) => d.kind !== "rest").length },
       find: findExercise, byId: dayById,
     };
-  }, [smartOn, customPlan, smart.data, st.sessions, st.startDate, weightKg, today]);
+  }, [smartOn, customPlan, smart.data, st.sessions, everySession, st.startDate, weightKg, today]);
   const library = useMemo(() => (plan.smart ? mergeLibrary(libraryList(), plan.days) : libraryList()), [plan]);
 
   const wayOf = (day) => (day.ways && day.ways[st.way[day.id]] ? st.way[day.id] : "gym");
@@ -440,7 +450,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
 
       {view === "today" && (
         <TodayView plan={plan} body={body} cell={plan.strip.find((c) => c.day.id === shownBase.id) || todayCell} shownDay={shownDay} selected={selDay} onPick={setSelDay} st={st} busy={busy}
-          onStart={startAsk} onResume={resume} onDiscard={async () => { if (await confirmAction("This deletes everything you logged in this workout.", { title: "Discard workout?", confirmText: "Discard", cancelText: "Keep it" })) discard(); }}
+          sessions={everySession} onStart={startAsk} onResume={resume} onDiscard={async () => { if (await confirmAction("This deletes everything you logged in this workout.", { title: "Discard workout?", confirmText: "Discard", cancelText: "Keep it" })) discard(); }}
           onOpen={(id) => setDayOpen(id)} go={setView} today={today} activeDay={activeDay} onWay={(w) => setWay(shownBase, w)} onSkip={skipDay} onApply={applySuggestion} />
       )}
       {view === "plan" && (<>
@@ -474,13 +484,13 @@ function WayChips({ day, onWay }) {
 }
 
 // ================================================================================================================ Today
-function TodayView({ plan, body, cell, shownDay, selected, onPick, st, busy, onStart, onResume, onDiscard, onOpen, go, today, activeDay, onWay, onSkip, onApply }) {
+function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions, busy, onStart, onResume, onDiscard, onOpen, go, today, activeDay, onWay, onSkip, onApply }) {
   const [asking, setAsking] = useState(false);
-  const doneList = st.sessions.filter((s) => s.date === cell.date && (plan.smart ? s.planId === SMART_ID : s.dayId === shownDay.id)); // two workouts of this day on this date both count
+  const doneList = sessions.filter((s) => s.date === cell.date && (s.from === "server" || (plan.smart ? s.planId === SMART_ID : s.dayId === shownDay.id))); // two workouts of this day on this date both count
   const doneRec = doneList[0];
   const doneTotals = totalsOfDay(doneList);
   const isDone = cell.status === "done" || !!doneRec;
-  const total = summarize(st.sessions);
+  const total = summarize(sessions);
   const isRest = shownDay.kind === "rest";
   const count = countItems(shownDay);
   const canSkip = plan.smart && cell.isToday && shownDay.kind === "strength" && !isDone;
