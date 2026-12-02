@@ -1,3 +1,4 @@
+import RecordsCard from "../components/RecordsCard";
 import { confirmAction } from "../utils/confirm";
 import { undoGate } from "../utils/undo";
 import Buddy, { BuddyEmpty } from "../motion/Buddy";
@@ -462,6 +463,7 @@ function ExercisePage({ onBack }) {
 
   return (
     <div className="exercise-page">
+      <RecordsCard />
 
       {/* ======================================================
           HEADER

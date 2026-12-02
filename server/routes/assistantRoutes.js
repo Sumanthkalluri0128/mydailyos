@@ -15,7 +15,8 @@ const { loadJourney } = require('../lib/journeyData');
 const { smoothTrend, trendRate } = require('../lib/trendWeight');
 const { estimateWeight, analysisRate } = require('../lib/weightEstimate');
 const { detectPlateau } = require('../lib/plateau');
-const { weeksToGoal, limitTargets, dayBalance } = require('../lib/energy');
+const { weeksToGoal, limitTargets } = require('../lib/energy');
+const { budgetForDay } = require('../lib/dayBudget');
 const { suggestFoods } = require('../lib/suggest');
 const { loadPlanContext } = require('../lib/planContext');
 const { answer, suggestionsFor } = require('../lib/assistant');
@@ -83,8 +84,7 @@ async function buildSnapshot(uid, today, hour) {
   };
 
   // "what should I eat next": foods from the person's own history that fit what is left
-  const workoutKcal = Math.max(0, (day.caloriesBurned || 0) - (day.stepCalories || 0));
-  const balance = dayBalance(p, { eaten: day.calories || 0, workout: workoutKcal, steps: day.stepCalories || 0, workoutMinutes: day.exerciseMinutes || 0 });
+  const balance = budgetForDay(p, day);   // core.days rows carry eventExtra (planData.loadCore)
   const remaining = { calories: balance.remaining, protein: (core.ranges?.protein?.goal || 0) - (day.protein || 0), fiber: (core.ranges?.fiber?.goal || 0) - (day.fiber || 0) };
   const mealKey = nextMeal(hour);
   const mealBudget = Math.max(0, Math.min(Math.round(balance.remaining), Math.round((balance.budget || target) * SHARE[mealKey])));

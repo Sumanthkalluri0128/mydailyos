@@ -5,6 +5,7 @@ export type GoalDirection = 'lose' | 'maintain' | 'gain';
 export type EnergyProfile = {
   age?: number | null; sex?: string | null; heightCm?: number | null; currentWeightKg?: number | null;
   activityLevel?: string | null;
+  trendWeightKg?: number | null;                                   // optional: direction and the near-goal easing are judged on this instead of the latest weigh-in
   activityMode?: string | null;                                   // 'auto' = level from recent days, 'manual' = the level you chose
   autoActivity?: { targetLevel?: string | null; multiplier?: number | null } | null;
   measuredTdee?: { ratio?: number | null; confidence?: string | null } | null; // measured / formula maintenance (server refreshes it daily)
@@ -19,6 +20,7 @@ export type ExpectedEnergy = {
   formulaTdee: number; measuredTdee: boolean; measuredWeight: number; measuredRatio: number | null;
   paceAsked: number; paceCapped: boolean; // the pace requested, and whether the safe limit (1 % of body weight a week) lowered it
   direction: GoalDirection;
+  nearGoalEasing: boolean; goalRamp: number; // the daily gap fades out inside 1.5 kg of the goal (full gap at 1.5 kg, none at 0.4 kg)
   pace: number;             // kg per week
   gap: number;              // daily deficit / surplus implied by the pace
   atFloor: boolean;         // the chosen pace was too aggressive, target held at the safe minimum
@@ -34,7 +36,7 @@ export type DayBalance = {
   net: number | null; isDeficit: boolean | null; fatKg: number | null; baselineActivityKcal: number | null; hasPlan: boolean;
 };
 export type Macros = { protein: number; fat: number; carbs: number; fiber: number };
-export type MacroRange = { min: number; max: number; goal: number };
+export type MacroRange = { min: number; max: number; goal: number; belowRda?: boolean }; // belowRda: the budget is too small for the 130 g carb minimum, the range starts just under the plan's own goal
 export type Targets = {
   ready: boolean; energy: ExpectedEnergy | null; direction: GoalDirection; bodyType: string; bodyLabel: string;
   calories: number; calorieMode: 'auto' | 'manual'; macros: Macros; baseMacros: Macros; budget: number;

@@ -6,7 +6,7 @@ const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const { createOnce } = require('../lib/idempotent');
 const v = require('../lib/validate');
-const { stepCalories, stepDistanceKm, stepsByDate, profileWeight } = require('../lib/steps');
+const { stepCalories, stepDistanceKm, stepsByDate, stepsUpdatedAt, weightOnOrBefore } = require('../lib/steps');
 const { computeRecords } = require('../lib/records');
 const { planImport, partitionHc, FALLBACK } = require('../lib/hcImport');
 const { reconcileHealthConnect } = require('../lib/hcReconcile');
@@ -57,22 +57,26 @@ function parseSets(raw) {
 // Burned today = logged workouts + calories from the day's steps (counted automatically).
 router.get('/summary', wrap(async (req, res) => {
   const date = v.date(req.query.date);
-  const [logs, steps, weight] = await Promise.all([
+  const [logs, steps, weight, stepsAt] = await Promise.all([
     ActivityLog.find({ userId: req.user.id, date }).lean(),
     stepsByDate(req.user.id, date, date),
-    profileWeight(req.user.id),
+    weightOnOrBefore(req.user.id, date),   // the weight of THAT day: history does not change when you weigh in later
+    stepsUpdatedAt(req.user.id, date),
   ]);
   const workoutCalories = logs.reduce((s, x) => s + x.caloriesBurned, 0);
   const stepCount = steps.get(date) || 0;
-  const fromSteps = stepCalories(stepCount, weight);
+  const fromSteps = stepCalories(stepCount, weight);   // null = no body weight known yet (screens show "calculating"); never a default weight
+  const clockMinutes = logs.filter((x) => !(Array.isArray(x.sets) && x.sets.length)).reduce((s, x) => s + x.durationMinutes, 0);   // only workouts whose calories come from the clock can hold the same walking
   res.json({
     success: true,
     summary: {
-      caloriesBurned: workoutCalories + fromSteps,
+      caloriesBurned: workoutCalories + (fromSteps || 0),
       workoutCalories,
       stepCalories: fromSteps,
-      stepOverlap: stepOverlapKcal(fromSteps, logs.reduce((s, x) => s + x.durationMinutes, 0), weight),   // steps counted during a logged workout are already in its calories
+      stepOverlap: stepOverlapKcal(fromSteps || 0, clockMinutes, weight),   // steps counted during a clock-based workout are already in its calories
+      overlapMinutes: clockMinutes,
       steps: stepCount,
+      stepsUpdatedAt: stepsAt,   // when the saved step count was last written: the website shows "steps updated HH:MM"
       stepDistanceKm: stepDistanceKm(stepCount),
       totalMinutes: logs.reduce((s, x) => s + x.durationMinutes, 0),
     },

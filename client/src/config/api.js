@@ -40,7 +40,7 @@ async function apiFetchInner(input, options = {}) {
   const isApi = typeof url === "string" && url.startsWith(API_URL);
 
   // New entries get a client id so that a retry (after a lost response or an offline replay) can never create a duplicate.
-  if (isApi && isQueueable(method, url) && init.body) {
+  if (isApi && method === "POST" && isQueueable(method, url) && init.body) {
     try {
       const b = JSON.parse(init.body);
       if (b && typeof b === "object" && !b.clientId) { b.clientId = `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`; init.body = JSON.stringify(b); }
@@ -98,8 +98,10 @@ export async function apiFetch(input, options = {}) {
 /** Sends one queued change (used by the replay loop). Returns { ok, status }. */
 async function sendQueued(op) {
   const token = getToken(); const extras = requestExtras();
-  const res = await fetch(op.url, { method: op.method, headers: { "Content-Type": "application/json", Accept: "application/json", ...(extras.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(extras.credentials ? { credentials: extras.credentials } : {}), body: op.body });
-  return { ok: res.ok, status: res.status };
+  const res = await fetch(op.url, { method: op.method, headers: { "Content-Type": "application/json", Accept: "application/json", ...(extras.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(extras.credentials ? { credentials: extras.credentials } : {}), ...(op.body !== undefined ? { body: op.body } : {}) });
+  let data = null, message = "";
+  try { const j = await res.clone().json(); if (res.ok) data = j; else message = j && j.message ? String(j.message) : ""; } catch { /* no body */ }
+  return { ok: res.ok, status: res.status, data, message };
 }
 
 export const syncNow = () => flushQueue(sendQueued);

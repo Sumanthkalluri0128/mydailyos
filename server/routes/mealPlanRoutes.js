@@ -19,7 +19,8 @@ const { limitTargets } = require('../lib/energy');
 const { todayUtc } = require('../lib/dates');
 const { buildHistory } = require('../lib/progress');
 const { eventExtraMap } = require('../lib/eventExtra');
-const { dayBalance, dailyTarget } = require('../lib/energy');
+const { dailyTarget } = require('../lib/energy');
+const { budgetForDay } = require('../lib/dayBudget');
 const { reconcile, buildDayViews, fixedSummary } = require('../lib/dayView');
 const Recipe = require('../models/Recipe');
 const Q = require('../lib/planQuestions');
@@ -265,7 +266,7 @@ async function homeBudgets(uid, core, dates, today) {
   for (const d of dates) {
     const row = rows.get(d);
     // Exactly Home's maths: target + the extra food earned by activity so far (+ the event room). Future days have no activity yet.
-    budgets[d] = d <= today && row ? dayBalance(core.profile, { eaten: row.calories, workout: row.caloriesBurned, steps: 0, extra: room[d] || 0 }).budget : core.target + (room[d] || 0);
+    budgets[d] = d <= today && row ? budgetForDay(core.profile, row, room[d] || 0).budget : core.target + (room[d] || 0);
   }
   return budgets;
 }

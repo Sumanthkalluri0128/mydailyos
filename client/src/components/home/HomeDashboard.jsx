@@ -24,7 +24,7 @@ import HomeSection from "../HomeSection";
 import EatenSheet from "./EatenSheet";
 import StatCard, { StatBar } from "./StatCard";
 import { apiFetch } from "../../config/api";
-import { dayBalance, resolveTargets } from "../../utils/energy";
+import { dayBalance, resolveTargets, overlapMinutesOf } from "../../utils/energy";
 import { getLocalDate } from "../../utils/date";
 import { notify } from "../../utils/notify";
 import { useCountUp, fireConfetti, buzz } from "../../motion/motion";
@@ -123,7 +123,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
   // ---- one shared energy model (same numbers as mobile + server)
   const T0 = resolveTargets(profile); // ONE place that turns the chosen body goal into calories, macros, water and steps
   const e = T0?.energy ?? null;
-  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), workoutMinutes: Number(activity?.totalMinutes || 0), extra: Number(summary?.eventExtra || 0) });
+  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), workoutMinutes: overlapMinutesOf(activity), extra: Number(summary?.eventExtra || 0) });
   const T = bal.budget > T0.calories ? resolveTargets(profile, { budget: bal.budget }) : T0; // macros and limits sized to today's budget, same as the ring
   const macros = T.macros;
   const lim = T.limits;

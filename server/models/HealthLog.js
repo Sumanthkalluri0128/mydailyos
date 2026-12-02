@@ -15,6 +15,7 @@ const schema = new mongoose.Schema(
     value2: { type: Number, default: null },
     source: { type: String, enum: ['manual', 'device'], default: 'manual' },
     notes: { type: String, default: '', maxlength: 300 },
+    measuredAt: { type: Date, default: null },   // when the reading was taken on the client (steps): an older reading never overwrites a newer one
   },
   { timestamps: true }
 );

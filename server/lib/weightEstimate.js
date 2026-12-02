@@ -12,7 +12,8 @@
 //    far more than fat does over a few days, and an estimate must not claim more than a week of food can really add.
 //  - Safety checks (rapid-loss alerts, rewards) do NOT use it: those need real measurements.
 const { addDays, diffDays } = require('./dates');
-const { expectedEnergy, dayBalance, KCAL_PER_KG } = require('./energy');
+const { expectedEnergy, KCAL_PER_KG } = require('./energy');
+const { budgetForDay } = require('./dayBudget');
 
 // KCAL_PER_KG comes from energy.js: one shared constant (7700 kcal per kg)
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -63,7 +64,7 @@ function estimateWeight({ days = [], weights = [], profile = null, today, anchor
     const row = byDate.get(d);
     const eaten = Math.max(0, num(row && row.calories));
     if (!row || eaten < RULES.unloggedBelow * e.tdee) { unlogged += 1; continue; }
-    const b = dayBalance(profile, { eaten, workout: Math.max(0, num(row.caloriesBurned)) });
+    const b = budgetForDay(profile, row);   // the same day budget as Home / the coach (steps, minutes, event room)
     if (b.net === null) { unlogged += 1; continue; }
     netSum += -b.net; // positive = ate more than burned
     logged += 1;

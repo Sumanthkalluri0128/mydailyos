@@ -1,3 +1,4 @@
+import { startReturnRefetch } from "./utils/returnRefetch";
 import { useEffect, useRef, useState, useSyncExternalStore, Suspense, lazy } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { loadWithRetry } from "./utils/chunkRecovery";
@@ -21,6 +22,7 @@ const ExercisePage = lazy(loadWithRetry(() => import("./pages/ExercisePage")));
 const TaskPage = lazy(loadWithRetry(() => import("./pages/TaskPage")));
 const HabitPage = lazy(loadWithRetry(() => import("./pages/HabitPage")));
 const WaterPage = lazy(loadWithRetry(() => import("./pages/WaterPage")));
+const ToolsPage = lazy(loadWithRetry(() => import("./pages/ToolsPage")));
 const HealthPage = lazy(loadWithRetry(() => import("./pages/HealthPage")));
 const WeightPage = lazy(loadWithRetry(() => import("./pages/WeightPage")));
 const ProfilePage = lazy(loadWithRetry(() => import("./pages/ProfilePage")));
@@ -140,6 +142,7 @@ function App() {
     return () => { alive = false; };
   }, [syncTick]);
   useEffect(() => { const f = () => setSyncTick((n) => n + 1); window.addEventListener("ff:refresh", f); return () => window.removeEventListener("ff:refresh", f); }, []);
+  useEffect(() => startReturnRefetch(), []); // coming back to the tab (or back online) reloads Home, at most once every 20 s
   useEffect(() => { startRecordSync(); }, []); // the Gym log itself, across devices (only when the person turned it on)
   useEffect(() => { startGymSync(); }, []); // gym log exercises -> calories burned and exercise minutes on Exercise and Home
 
@@ -699,6 +702,19 @@ function App() {
         <main key="gymlog" className="dashboard fx-page">
           <TabSuspense tab={currentPage}>
             <GymLogPage onBack={() => setCurrentPage("workouts")} onOpenWeight={() => setCurrentPage("weight")} />
+          </TabSuspense>
+        </main>
+      </div>
+    );
+  }
+
+  if (currentPage === "tools") {
+    return (
+      <div className="app">
+        {shell}
+        <main key={currentPage} className="dashboard fx-page">
+          <TabSuspense tab={currentPage}>
+            <ToolsPage onBack={() => setCurrentPage("dashboard")} />
           </TabSuspense>
         </main>
       </div>

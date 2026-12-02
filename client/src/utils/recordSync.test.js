@@ -180,3 +180,11 @@ test("a bad record from the server cannot break the log", () => {
   const s = applyRecords({ ...EMPTY, entries: [ent("ok", 1)] }, [{ kind: "entry", rid: "bad", data: { nonsense: true } }, { kind: "entry", rid: "worse", data: null }, { kind: "body", rid: "b", data: { date: "not a date" } }], [{ kind: "entry", rid: "missing" }]);
   assert.deepEqual(s.entries.map((e) => e.id), ["ok"]); assert.equal(s.body.length, 0);
 });
+
+test("v84: sync is on by default for an account; only an explicit off ('0') turns it off", async () => {
+  const { recordSyncOn, SYNC_OFF } = await import("./recordSync.js");
+  assert.equal(SYNC_OFF, "0");
+  assert.equal(recordSyncOn(null), true, "nothing saved yet = on");
+  assert.equal(recordSyncOn("1"), true);
+  assert.equal(recordSyncOn("0"), false);
+});

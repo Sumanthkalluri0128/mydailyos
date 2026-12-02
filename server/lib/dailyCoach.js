@@ -10,6 +10,7 @@
 //   * ONE inactive day changes nothing in the calorie target. The target level only moves after STREAK days that agree (hysteresis).
 //   * Slow progress after missed sessions is an activity problem, not a food problem.
 const E = require('./energy');
+const DB = require('./dayBudget');
 const { adaptiveMaintenance } = require('./adaptiveTdee');
 const { addDays } = require('./dates');
 
@@ -67,7 +68,8 @@ function dayKind(calories, budget, floor = 0, target = budget) {
   return 'on_plan';
 }
 
-function budgetOf(profile, row) { return E.dayBalance(profile, { eaten: n0(row?.calories), workout: n0(row?.caloriesBurned) }).budget; }
+// One budget everywhere (lib/dayBudget.js): separate workout / step calories, workout minutes and the day's festival / trip / diet-break room (row.eventExtra).
+function budgetOf(profile, row) { return DB.budgetOfRow(profile, row); }
 
 // ------------------------------------------------------------------------------------------------ maintenance
 function tdeeAt(profile, level) {
@@ -231,7 +233,7 @@ function dayGuide({ profile, days = [], today, strengthDates = null, target = 0,
     if (!row) continue;
     const kind = dayKind(row.calories, budgetOf(profile, row), floor, target);
     if (kind === 'heavy' || kind === 'cheat_day') {
-      const b = E.dayBalance(profile, { eaten: row.calories, workout: n0(row.caloriesBurned) });
+      const b = DB.budgetForDay(profile, row);
       recovery = { dayIndex: k, kind, date: d, calories: Math.round(row.calories), overBudget: Math.round(row.calories - b.budget),
         fatKgVsMaintenance: Math.round((Math.max(0, -(b.net ?? 0)) / E.KCAL_PER_KG) * 100) / 100, stepsTarget: stepsTarget + CFG.recoverySteps, floor: safeFloor,
         days: recoveryDays(d, stepsTarget) };
@@ -265,7 +267,7 @@ function dayGuide({ profile, days = [], today, strengthDates = null, target = 0,
  * @param o.complete  true = finished eating for the day (or hour >= 21)
  */
 function entryCheck({ profile, today, row = {}, target = 0, floor = 0, proteinTarget = 0, diet = '', complete = false, hour = null, trained = false, stepsTarget = 10000, plannedGym = false }) {
-  const bal = E.dayBalance(profile, { eaten: n0(row.calories), workout: n0(row.caloriesBurned) });
+  const bal = DB.budgetForDay(profile, row);
   const budget = bal.budget;
   const eaten = Math.round(n0(row.calories));
   const closing = !!complete || (hour !== null && hour >= CFG.closeOfDayHour);

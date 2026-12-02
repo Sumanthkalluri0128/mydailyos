@@ -60,5 +60,20 @@ test('summaries use what was actually DONE: the same exercises with fewer sets /
   const a = M.picturesFor(planned, 4), b = M.picturesFor(done, 4);
   assert.ok(Object.keys(a.tally).length > Object.keys(b.tally).length);
   assert.ok(!b.tally['lats']);
-  assert.equal(M.MUSCLE_LEGEND.map((x) => x[1]).join('|'), 'Main muscle|Helper');
+  assert.equal(M.MUSCLE_LEGEND.map((x) => x[1]).join('|'), 'Main muscle|Secondary muscle');
+});
+
+test('legend: the shared source holds the v9 colours (blue main, red secondary), and the web / phone copies are generated from it', async () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const M = await load();
+  assert.deepEqual(M.MUSCLE_LEGEND, [['primary', 'Main muscle', '#1EA7FF'], ['secondary', 'Secondary muscle', '#FF1E4D']]);
+  const shared = path.join(__dirname, '..', '..', 'repo-root-packages', 'shared', 'src', 'muscleMap.js');
+  if (fs.existsSync(shared)) assert.match(fs.readFileSync(shared, 'utf8'), /\['primary', 'Main muscle', '#1EA7FF'\], \['secondary', 'Secondary muscle', '#FF1E4D'\]/, 'the shared source is the one that was out of date');
+});
+
+test('the baked red / orange muscle pictures are not drawn anywhere next to the legend (the week views use the live figure)', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const root = path.join(__dirname, '..', '..');
+  const files = ['client/src/components/workout/MuscleMap.jsx', 'client/src/components/workout/MuscleStrip.jsx', 'client/src/components/workout/HistoryProgress.jsx'];
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /\/muscles\/|\.webp|<img/, `${f} draws the live BodyFigure, not a baked image`);
 });

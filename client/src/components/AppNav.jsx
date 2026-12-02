@@ -27,6 +27,7 @@ export const NAV_GROUPS = [
     ["goals", "🏆", "Goals", "Quests, targets, your journey"],
     ["habit", "🔁", "Habits", "Daily routines and streaks"],
     ["task", "📋", "Tasks", "To-dos and reminders"],
+    ["tools", "🧰", "Food tools & fasting", "Saved meals, fasting, barcode, upcoming"],
     ["progress", "📈", "Progress", "History, charts, reports"],
   ] },
 ];

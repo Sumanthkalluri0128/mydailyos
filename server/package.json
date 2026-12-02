@@ -1,6 +1,6 @@
 {
   "name": "flexfit-backend",
-  "version": "82.0.0",
+  "version": "84.0.0",
   "private": true,
   "scripts": {
     "start": "node server.js",

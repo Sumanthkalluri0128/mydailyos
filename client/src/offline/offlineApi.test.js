@@ -153,3 +153,71 @@ test("dropQueued: waits for a replay in progress, and a replay that starts while
   assert.deepEqual(sent2, [], "the cancelled create was never sent");
   assert.equal((await api.pendingOps()).length, 0);
 });
+
+// ---------------------------------------------------------------- v84: edits and deletes
+test("edits and deletes of the same things are queueable; unrelated or unsafe ones are not", () => {
+  const q = api.isQueueable;
+  for (const [m, u] of [["PATCH", "/api/food-logs/abc"], ["PUT", "/api/food-logs/abc"], ["DELETE", "/api/food-logs/abc"], ["DELETE", "/api/water/abc"], ["PATCH", "/api/weight/abc"], ["DELETE", "/api/weight/abc"],
+    ["PATCH", "/api/tasks/abc"], ["PATCH", "/api/tasks/abc/toggle"], ["DELETE", "/api/tasks/abc"], ["PATCH", "/api/activities/logs/abc"], ["DELETE", "/api/activities/logs/abc"], ["PATCH", "/api/meal-plans/abc"], ["DELETE", "/api/meal-plans/abc"], ["DELETE", "http://api.test/api/water/local:w-1"]]) assert.equal(q(m, u), true, `${m} ${u}`);
+  for (const [m, u] of [["DELETE", "/api/weight/scales/abc"], ["PATCH", "/api/weight/scales/abc"], ["DELETE", "/api/meal-plans/templates"], ["POST", "/api/meal-plans/clear"], ["DELETE", "/api/activities/logs"], ["DELETE", "/api/account"], ["DELETE", "/api/food-logs"], ["GET", "/api/food-logs/abc"], ["PATCH", "/api/profile"]]) assert.equal(q(m, u), false, `${m} ${u}`);
+});
+
+test("queued edits and deletes keep their order and carry no invented body or client id", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "PATCH", url: "/api/food-logs/f1", body: JSON.stringify({ calories: 300 }) });
+  await api.enqueue({ method: "DELETE", url: "/api/water/w1" });
+  await api.enqueue({ method: "PATCH", url: "/api/food-logs/f1", body: JSON.stringify({ calories: 350 }) });
+  const seen = []; await api.flushQueue(async (op) => { seen.push([op.method, op.url, op.body]); return { ok: true, status: 200 }; });
+  assert.deepEqual(seen, [["PATCH", "/api/food-logs/f1", '{"calories":300}'], ["DELETE", "/api/water/w1", undefined], ["PATCH", "/api/food-logs/f1", '{"calories":350}']]);
+});
+
+test("an edit of something created offline is folded into its waiting create; a delete cancels the create", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "POST", url: "/api/food-logs", body: JSON.stringify({ clientId: "c-1", name: "Rice", calories: 200 }) });
+  await api.enqueue({ method: "PATCH", url: "/api/food-logs/local:c-1", body: JSON.stringify({ calories: 260 }) });
+  let ops = await api.pendingOps();
+  assert.equal(ops.length, 1); assert.deepEqual(JSON.parse(ops[0].body), { clientId: "c-1", name: "Rice", calories: 260 });
+  await api.enqueue({ method: "DELETE", url: "/api/food-logs/local:c-1" });
+  assert.equal((await api.pendingOps()).length, 0, "the create never reached the server, so nothing is sent at all");
+});
+
+test("an edit of an item created offline reaches the REAL id once the create was accepted", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "POST", url: "/api/tasks", body: JSON.stringify({ clientId: "t-9", title: "Call" }) });
+  await api.enqueue({ method: "PATCH", url: "/api/tasks/local:t-9/toggle", body: JSON.stringify({ completed: true }) });
+  const seen = [];
+  const r = await api.flushQueue(async (op) => { seen.push([op.method, op.url]); return op.method === "POST" ? { ok: true, status: 201, data: { success: true, task: { _id: "srv123" } } } : { ok: true, status: 200 }; });
+  assert.deepEqual(seen, [["POST", "/api/tasks"], ["PATCH", "/api/tasks/srv123/toggle"]]); assert.deepEqual(r, { sent: 2, dropped: 0 });
+});
+
+test("an edit whose create is gone is reported, not sent with a made-up id", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "PATCH", url: "/api/tasks/local:never/toggle", body: JSON.stringify({ completed: true }) });
+  let called = false; const r = await api.flushQueue(async () => { called = true; return { ok: true, status: 200 }; });
+  assert.equal(called, false); assert.equal(r.dropped, 1);
+  const d = await api.getDropped(); assert.equal(d.length, 1); assert.match(d[0].why, /never saved/);
+});
+
+test("changes the server refuses for good are listed for the person (not silently discarded); 5xx / 401 / 429 still retry; a delete of something already gone is fine", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "PATCH", url: "/api/food-logs/gone", body: JSON.stringify({ calories: 1 }), meta: { label: "Edit: Rice" } });
+  await api.enqueue({ method: "DELETE", url: "/api/water/already" });
+  const r = await api.flushQueue(async (op) => (op.method === "DELETE" ? { ok: false, status: 404 } : { ok: false, status: 404, message: "Entry not found" }));
+  assert.deepEqual(r, { sent: 1, dropped: 1 });
+  const d = await api.getDropped(); assert.equal(d.length, 1); assert.equal(d[0].label, "Edit: Rice"); assert.equal(d[0].why, "Entry not found");
+  assert.equal(api.getOfflineState().dropped, 1);
+  await api.enqueue({ method: "DELETE", url: "/api/water/x" });
+  for (const status of [401, 429, 503]) { const rr = await api.flushQueue(async () => ({ ok: false, status })); assert.equal(rr.dropped, 0); }
+  assert.equal((await api.pendingOps()).length, 1);
+  await api.clearDropped(); assert.equal((await api.getDropped()).length, 0); assert.equal(api.getOfflineState().dropped, 0);
+});
+
+test("a change that waited more than a week is reported in the list too", async () => {
+  await reset(); signIn("a@x.com");
+  await api.enqueue({ method: "DELETE", url: "/api/water/old" });
+  const key = [...mem.keys()].find((k) => k.endsWith("queue"));
+  const q = JSON.parse(mem.get(key)); q[0].at = Date.now() - 9 * 24 * 3600 * 1000; mem.set(key, JSON.stringify(q));
+  await api.flushQueue(async () => ({ ok: true, status: 200 }));
+  const d = await api.getDropped(); assert.equal(d.length, 1); assert.match(d[0].why, /more than a week/);
+  assert.match(api.getOfflineState().lastError, /waited more than a week/);
+});

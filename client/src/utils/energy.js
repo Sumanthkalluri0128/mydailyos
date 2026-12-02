@@ -18,6 +18,17 @@ function maxSafeWeeklyLossKg(weightKg) {
   return Math.min(1, Math.round(w * 0.01 * 100) / 100);
 }
 
+/** The fastest GAIN we recommend: 0.5 % of body weight a week, between 0.1 and 0.5 kg (a lean gain; faster is mostly fat). Same idea as the loss limit above. */
+function maxSafeWeeklyGainKg(weightKg) {
+  const w = n(weightKg);
+  if (!(w > 0)) return 0.25;
+  return Math.max(0.1, Math.min(0.5, Math.round(w * 0.005 * 100) / 100));
+}
+
+/** Within this many kg of the goal the daily deficit / surplus fades out smoothly (a ramp from the full gap at BAND to nothing at the +-0.4 kg "maintain" line). */
+const GOAL_BAND_KG = 1.5;
+const GOAL_EDGE_KG = 0.4;
+
 /** Fat never goes below this many grams per kg of body weight (hormones and vitamin absorption), whatever the percentage says. */
 const FAT_MIN_G_PER_KG = 0.6;
 /** Daily fibre floor in grams (the usual 25-38 g range: men 30, women 25). It beats 14 g per 1,000 kcal on a cut. */
@@ -114,11 +125,20 @@ function expectedEnergy(p) {
   const blend = blendTdee(b * mult, p.measuredTdee); // formula maintenance, moved toward what your body measurably burns once there is enough data
   const tdee = blend.tdee;
   const goals = p.goals || {};
-  const direction = goalDirection(weightKg, goals.targetWeightKg);
+  // Direction (and the fade-out near the goal) is judged on the TREND weight when the caller has one (p.trendWeightKg), else on the latest weigh-in, so one heavy / light
+  // scale reading cannot flip the plan. The calories themselves still come from the latest weight.
+  const dirKg = n(p.trendWeightKg) > 0 ? n(p.trendWeightKg) : weightKg;
+  const direction = goalDirection(dirKg, goals.targetWeightKg);
   const paceAsked = Math.min(1, Math.max(0.1, n(goals.weeklyPaceKg) || 0.5));
   // Losing: never faster than 1 % of body weight a week (the app's own safe limit), whatever pace was typed or saved.
-  const pace = direction === 'lose' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyLossKg(weightKg))) : paceAsked;
-  const gap = direction === 'maintain' ? 0 : Math.round((pace * KCAL_PER_KG) / 7);
+  // Gaining: never faster than 0.5 % of body weight a week (max 0.5 kg): the old 1 kg a week meant about +1,100 kcal a day, mostly fat.
+  const pace = direction === 'lose' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyLossKg(weightKg)))
+    : direction === 'gain' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyGainKg(weightKg))) : paceAsked;
+  // Near the goal the gap fades out (full gap at 1.5 kg away, none at 0.4 kg) instead of dropping ~550 kcal overnight when a weigh-in crosses the maintain line.
+  // (The coach's "taper" offer is a different thing: it asks to ease the planned PACE for the last kilos. It is optional and does not cover the cliff at the line.)
+  const away = Math.abs(dirKg - n(goals.targetWeightKg));
+  const ramp = direction === 'maintain' ? 0 : Math.min(1, Math.max(0, (away - GOAL_EDGE_KG) / (GOAL_BAND_KG - GOAL_EDGE_KG)));
+  const gap = direction === 'maintain' ? 0 : Math.round((pace * KCAL_PER_KG * ramp) / 7);
   const floor = calorieFloorOf(p); // never a crash diet
   const raw = direction === 'lose' ? tdee - gap : direction === 'gain' ? tdee + gap : tdee;
   // Never below the safety floor — and when the goal is to lose, never above maintenance (the floor could otherwise push a small,
@@ -135,6 +155,8 @@ function expectedEnergy(p) {
     pace,
     paceAsked,
     paceCapped: pace < paceAsked - 1e-9,
+    nearGoalEasing: direction !== 'maintain' && ramp < 1,   // the gap is faded because the goal is close
+    goalRamp: Math.round(ramp * 100) / 100,
     gap,
     atFloor: direction === 'lose' && raw < floor,
     autoTarget,
@@ -155,19 +177,33 @@ function dailyTarget(p) {
 const EXERCISE_CREDIT = 0.7;
 
 /**
- * Steps counted DURING a logged workout are the same walking the workout's own number already holds (sessionKcal charges the minutes between sets at a light MET 2:
- * walking between machines, setup). So the step calories that count are the step calories minus that overlap: at most workoutMinutes x MET 2, never more than the steps.
- * Steps are only known as a day total, so this is the bound, not a per-step cut. Without a real body weight or workout minutes nothing is taken off.
+ * Steps counted DURING a workout can be the same walking the workout's own number already holds. That is only true for a workout whose calories come from the CLOCK:
+ * a timed walk, run or cycle log (minutes x MET), and a session with no sets at all (sessionKcalParts then charges its minutes at a light MET 2).
+ * A workout with logged SETS is worked out set by set (lifting + the 60 s rest at MET 2) and deliberately ignores the clock, so it holds no walking between machines:
+ * steps taken during it are real extra movement and are NOT taken off. (v82 charged them against the clock for every workout, which removed about 105 kcal
+ * for a 76 min / 25 set workout at 78.7 kg that were counted nowhere.)
+ * `overlapMinutes` is therefore the minutes of the day's clock-based workouts only (the server sends it as `overlapMinutes`; overlapMinutesOf() reads it, and falls back to the
+ * total minutes for an older server). The deduction is at most overlapMinutes x MET 2, never more than the steps. Steps are only known as a day total, so this is the bound,
+ * not a per-step cut. Without a real body weight or any such minutes nothing is taken off.
  */
-function stepOverlapKcal(stepKcal, workoutMinutes, weightKg) {
-  const s = Math.max(0, n(stepKcal)), m = Math.max(0, n(workoutMinutes)), w = n(weightKg);
+function stepOverlapKcal(stepKcal, overlapMinutes, weightKg) {
+  const s = Math.max(0, n(stepKcal)), m = Math.max(0, n(overlapMinutes)), w = n(weightKg);
   if (!(s > 0) || !(m > 0) || !(w > 0)) return 0;
   return Math.min(s, Math.round(estimateBurn(LEFTOVER_MET, w, m)));
 }
 
+/** The minutes that may overlap with steps, from any day summary: `overlapMinutes` (clock-based workouts only) when the server sent it, else the total minutes (older server: the old, more cautious rule). */
+function overlapMinutesOf(s) {
+  const o = s && s.overlapMinutes;
+  if (o !== undefined && o !== null && Number.isFinite(Number(o))) return Math.max(0, Number(o));
+  const t = s && (s.totalMinutes !== undefined && s.totalMinutes !== null ? s.totalMinutes : s.exerciseMinutes);
+  return Math.max(0, n(t));
+}
+
 /**
- * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = minutes of logged workouts that day:
- *   the steps counted during them are the same walking the workout's own number holds, so that overlap (stepOverlapKcal) is taken off the step calories.
+ * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = the minutes of the day's CLOCK-BASED workouts
+ *   (pass overlapMinutesOf(summary)): the steps counted during them are the same walking those workouts' numbers hold, so that overlap (stepOverlapKcal) is taken off the step calories.
+ *   Workouts with logged sets do not count here (see stepOverlapKcal).
  *   bonus      = activity beyond what the target already assumes (never negative)
  *   budget     = target + bonus
  *   remaining  = budget - eaten (negative = over)
@@ -196,7 +232,14 @@ function dayBalance(p, { eaten = 0, workout = 0, steps = 0, extra = 0, workoutMi
   };
 }
 
-const stepCalories = (steps, weightKg) => Math.round(Math.max(0, n(steps)) * (n(weightKg) || 70) * KCAL_PER_STEP_PER_KG);
+/** Calories from a step count. There is NO default body weight: without a real weight the answer is null ("not known yet": screens show a calculating state, sums use n(...) = 0). Zero steps is 0 whatever the weight. */
+const stepCalories = (steps, weightKg) => {
+  const st = Math.max(0, n(steps));
+  if (!(st > 0)) return 0;
+  const w = n(weightKg);
+  if (!(w > 0)) return null;
+  return Math.round(st * w * KCAL_PER_STEP_PER_KG);
+};
 const stepDistanceKm = (steps) => Math.round((Math.max(0, n(steps)) * 0.762) / 10) / 100;
 
 /** ~35 ml per kg, plus ~15 ml for every minute of exercise (pass today's logged or planned minutes), rounded to 50 ml, kept between 1.5 L and 5 L. */
@@ -242,11 +285,30 @@ function macroTargets(calorieTarget, weightKg, direction, proteinOverride, bodyT
   const perKg = direction === 'gain' ? Math.max(2, rule ? rule.protein : 0) : (rule ? rule.protein : 1.6);
   const basis = proteinBasisKg(weightKg, opts && opts.goalKg, direction);
   const protein = Math.round(n(proteinOverride) || Math.min(basis * perKg, (calorieTarget * 0.35) / 4));
-  const fatFloor = Math.round(n(weightKg) * FAT_MIN_G_PER_KG);
-  const fat = Math.max(Math.round((calorieTarget * (rule ? rule.fat : 0.27)) / 9), fatFloor);
-  const carbs = Math.max(0, Math.round((calorieTarget - protein * 4 - fat * 9) / 4));
+  // The fat floor follows the same reference weight as protein (the goal-leaning basis), not a heavy current weight: 0.6 g/kg of 150 kg is 90 g = 810 kcal, which on a 1,400 kcal
+  // plan left about 25 g of carbs and a carb range that was red every single day.
+  const fatFloor = Math.round(basis * FAT_MIN_G_PER_KG);
+  let fatG = Math.max(Math.round((calorieTarget * (rule ? rule.fat : 0.27)) / 9), fatFloor);
+  let proteinG = protein;
+  let carbs = Math.max(0, Math.round((calorieTarget - proteinG * 4 - fatG * 9) / 4));
+  // Deliberate handling of a small budget: carbs should be at least 30 % of calories (up to the 130 g RDA). If they are not, first ease protein toward 1.2 g/kg
+  // (only when the person did not set their own protein), then fat toward 20 % of calories (never under the floor). Whatever is still short is real: the range card says so (belowRda).
+  const carbWant = Math.min(130, Math.round((calorieTarget * 0.30) / 4));
+  if (carbs < carbWant) {
+    if (!n(proteinOverride)) {
+      const pMin = Math.min(proteinG, Math.round(basis * 1.2));
+      const take = Math.min(proteinG - pMin, Math.ceil(((carbWant - carbs) * 4) / 4));   // grams of protein = grams of carbs (both 4 kcal/g)
+      proteinG -= take; carbs += take;
+    }
+    if (carbs < carbWant) {
+      const fMin = Math.max(fatFloor, Math.round((calorieTarget * 0.20) / 9));
+      const takeF = Math.min(Math.max(0, fatG - fMin), Math.ceil(((carbWant - carbs) * 4) / 9));
+      fatG -= takeF; carbs += Math.round((takeF * 9) / 4);
+    }
+  }
+  const fat = fatG;
   const fibreFloor = FIBRE_FLOOR_G[opts && opts.sex] || FIBRE_FLOOR_G.other;
-  return { protein, fat, carbs, fiber: Math.max(Math.round((calorieTarget / 1000) * 14), fibreFloor) };
+  return { protein: proteinG, fat, carbs, fiber: Math.max(Math.round((calorieTarget / 1000) * 14), fibreFloor) };
 }
 
 /**
@@ -269,10 +331,20 @@ function macroRanges(calorieTarget, weightKg, direction, proteinOverride, bodyTy
   const span = (min, max, g) => ({ min: Math.min(min, g), max: Math.max(max, g), goal: g });
   return {
     protein: span(pMin, pMax, goal.protein),
-    fat: span(Math.max(Math.round((kcal * 0.20) / 9), Math.round(w * FAT_MIN_G_PER_KG)), Math.round((kcal * 0.35) / 9), goal.fat),
-    carbs: span(Math.max(130, Math.round((kcal * 0.35) / 4)), Math.round((kcal * 0.65) / 4), goal.carbs),
+    fat: span(Math.max(Math.round((kcal * 0.20) / 9), Math.round(basis * FAT_MIN_G_PER_KG)), Math.round((kcal * 0.35) / 9), goal.fat),
+    carbs: carbRange(kcal, goal.carbs),
     fiber: span(goal.fiber, Math.max(50, goal.fiber), goal.fiber),
   };
+}
+
+/**
+ * Carb range. Normally at least 130 g (the RDA that covers the brain) and 35 % of calories, up to 65 %. On a small budget that minimum cannot fit next to the protein and fat
+ * floors, so the range starts 15 % below the plan's own carb goal (never under 50 g) and says so (belowRda): eating the plan is then "ok" instead of permanently "low".
+ */
+function carbRange(kcal, goalCarbs) {
+  const baseMin = Math.max(130, Math.round((kcal * 0.35) / 4)), max = Math.round((kcal * 0.65) / 4);
+  if (goalCarbs >= baseMin) return { min: baseMin, max: Math.max(max, goalCarbs), goal: goalCarbs };
+  return { min: Math.min(goalCarbs, Math.max(50, Math.round(goalCarbs * 0.85))), max: Math.max(max, goalCarbs), goal: goalCarbs, belowRda: true };
 }
 
 /** 'low' | 'ok' | 'high' for a value against a { min, max } range. */
@@ -517,6 +589,7 @@ function sessionKcalParts({ sets = [], kg, countedMinutes = 0, warm = [], cool =
   const kitMin = kit.reduce((t, x) => t + kitItemMinutes(x), 0);
   const kitKcal = kit.reduce((t, x) => t + kitItemKcal(x, w), 0);
   // the clock is NOT used when sets were logged: a phone left in the locker, a long chat between sets or a forgotten Finish must not change the calories. Only a session with no sets at all falls back to its minutes.
+  // Because of that, a logged-set workout holds no walking between machines, and the steps taken during it are counted in full (see stepOverlapKcal: they are not deducted).
   const leftoverMin = setsKcal > 0 || kit.length ? 0 : Math.max(0, n(countedMinutes) - modelledMin - kitMin);
   const leftoverKcal = leftoverMin * estimateBurn(LEFTOVER_MET, w, 1);
   const total = Math.max(0, Math.round(setsKcal + kitKcal + leftoverKcal));
@@ -570,11 +643,11 @@ function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
 }
 
 export {
-  proteinRangeAt, maxSafeWeeklyLossKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
+  proteinRangeAt, maxSafeWeeklyLossKg, maxSafeWeeklyGainKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
   activityLevelOf, autoMultiplierOf, calorieFloorOf,
   EXERCISE_CREDIT, ACTIVITY_MULTIPLIER, KCAL_PER_KG, KCAL_PER_STEP_PER_KG, DEFAULT_TARGET,
   bmr, goalDirection, expectedEnergy, dailyTarget, dayBalance,
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,
-  REST_SEC, TEMPO_SEC, REST_SET_MET, setWorkMinutes, setKcalOf, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
+  REST_SEC, TEMPO_SEC, REST_SET_MET, setWorkMinutes, setKcalOf, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, overlapMinutesOf, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
   resolveTargets, weightProgress, kcalFromMacros, macroMismatch,
 };

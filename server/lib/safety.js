@@ -2,6 +2,7 @@
 // and a tone check so nothing we write shames the person.
 const { goalDirection } = require('./energy');
 const { maxSafeWeeklyLossKg } = require('./trendWeight');
+const { maxSafeWeeklyGainKg } = require('./energy');
 
 const bmi = (kg, cm) => (kg > 0 && cm > 0 ? kg / ((cm / 100) ** 2) : null);
 
@@ -24,6 +25,8 @@ function safetyReport({ profile = {}, trendRate = null, avgIntake7 = null, logge
   if (trendRate !== null && direction === 'lose' && -trendRate > maxSafeWeeklyLossKg(w) * 1.2) flags.push({ id: 'rapid-loss', severity: 'alert', title: 'You are losing faster than is healthy', detail: `Your trend is down about ${Math.round(-trendRate * 100) / 100} kg a week. Around ${maxSafeWeeklyLossKg(w)} kg (1% of body weight) is the limit we recommend. Eating a little more protects muscle and energy.` });
   if (avgIntake7 !== null && loggedDays7 >= 4 && avgIntake7 < floor * 0.9) flags.push({ id: 'low-intake', severity: 'notice', title: 'Your intake looks very low', detail: `You average about ${Math.round(avgIntake7)} kcal on logged days, below the ${floor} kcal we treat as a safe minimum. If some meals are missing from the log, add them; if not, please eat a little more.` });
   if (direction === 'lose' && Number(goals.weeklyPaceKg) > maxSafeWeeklyLossKg(w)) flags.push({ id: 'pace-high', severity: 'notice', title: 'Your chosen pace is above the recommended rate', detail: `The recommended maximum for you is about ${maxSafeWeeklyLossKg(w)} kg a week, so your calorie target is worked out at that pace.` });
+
+  if (direction === 'gain' && Number(goals.weeklyPaceKg) > maxSafeWeeklyGainKg(w)) flags.push({ id: 'gain-pace-high', severity: 'notice', title: 'Your chosen gaining pace is above the recommended rate', detail: `Gaining faster than about ${maxSafeWeeklyGainKg(w)} kg a week (0.5% of body weight) is mostly fat, so your calorie target is worked out at that pace.` });
 
   // Growing bodies need enough food: this app's deficit targets are for adults. A flag, never a number to chase.
   if (Number(profile.age) > 0 && Number(profile.age) < 18 && direction === 'lose') flags.push({ id: 'minor', severity: 'alert', title: 'Weight-loss targets are meant for adults', detail: 'Growing bodies need enough food. Please talk with a parent or a doctor before changing how you eat. The app will not push you to eat less.' });

@@ -22,3 +22,6 @@
 
 .io-strip { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 6px 12px; border-radius: 14px; background: var(--primary-soft); font-size: .9rem; }
 .io-strip.io-old { border-left: 4px solid var(--primary); }
+
+.offline-dropped { margin: 0; padding: 8px 16px 10px 32px; font-size: 13px; background: var(--surface, #fff); color: var(--ink, #1b1b1b); border-bottom: 1px solid rgba(0,0,0,.08); }
+.offline-dropped li { margin: 2px 0; }

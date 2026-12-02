@@ -9,7 +9,7 @@ import { notify } from "../utils/notify";
 import { confirmAction } from "../utils/confirm";
 import * as G from "../utils/gymMath";
 import { backupJson, bodyCsv, parseBackup, workoutsCsv } from "../utils/gymExport";
-import { useRecordSyncStatus, setRecordSync, syncRecordsNow } from "../utils/gymRecordRunner";
+import { useRecordSyncStatus, setRecordSync, syncRecordsNow, syncNoticePending, dismissSyncNotice } from "../utils/gymRecordRunner";
 import { clearGym, gymId, removeBody, removeEntry, replaceGym, saveBody, saveEntry, saveGoal, saveProfile, useGymStore } from "../utils/gymStore";
 import { downloadText, gymFileName, gymMime } from "../utils/gymDownload";
 import { usePersistedChoice } from "../utils/persistedChoice";
@@ -330,16 +330,22 @@ function ExportTab() {
         <textarea className="gl-paste" aria-label="Backup text" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"app":"flexfit-gymlog", …}' rows={5} />
         <Btn kind="primary" disabled={!paste.trim()} onClick={restore}>Restore</Btn>
       </Card>
+      {sync.on && syncNoticePending() ? (
+        <Card title="Your gym log now syncs" sub="New: on by default for your account">
+          <p className="gl-muted">Your exercises, body measurements and goal are now saved to your FlexFit account, so clearing this browser no longer loses them and the phone shows the same log. Nothing is deleted when this starts: what is on each device is combined. Not synced yet: Workout-tab plans and sessions stay on the device they were made on. You can turn this off below at any time.</p>
+          <div className="gl-col"><Btn kind="primary" onClick={dismissSyncNotice}>Got it</Btn><Btn onClick={() => setRecordSync(false)}>Turn off sync</Btn></div>
+        </Card>
+      ) : null}
       <Card title="Sync across my devices" sub={sync.on ? "On for this account" : "Off: your gym log stays in this browser only"}>
         {sync.on ? (
           <>
             <p className="gl-muted">{sync.state === "syncing" ? "Syncing…" : sync.state === "error" ? sync.message : sync.last ? `Up to date · last synced ${new Date(sync.last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Waiting for the first sync…"}{sync.state === "ok" && sync.message ? ` ${sync.message}` : ""}</p>
-            <p className="gl-muted">Your exercises, body measurements and goal are saved to your FlexFit account, so the phone and other browsers show the same log. Deleting something on one device deletes it everywhere. Turn sync on in the phone app too.</p>
+            <p className="gl-muted">Your exercises, body measurements and goal are saved to your FlexFit account, so the phone and other browsers show the same log. Deleting something on one device deletes it everywhere. Not synced: Workout-tab plans and sessions.</p>
             <div className="gl-col"><Btn kind="primary" onClick={syncRecordsNow}>Sync now</Btn><Btn onClick={() => setRecordSync(false)}>Turn off sync</Btn></div>
           </>
         ) : (
           <>
-            <p className="gl-muted">Turn this on to keep the same gym log on this browser and on your phone. Your exercises, body measurements and goal are then saved to your FlexFit account (and included in your account export). Nothing is deleted when you turn it on: what is on each device is combined. Turn it on in the phone app too.</p>
+            <p className="gl-muted">Sync is off for this account. Turn it on to keep the same gym log on this browser and on your phone. Your exercises, body measurements and goal are then saved to your FlexFit account (and included in your account export). Nothing is deleted when you turn it on: what is on each device is combined. Turn it on in the phone app too.</p>
             <Btn kind="primary" onClick={() => setRecordSync(true)}>Turn on sync</Btn>
           </>
         )}

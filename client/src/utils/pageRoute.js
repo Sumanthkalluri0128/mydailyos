@@ -3,7 +3,7 @@
 
 /** Every page App.jsx can show. "dashboard" is Home (no hash). */
 export const PAGES = [
-  "dashboard", "foodLogger", "food", "health", "exercise", "task", "habit", "water", "weight", "profile",
+  "dashboard", "foodLogger", "food", "health", "tools", "exercise", "task", "habit", "water", "weight", "profile",
   "admin", "workouts", "bodyPlan", "wplanner", "gymlog", "coach", "goals", "progress", "planner", "recipes",
 ];
 

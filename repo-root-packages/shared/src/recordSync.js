@@ -12,6 +12,9 @@
 //   * a record the server already has in this exact form is not sent again.
 export const OVERLAP = 50;                    // pull from a little before the last answer: a record can appear a moment after a later one
 export const BULK_MIN = 20;                   // deleting more than this many at once, and more than half of what is known, needs the person to have asked
+/** The saved switch for one account. Sync is ON unless the person turned it off ("0"); nothing saved yet = on (v84: on by default for signed-in accounts). */
+export const SYNC_OFF = '0';
+export const recordSyncOn = (stored) => stored !== SYNC_OFF;
 export const EMPTY_MEMORY = { v: 1, cursor: 0, known: {} };
 
 export const keyOf = (kind, rid) => `${kind}:${rid}`;

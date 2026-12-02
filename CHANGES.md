@@ -1,3 +1,21 @@
+# v84: safer sign-in, one day budget, steps you can trust, steadier targets, web catches up
+
+1. **Security.** A sign-in token issued before your last password change/reset is now rejected (`lib/sessionGuard.js`, checked in `requireAuth`, 30 s cache cleared on change/reset). The "forgot password" answer no longer waits for the mail, so an existing and an unknown email take the same time.
+2. **One day budget.** `lib/dayBudget.js` is the single server helper (target + workout + steps - overlap + event room). Coach, weight estimate, over-engine, journey, assistant, meal plan and food credit all use it. The web Calorie balance now passes the event room, so it matches Home and the phone.
+3. **Steps vs workout.** Step calories are reduced only for the minutes of a clock-based workout (a log with no sets); a logged-set workout is clock-free. Shared `overlapMinutesOf`, used by server, web and phone.
+4. **No silent 70 kg.** `stepCalories` gives no number without a weight ("Calculating... add your weight"). The duplicate in `lib/steps.js` is gone; past days use the weight on or before that date. The server returns the converted kcal and `updatedAt`; web shows "steps updated HH:MM".
+5. **Muscle legend.** The shared legend is "Main muscle / Secondary muscle" with the colours the pictures use; the muscleStrip test and a guard on the baked images were updated.
+6. **Refresh on return.** Web refetches when the tab becomes visible or the network returns (at most every 20 s); the phone refetches on AppState "active" and re-syncs task reminders.
+7. **Steps overwrite protection.** A manual entry is not replaced by a device value, and an older device reading does not replace a newer one (`measuredAt`, `lib/stepsMerge.js`). The server answers `{kept:'manual'|'older'}`.
+8. **Web offline queue** now also holds edits and deletes (PATCH/PUT/DELETE) with local-id mapping, folds repeated edits, and lists changes that had to be dropped (Show / Dismiss). The 401/429/5xx retry rule is unchanged.
+9. **Gym log sync is on by default** (web and phone), with a one-time notice, an off switch, and a note on what is not synced (Workout-tab plans and sessions).
+10. **Target stability.** The daily gap fades out between 1.5 kg and 0.4 kg from the goal instead of switching off at a cliff; gaining is capped at 0.5% of body weight a week (new `gain-pace-high` note); heavy people on low calories get protein/fat/carb balanced toward carbs, with a `belowRda` flag when the budget cannot fit the 130 g carb minimum.
+11. **Web features.** New "Food tools & fasting" page: saved meals, fasting timer, barcode lookup (camera scan where the browser supports it), upcoming tasks; plus a Personal records card on Exercise. Festival/trip events, diet break and the treat budget already existed on the web (Home and Weekly coach), so they were not rebuilt.
+12. **Push notifications:** design only, see `docs/PUSH_NOTIFICATIONS_PLAN.md`. Nothing built.
+
+- Tests: new `sessionGuard`, `dayBudget`, `stepOverlap`, `stepsMerge`, `targetStability`, `muscleStrip` (server); `returnRefetch`, `offlineApi`, `recordSync`, `stepOverlap`, `toolsHelpers` (web); `stepOverlap`, `refetchOnActive`, `targetStability` (phone, written but not run here).
+- Version: all packages and `app.json` are now 84.0.0 (they said 82.0.0 while earlier notes were headed v83).
+
 # Reload stays on the same page
 
 - **Fix:** reloading (or a refresh after an update) used to throw you back to Home because the open page was only kept in memory. The page is now kept in the address (`#/food`, `#/weight`, `#/workouts` ...), so a reload, a copied link and the browser Back / Forward buttons all stay on the page you were on. Home has no hash. The old `#admin` link and the Google sign-in return still work.

@@ -9,6 +9,7 @@
 //   6. A heavy day right after a very light day (restrict -> overeat) gets "eat regular meals", not another cut.
 //   7. If the weight trend is NOT rising after a heavy week, the numbers (target or log) are probably off: review, do not cut.
 const { addDays } = require('./dates');
+const { budgetForDay } = require('./dayBudget');
 const { dayBalance, expectedEnergy, goalDirection, KCAL_PER_KG, estimateBurn } = require('./energy');
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -55,9 +56,8 @@ function analyseOverDays({ profile = null, days = [], today, target: targetIn = 
   const tol = Math.max(100, R.overTolerance * target);
   const rows = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((date) => {
     const eaten = eatenOf(date);
-    const burned = Math.max(0, n(by.get(date)?.caloriesBurned));
     const room = Math.max(0, n(by.get(date)?.eventExtra)); // festival / trip / diet-break room for that day: a feast inside the window is not an "over" day
-    const b = profile ? dayBalance(profile, { eaten, workout: burned, extra: room }) : { budget: target + room };
+    const b = profile ? budgetForDay(profile, by.get(date) || { calories: eaten }, room) : { budget: target + room };
     const v = eaten - b.budget;
     if (date === today && !(v > tol) && !(hour !== null && hour >= R.closeOfDayHour)) return { date, eaten, v, state: 'open' };
     if (eaten < R.unloggedBelow * target) return { date, eaten, v, state: 'unlogged' };

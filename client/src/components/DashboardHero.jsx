@@ -3,7 +3,7 @@ import StreakFlame from "../motion/StreakFlame";
 import Buddy from "../motion/Buddy";
 import { buzz, fireConfetti, useCelebrateOnce } from "../motion/motion";
 import { apiFetch } from "../config/api";
-import { dayBalance } from "../utils/energy";
+import { dayBalance, overlapMinutesOf } from "../utils/energy";
 import { coachLine } from "../utils/coach";
 
 const greeting = (h) => (h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 22 ? "Good evening" : "Good night");
@@ -59,7 +59,7 @@ export default function DashboardHero({ profile, today, summary, activity, water
   const exerciseMin = Number(activity.totalMinutes || 0);
   const stepKcal = Number(activity.stepCalories || 0);
   const workoutKcal = Number(activity.workoutCalories ?? Math.max(0, Number(activity.caloriesBurned || 0) - stepKcal));
-  const bal = dayBalance(profile, { eaten: summary.calories, workout: workoutKcal, steps: stepKcal, workoutMinutes: Number(activity.totalMinutes || 0), extra: Number(summary?.eventExtra || 0) });
+  const bal = dayBalance(profile, { eaten: summary.calories, workout: workoutKcal, steps: stepKcal, workoutMinutes: overlapMinutesOf(activity), extra: Number(summary?.eventExtra || 0) });
   const over = bal.remaining < 0;
   const hour = new Date().getHours();
   const coach = coachLine({

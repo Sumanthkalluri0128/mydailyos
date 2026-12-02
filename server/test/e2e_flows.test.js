@@ -119,12 +119,30 @@ test('forgot -> email via Gmail API -> reset with the emailed code -> old passwo
   assert.equal(reuse.status, 400, 'a code can only be used once');
 });
 
-test('forgot: a failing mail provider is reported to the user, not swallowed', async () => {
+test('forgot: a failing mail provider is logged, and the answer is the same as for an unknown email (no timing / status leak)', async () => {
   mailFails = true;
-  const r = await api('/api/auth/forgot', { method: 'POST', body: { email: 'pw@example.com' } });
-  mailFails = false;
-  assert.equal(r.status, 502);
-  assert.match(r.json.message, /could not send/i);
+  const logged = []; const orig = console.error; console.error = (...a) => logged.push(a.join(' '));
+  let r; let unknown;
+  try {
+    r = await api('/api/auth/forgot', { method: 'POST', body: { email: 'pw@example.com' } });
+    unknown = await api('/api/auth/forgot', { method: 'POST', body: { email: 'nobody@example.com' } });
+    await wait(() => logged.some((l) => /mail error/.test(l)));
+  } finally { console.error = orig; mailFails = false; }
+  assert.equal(r.status, 200);
+  assert.equal(r.json.message, unknown.json.message);
+  assert.ok(logged.some((l) => /mail error/.test(l)), 'the failure is still visible to the owner in the log');
+});
+
+test('forgot: the answer does not wait for the mail to be sent', async () => {
+  const slow = globalThis.fetch; let release; const gate = new Promise((res) => { release = res; });
+  const base = globalThis.fetch;
+  globalThis.fetch = async (u, init) => { if (String(u).startsWith('https://gmail.googleapis.com/')) await gate; return base(u, init); };
+  try {
+    const t = Date.now();
+    const r = await Promise.race([api('/api/auth/forgot', { method: 'POST', body: { email: 'pw@example.com' } }), new Promise((res) => setTimeout(() => res('timeout'), 1500))]);
+    assert.notEqual(r, 'timeout', 'the response came back while the mail was still being sent');
+    assert.equal(r.status, 200); assert.ok(Date.now() - t < 1500);
+  } finally { release(); globalThis.fetch = slow; }
 });
 
 test('forgot: unknown email gets the same success answer as a known one (no account enumeration)', async () => {

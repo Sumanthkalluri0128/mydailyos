@@ -414,6 +414,12 @@ test('account: CSV + JSON export, change password, rate-limit headers', { skip }
   assert.equal((await call('POST', '/api/account/change-password', { token: ctx.alice, body: { currentPassword: 'password123', newPassword: 'short' } })).status, 400);
   const ch = await call('POST', '/api/account/change-password', { token: ctx.alice, body: { currentPassword: 'password123', newPassword: 'newpassword1' } });
   assert.equal(ch.status, 200);
+  // Old sign-ins die with the old password; the token the change hands back keeps this device signed in.
+  const jwt = require('jsonwebtoken'); const aliceId = jwt.decode(ctx.alice).sub;
+  const older = jwt.sign({ sub: aliceId, email: 'alice@test.dev', iat: Math.floor(Date.now() / 1000) - 120 }, process.env.JWT_SECRET, { expiresIn: '30d' });
+  assert.equal((await call('GET', '/api/account/me', { token: older })).status, 401, 'a sign-in from before the change no longer works');
+  assert.equal((await call('GET', '/api/account/me', { token: ch.token })).status, 200, 'the fresh token works');
+  ctx.alice = ch.token;
   assert.equal((await call('POST', '/api/auth/login', { body: { email: 'alice@test.dev', password: 'password123' } })).status, 401);
   assert.equal((await call('POST', '/api/auth/login', { body: { email: 'alice@test.dev', password: 'newpassword1' } })).status, 200);
 });
@@ -521,7 +527,10 @@ test('password reset: generic response, wrong code rejected, correct code change
   await plant('ABCD2345');
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'WRONG123', newPassword: 'brand-new-pass' } })).status, 400);
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'ABCD2345', newPassword: 'short' } })).status, 400);
+  const bobOld = (await call('POST', '/api/auth/login', { body: { email, password: 'password123' } })).token;   // a sign-in that exists before the reset
+  await new Promise((r) => setTimeout(r, 1100));   // tokens carry whole seconds: make sure the reset lands in a later second
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'abcd-2345', newPassword: 'brand-new-pass' } })).status, 200);
+  if (bobOld) assert.equal((await call('GET', '/api/account/me', { token: bobOld })).status, 401, 'a login from before the reset is dead');
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'ABCD2345', newPassword: 'another-pass-1' } })).status, 400, 'code is single use');
   assert.equal((await call('POST', '/api/auth/login', { body: { email, password: 'brand-new-pass' } })).status, 200);
 });

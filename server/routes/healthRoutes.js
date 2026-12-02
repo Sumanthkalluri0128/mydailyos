@@ -4,7 +4,7 @@ const HealthLog = require('../models/HealthLog');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const { createOnce } = require('../lib/idempotent');
-const { stepCalories, stepDistanceKm, profileWeight } = require('../lib/steps');
+const { stepCalories, stepDistanceKm, weightOnOrBefore } = require('../lib/steps');
 const v = require('../lib/validate');
 const { weightPoints } = require('../lib/weightData');
 const { measureTrends, TYPES: BODY_TYPES } = require('../lib/measurements');
@@ -21,6 +21,7 @@ const RANGES = {
   steps: [0, 200000], sleep: [0.1, 24], heartRate: [20, 250], bloodPressure: [50, 260], glucose: [20, 800],
   waist: [10, 300], chest: [10, 300], hips: [10, 300], arm: [5, 150], thigh: [10, 200], neck: [10, 100], oil: [0.25, 60], energy: [1, 5],
 };
+const { decideSteps, cleanMeasuredAt } = require('../lib/stepsMerge');
 const ONE_PER_DAY = new Set(['steps', 'sleep', 'energy']); // re-saving the same day replaces the value (oil and measurements keep every entry)
 
 router.get('/', wrap(async (req, res) => {
@@ -60,7 +61,9 @@ router.get('/steps/day', wrap(async (req, res) => {
   const date = v.date(req.query.date);
   const log = await HealthLog.findOne({ userId: req.user.id, type: 'steps', date }).lean();
   const steps = log ? log.value : 0;
-  res.json({ success: true, steps, caloriesBurned: stepCalories(steps, await profileWeight(req.user.id)), distanceKm: stepDistanceKm(steps), source: log?.source || null });
+  // the weight of THAT day (weigh-in on or before it), so an old day does not change when you weigh in later; null = no weight known yet
+  const kcal = stepCalories(steps, await weightOnOrBefore(req.user.id, date));
+  res.json({ success: true, steps, caloriesBurned: kcal, distanceKm: stepDistanceKm(steps), source: log?.source || null, updatedAt: log ? (log.measuredAt || log.updatedAt || log.createdAt || null) : null });
 }));
 
 router.post('/', wrap(async (req, res) => {
@@ -83,6 +86,14 @@ router.post('/', wrap(async (req, res) => {
     if (source === 'device' && type === 'sleep') {
       const mine = await HealthLog.findOne({ userId: req.user.id, type, date, source: 'manual' }).lean();
       if (mine) return res.status(200).json({ success: true, log: mine, kept: 'manual' });
+    }
+    if (type === 'steps') {
+      // see lib/stepsMerge.js: a device reading never overwrites a typed one with a lower number, and an older reading never overwrites a newer one
+      const measuredAt = new Date(cleanMeasuredAt(req.body?.measuredAt));
+      const existing = await HealthLog.findOne({ userId: req.user.id, type, date }).lean();
+      const d = decideSteps(existing, { value, source, measuredAt });
+      if (!d.write) return res.status(200).json({ success: true, log: existing, kept: d.reason });
+      base.value = d.value; base.source = d.source; base.measuredAt = new Date(d.measuredAt || measuredAt);
     }
     const log = await HealthLog.findOneAndUpdate(
       { userId: req.user.id, type, date },

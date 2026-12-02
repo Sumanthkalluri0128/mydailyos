@@ -3,7 +3,8 @@ const Goal = require('../models/Goal');
 const Profile = require('../models/Profile');
 const { weightPoints } = require('./weightData');
 const { buildHistory, lifetimeTotals } = require('./progress');
-const { resolveTargets, dayBalance, proteinRangeAt } = require('./energy');
+const { resolveTargets, proteinRangeAt } = require('./energy');
+const { budgetForDay } = require('./dayBudget');
 const { buildJourney } = require('./journey');
 const { addDays } = require('./dates');
 const FoodLog = require('../models/FoodLog');
@@ -22,7 +23,7 @@ function targetsFor(profile) {
 function attachDayBudgets(targets, days, profile) {
   targets.budgetByDate = {}; targets.proteinMaxByDate = {};
   for (const d of days) {
-    const b = dayBalance(profile, { eaten: d.calories, workout: d.caloriesBurned, steps: 0, extra: targets.extraByDate?.[d.date] || 0 }).budget; // caloriesBurned already includes step calories
+    const b = budgetForDay(profile, d, targets.extraByDate?.[d.date] || 0).budget;
     if (!(b > 0)) continue;
     targets.budgetByDate[d.date] = b;
     if (b > targets.calories) { const r = proteinRangeAt(profile, b); if (r?.max > 0) targets.proteinMaxByDate[d.date] = r.max; }

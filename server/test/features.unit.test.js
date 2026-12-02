@@ -11,7 +11,8 @@ test('steps -> calories scales with weight; 10k steps at 70 kg is about 350 kcal
   assert.equal(stepCalories(10000, 100), 500);
   assert.equal(stepCalories(0, 70), 0);
   assert.equal(stepCalories(-5, 70), 0);
-  assert.equal(stepCalories(1000, null), 35); // unknown weight -> 70 kg
+  assert.equal(stepCalories(1000, null), null); // unknown weight -> unknown (no silent 70 kg)
+  assert.equal(stepCalories(0, null), 0);
   assert.ok(stepDistanceKm(10000) > 7 && stepDistanceKm(10000) < 8);
 });
 

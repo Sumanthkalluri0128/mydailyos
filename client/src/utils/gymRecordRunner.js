@@ -1,5 +1,5 @@
 // Keeps the Gym log the same on every device the person uses (this browser, the phone) by syncing the log itself to their own account.
-// OFF until the person turns it on for this account (Gym log > Export > "Sync across my devices"). Then it runs quietly:
+// ON by default for a signed-in account (a one-time notice says so, and Gym log > Export > "Sync across my devices" turns it off). It runs quietly:
 // after a change, when the tab is shown again, when the connection returns, and on "Sync now". Offline or a sleeping server just
 // leaves the work pending. The rules (newest edit wins, deletions travel, a wiped browser restores instead of deleting) live in
 // utils/recordSync.js, shared with the phone and tested there.
@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import { apiFetch } from "../config/api";
 import { isSignedIn } from "../auth/session";
 import { currentOwner } from "./cacheOwner";
-import { EMPTY_MEMORY, syncRound } from "./recordSync";
+import { EMPTY_MEMORY, SYNC_OFF, recordSyncOn, syncRound } from "./recordSync";
 import { GYM_SPACE, gymToRecords } from "./gymRecords";
 import { applyRemote, consumeBulkRecords, getGym, gymOwner, subscribeGym } from "./gymStore";
 
@@ -21,13 +21,17 @@ const listeners = new Set();
 const setStatus = (patch) => { status = { ...status, ...patch }; listeners.forEach((l) => l()); };
 export const useRecordSyncStatus = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => status, () => status);
 
-export function isRecordSyncOn() { const o = currentOwner(); try { return !!o && localStorage.getItem(onKey(o)) === "1"; } catch { return false; } }
+const noteKey = (o) => `flexfit_gymrec_note:${o}`;
+export function isRecordSyncOn() { const o = currentOwner(); try { return !!o && recordSyncOn(localStorage.getItem(onKey(o))); } catch { return !!o; } }
+/** True once per account, while the sync is on: the Gym log shows "your gym log now syncs" with an off switch. */
+export function syncNoticePending() { const o = currentOwner(); try { return !!o && isRecordSyncOn() && localStorage.getItem(noteKey(o)) !== "1"; } catch { return false; } }
+export function dismissSyncNotice() { const o = currentOwner(); try { if (o) localStorage.setItem(noteKey(o), "1"); } catch { /* shown again next time: harmless */ } listeners.forEach((l) => l()); }
 function refreshOn() { const on = isRecordSyncOn(); if (on !== status.on) setStatus({ on, state: on ? "idle" : "off" }); return on; }
 
 /** Turn the sync on or off for the signed-in account. Turning it off keeps everything where it is (here and on the server). */
 export function setRecordSync(on) {
   const o = currentOwner(); if (!o) return false;
-  try { if (on) localStorage.setItem(onKey(o), "1"); else localStorage.removeItem(onKey(o)); } catch { return false; }
+  try { localStorage.setItem(onKey(o), on ? "1" : SYNC_OFF); localStorage.setItem(noteKey(o), "1"); } catch { return false; }   // an explicit choice, so the notice is not needed
   setStatus({ on: !!on, state: on ? "idle" : "off", message: "" });
   if (on) schedule(200);
   return true;

@@ -84,6 +84,6 @@ test('every screen and endpoint that adds steps to a day passes the day\'s worko
       if (!/workoutMinutes/.test(call)) bad.push(path.relative(root, f));
     }
   }
-  assert.ok(seen >= 6, `only ${seen} calls with steps found`);
+  assert.ok(seen >= 4, `only ${seen} calls with steps found`);   // the server callers now go through lib/dayBudget.js (test/dayBudget.unit.test.js guards them)
   assert.deepEqual(bad, []);
 });

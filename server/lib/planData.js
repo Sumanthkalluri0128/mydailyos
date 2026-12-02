@@ -21,6 +21,7 @@ async function loadCore(uid, today, { historyDays = 60 } = {}) {
   const p = profile || {};
   const targets = targetsFor(p);
   targets.extraByDate = await eventExtraMap(uid, history.days.map((d) => d.date), p);
+  for (const d of history.days) d.eventExtra = targets.extraByDate[d.date] || 0;   // every consumer of these rows (coach, assistant, estimate) judges a day by Home's budget
   const e = expectedEnergy(p);
   return {
     profile: p, days: history.days, weights: weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })),

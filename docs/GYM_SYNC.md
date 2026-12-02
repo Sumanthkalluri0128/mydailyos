@@ -1,7 +1,9 @@
-# Gym log sync across devices (opt-in)
+# Gym log sync across devices (on by default since v84)
 
-**Off by default.** The Gym log was designed to stay on the device, so nothing leaves it until the person turns on
-*Gym log > Export > Sync across my devices*, on each device. The switch is per account and per device.
+**On by default for a signed-in account.** Without it the web log lived only in the browser's storage and clearing the browser lost it. The first time the Gym log opens
+there is a one-time notice ("Your gym log now syncs") with *Got it* and *Turn off sync*; *Gym log > Export > Sync across my devices* turns it off or on again. The switch is
+per account and per device. Nothing saved yet means on; only an explicit off (`"0"`) stays off, and a person who had turned it on before stays on without a notice.
+Every safety rail below is unchanged (the first sync only adds, an empty device restores instead of deleting, newest edit wins).
 
 ## How it works
 * **Records, not one big file.** Each logged exercise, body measurement, the body goal and the profile (unit/height/sex, only when set) is a record

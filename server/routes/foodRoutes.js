@@ -20,7 +20,8 @@ const { buildHistory, getDayDetails } = require('../lib/progress');
 const { addDays } = require('../lib/dates');
 const { expandWord, englishify } = require('../lib/foodAliases');
 const { searchFoods, tokens } = require('../lib/foodSearch');
-const { dailyTarget, expectedEnergy, dayBalance, resolveTargets } = require('../lib/energy');
+const { dailyTarget, expectedEnergy, resolveTargets } = require('../lib/energy');
+const { budgetForDate } = require('../lib/dayBudget');
 
 const { MICROS, microsOf, confidenceOf } = require('../lib/micro');
 const { glycemicOf, pairingTip, load: loadGly, DIABETES_NOTE } = require('../lib/glycemic');
@@ -244,7 +245,7 @@ router.post('/cook-ideas', wrap(async (req, res) => {
   const date = v.date(req.body?.date, 'date');
   const have = (Array.isArray(req.body?.have) ? req.body.have : String(req.body?.have || '').split(',')).map((x) => String(x).trim().slice(0, 40)).filter(Boolean).slice(0, 30);
   const [profile, details] = await Promise.all([Profile.findOne({ userId: uid }).lean(), getDayDetails(uid, date)]);
-  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories, workoutMinutes: details.summary.exerciseMinutes });
+  const bal = await budgetForDate(uid, profile, details.summary, date);   // same budget as Home, festival / trip / diet-break room included
   const e = expectedEnergy(profile);
   const macros = resolveTargets(profile).macros;
   const remaining = { calories: Math.round(bal.budget - details.summary.calories), protein: Math.round(macros.protein - details.summary.protein) };
@@ -268,7 +269,7 @@ router.post('/fit', wrap(async (req, res) => {
   const [profile, details, history] = await Promise.all([
     Profile.findOne({ userId: uid }).lean(), getDayDetails(uid, date), buildHistory(uid, addDays(date, -7), date),
   ]);
-  const bal = dayBalance(profile, { eaten: details.summary.calories, workout: details.summary.workoutCalories, steps: details.summary.stepCalories, workoutMinutes: details.summary.exerciseMinutes });
+  const bal = await budgetForDate(uid, profile, details.summary, date);   // same budget as Home, festival / trip / diet-break room included
   const e = expectedEnergy(profile);
   const macros = resolveTargets(profile).macros;
   const fit = previewFit({

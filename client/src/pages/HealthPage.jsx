@@ -57,14 +57,19 @@ export default function HealthPage({ onBack }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { call("/api/profile").then((d) => setProfile(d.profile)).catch(() => {}); }, []);
 
-  const todaySteps = tab === "steps" ? (logs.find((l) => l.date === today)?.value || 0) : 0;
+  const todayLog = tab === "steps" ? logs.find((l) => l.date === today) : null;
+  const todaySteps = todayLog?.value || 0;
+  // when the server last saved today's steps (phone sync or a manual entry): both apps use this saved number once it is synced
+  const stepsAt = todayLog && (todayLog.measuredAt || todayLog.updatedAt || todayLog.createdAt);
+  const stepsAtLabel = stepsAt && !Number.isNaN(new Date(stepsAt).getTime()) ? new Date(stepsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+  const stepKcal = stepCalories(todaySteps, profile?.currentWeightKg);   // null = no body weight yet
   const stepsTarget = profile?.goals?.stepsTarget || 10000;
 
   async function save(event) {
     event.preventDefault();
     setNotice("");
     try {
-      await call("/api/health-logs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: tab, date: today, value: Number(value), ...(tab === "bloodPressure" ? { value2: Number(value2) } : {}), source: "manual" }) });
+      await call("/api/health-logs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: tab, date: today, value: Number(value), ...(tab === "bloodPressure" ? { value2: Number(value2) } : {}), source: "manual", measuredAt: new Date().toISOString() }) });
       setValue(""); setValue2(""); setNotice("Saved ✓"); load();
     } catch (e) { setNotice(e.message); }
   }
@@ -87,7 +92,8 @@ export default function HealthPage({ onBack }) {
           <h3>{todaySteps.toLocaleString()} steps today</h3>
           <GoalBar value={todaySteps} target={stepsTarget} unit="steps" color="#14a38b" />
           <p className="balance-sub">
-            ≈ {stepCalories(todaySteps, profile?.currentWeightKg).toLocaleString()} kcal burned — added to your calories burned automatically.
+            {stepKcal === null ? "Calculating… add your weight to see the calories your steps burn." : `≈ ${stepKcal.toLocaleString()} kcal burned — added to your calories burned automatically.`}
+            {stepsAtLabel ? <> <span className="wp-muted">Steps updated {stepsAtLabel}.</span></> : null}{" "}
             The mobile app counts steps from your phone; here you can enter or correct today's total.
           </p>
         </div>

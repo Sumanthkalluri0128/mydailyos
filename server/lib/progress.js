@@ -8,7 +8,7 @@ const { weightPoints, weightEntries } = require('./weightData');
 const Task = require('../models/Task');
 const HabitLog = require('../models/HabitLog');
 const { enumerate } = require('./dates');
-const { stepCalories, stepsByDate, profileWeight } = require('./steps');
+const { stepCalories, stepsByDate, profileWeight, weightOnOrBefore } = require('./steps');
 const { macroMismatch, stepOverlapKcal } = require('./energy');
 
 const VISIBLE_TASK = { skipped: { $ne: true } };
@@ -26,6 +26,7 @@ const emptyDay = (date) => ({
   sodium: 0,
   waterMl: 0,
   exerciseMinutes: 0,
+  overlapMinutes: 0,   // minutes of workouts whose calories come from the clock (no logged sets): the only ones that can overlap with steps (energy.stepOverlapKcal)
   caloriesBurned: 0,
   steps: 0,
   stepCalories: 0,
@@ -41,7 +42,7 @@ async function buildHistory(userId, from, to) {
   const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, from, to), profileWeight(userId)]);
   const [foods, activities, water, weights, priorWeight, tasks, habits] = await Promise.all([
     FoodLog.find({ userId, date: range }).select('date nutritionTotal').lean(),
-    ActivityLog.find({ userId, date: range }).select('date durationMinutes caloriesBurned').lean(),
+    ActivityLog.find({ userId, date: range }).select({ date: 1, durationMinutes: 1, caloriesBurned: 1, sets: { $slice: 1 } }).lean(),
     WaterLog.find({ userId, date: range }).select('date amountMl').lean(),
     weightPoints(userId, { date: range }),
     weightPoints(userId, { date: { $lt: from } }, { sort: -1, limit: 4 }).then((p) => (p.length ? p[p.length - 1] : null)),
@@ -67,6 +68,7 @@ async function buildHistory(userId, from, to) {
     const day = dayMap.get(log.date);
     if (!day) continue;
     day.exerciseMinutes += Number(log.durationMinutes || 0);
+    if (!(Array.isArray(log.sets) && log.sets.length)) day.overlapMinutes += Number(log.durationMinutes || 0);
     day.caloriesBurned += Number(log.caloriesBurned || 0);
   }
   for (const log of water) {
@@ -101,8 +103,9 @@ async function buildHistory(userId, from, to) {
   for (const d of dates) {
     const day = dayMap.get(d);
     day.steps = stepMap.get(d) || 0;
+    // the weight of THAT day (carried forward from the weight log), never today's weight and never a default: null = unknown, shown as calculating
     day.stepCalories = stepCalories(day.steps, day.weightKg || fallbackWeight);
-    day.caloriesBurned += day.stepCalories;
+    day.caloriesBurned += day.stepCalories || 0;
   }
 
   const days = dates.map((d) => dayMap.get(d));
@@ -126,7 +129,7 @@ async function buildHistory(userId, from, to) {
 
 /** Everything logged on a single date, plus a summary — the one call the dashboards need. */
 async function getDayDetails(userId, date) {
-  const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, date, date), profileWeight(userId)]);
+  const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, date, date), weightOnOrBefore(userId, date)]);
   const [food, exercise, water, weight, tasks, habits] = await Promise.all([
     FoodLog.find({ userId, date }).sort({ createdAt: -1 }).lean(),
     ActivityLog.find({ userId, date }).sort({ createdAt: -1 }).lean(),
@@ -136,6 +139,9 @@ async function getDayDetails(userId, date) {
     HabitLog.find({ userId, date }).sort({ createdAt: -1 }).lean(),
   ]);
   const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+  const stepWeight = weight.length ? Number(weight[0].weightKg) : fallbackWeight;   // the weight of that day
+  const stepKcal = stepCalories(stepMap.get(date) || 0, stepWeight);
+  const clockMin = sum(exercise.filter((x) => !(Array.isArray(x.sets) && x.sets.length)), (x) => x.durationMinutes);
   const meals = { breakfast: 0, lunch: 0, dinner: 0, snacks: 0 };
   for (const l of food) if (meals[l.mealType] !== undefined) meals[l.mealType] += Number(l.nutritionTotal?.calories || 0);
 
@@ -162,10 +168,12 @@ async function getDayDetails(userId, date) {
       exerciseMinutes: sum(exercise, (x) => x.durationMinutes),
       workoutCalories: sum(exercise, (x) => x.caloriesBurned),
       steps: stepMap.get(date) || 0,
-      stepCalories: stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight),
-      caloriesBurned: sum(exercise, (x) => x.caloriesBurned) + stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight),
-      // steps counted during a logged workout are already in that workout's calories: this much of stepCalories is not extra (energy.stepOverlapKcal)
-      stepOverlap: stepOverlapKcal(stepCalories(stepMap.get(date) || 0, weight.length ? Number(weight[0].weightKg) : fallbackWeight), sum(exercise, (x) => x.durationMinutes), weight.length ? Number(weight[0].weightKg) : fallbackWeight),
+      stepCalories: stepKcal,
+      caloriesBurned: sum(exercise, (x) => x.caloriesBurned) + (stepKcal || 0),
+      // minutes of workouts whose calories come from the clock (no logged sets); only these can hold the same walking as the steps (energy.stepOverlapKcal)
+      overlapMinutes: clockMin,
+      // steps counted during such a workout are already in its calories: this much of stepCalories is not extra
+      stepOverlap: stepOverlapKcal(stepKcal || 0, clockMin, stepWeight),
       weightKg: weight.length ? Number(weight[0].weightKg) : null,
     },
   };

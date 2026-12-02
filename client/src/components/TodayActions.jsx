@@ -1,11 +1,16 @@
 // The first thing on Home: big, labelled actions with live numbers, so the next step is always obvious.
-import { dayBalance } from "../utils/energy";
+import { dayBalance, overlapMinutesOf } from "../utils/energy";
 import "./todayactions.css";
 
 const n = (v) => Math.round(Number(v) || 0);
+// "steps updated 14:32": the website shows the step count the server saved (a phone sync or a typed total). The phone shows its live count; both use the same conversion once synced.
+const stepsStamp = (a) => {
+  const t = a?.stepsUpdatedAt ? new Date(a.stepsUpdatedAt) : null;
+  return t && !Number.isNaN(t.getTime()) ? ` · steps updated ${t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : "";
+};
 
 export default function TodayActions({ profile, summary, activity, water, waterTarget, latestWeight, goTo, onAsk }) {
-  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), workoutMinutes: Number(activity?.totalMinutes || 0), extra: Number(summary?.eventExtra || 0) });
+  const bal = dayBalance(profile, { eaten: summary?.calories, workout: Number(activity?.workoutCalories ?? 0), steps: Number(activity?.stepCalories || 0), workoutMinutes: overlapMinutesOf(activity), extra: Number(summary?.eventExtra || 0) });
   const kcalPct = bal.budget ? Math.min(100, (bal.eaten / bal.budget) * 100) : 0;
   const waterPct = waterTarget ? Math.min(100, ((water?.totalMl || 0) / waterTarget) * 100) : 0;
   const stepsT = profile?.goals?.stepsTarget ?? 10000;
@@ -13,7 +18,7 @@ export default function TodayActions({ profile, summary, activity, water, waterT
   const tiles = [
     { id: "foodLogger", icon: "🍽️", title: "Log food", big: `${n(bal.eaten)} kcal`, sub: bal.budget ? `${Math.max(0, n(bal.remaining))} left of ${n(bal.budget)}` : "Add your first meal", pct: kcalPct, tone: "kcal", over: bal.remaining < 0 },
     { id: "water", icon: "💧", title: "Add water", big: `${n(water?.totalMl)} ml`, sub: waterTarget ? `of ${waterTarget} ml` : "Tap to add a glass", pct: waterPct, tone: "water" },
-    { id: "exercise", icon: "🔥", title: "Exercise & steps", big: `${n(activity?.steps).toLocaleString()} steps`, sub: `${n(activity?.totalMinutes)} min active`, pct: stepsPct, tone: "steps" },
+    { id: "exercise", icon: "🔥", title: "Exercise & steps", big: `${n(activity?.steps).toLocaleString()} steps`, sub: `${n(activity?.totalMinutes)} min active${stepsStamp(activity)}`, pct: stepsPct, tone: "steps" },
     { id: "weight", icon: "⚖️", title: "Weigh in", big: latestWeight != null ? `${Number(latestWeight).toFixed(1)} kg` : "No weight yet", sub: "See your trend", tone: "weight" },
     { id: "planner", icon: "📅", title: "Plan my week", big: "From what you eat", sub: "Auto-plan with limits", tone: "plan" },
   ];

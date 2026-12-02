@@ -84,6 +84,7 @@ router.post('/exchange', wrap(async (req, res) => {
 // ---------------------------------------------------------------- password reset (emailed 8-character code)
 const crypto = require('crypto');
 const { sendMail, mailStatus } = require('../lib/mailer');
+const sessionGuard = require('../lib/sessionGuard');
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I to avoid typos
 const hashCode = (code) => crypto.createHash('sha256').update(`${code}|${process.env.JWT_SECRET}`).digest('hex');
 const forgotLimiter = forgotLimiters();
@@ -104,13 +105,10 @@ router.post('/forgot', forgotLimiter, wrap(async (req, res) => {
     user.resetExpires = new Date(Date.now() + 30 * 60_000);
     user.resetAttempts = 0;
     await user.save();
-    try {
-      await sendMail({ to: user.email, subject: 'Your FlexFit password reset code', text: `Your FlexFit reset code is ${code}\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email.` });
-    } catch (e) {
-      // Tell the person (instead of pretending it worked). Only reachable when the mail provider itself is failing.
-      console.error('mail error:', e.message);
-      throw new HttpError(502, 'We could not send the email right now. Please try again in a minute.');
-    }
+    // The mail is sent WITHOUT making the answer wait. Waiting made an existing account answer slower than an unknown one (a timing
+    // leak that reveals who is registered). A failure is logged for the owner; the person can simply ask for a new code.
+    Promise.resolve().then(() => sendMail({ to: user.email, subject: 'Your FlexFit password reset code', text: `Your FlexFit reset code is ${code}\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email.` }))
+      .catch((e) => console.error('mail error (password reset):', e && e.message));
   }
   // Same answer whether or not the account exists, so this can't be used to find registered emails.
   res.json({ success: true, message: 'If that email is registered, a reset code has been sent.' });
@@ -133,6 +131,7 @@ router.post('/reset', resetLimiter, wrap(async (req, res) => {
   user.passwordChangedAt = new Date();
   user.resetCodeHash = null; user.resetExpires = null; user.resetAttempts = 0;
   await user.save();
+  sessionGuard.forget(user._id);   // every older sign-in stops working now, not after the cache expires
   res.json({ success: true, message: 'Password updated. You can sign in now.' });
 }));
 

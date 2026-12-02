@@ -1,6 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const session = require('../lib/session');
+const sessionGuard = require('../lib/sessionGuard');
 const User = require('../models/User');
 const Food = require('../models/Food');
 const { requireAuth } = require('../middleware/auth');
@@ -53,7 +55,11 @@ router.post('/change-password', passwordLimiter, wrap(async (req, res) => {
   user.passwordHash = await bcrypt.hash(next, 12);
   user.passwordChangedAt = new Date();
   await user.save();
+  sessionGuard.forget(user._id);   // every older sign-in stops working now, not after the cache expires
+  // A fresh sign-in for THIS device (the phone reads the token; the website's cookie is renewed so this browser stays signed in). Every other device is signed out.
   const token = jwt.sign({ sub: user._id.toString(), email: user.email }, process.env.JWT_SECRET, { expiresIn: '30d' });
+  const viaCookie = !(req.headers.authorization || '').startsWith('Bearer ') && session.enabled() && session.parseCookies(req.headers.cookie)[session.SESSION];
+  if (viaCookie) session.issue(res, token);
   res.json({ success: true, message: 'Password updated', token });
 }));
 
