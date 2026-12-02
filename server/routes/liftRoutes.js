@@ -9,7 +9,7 @@ const { buildWorkouts } = require('../lib/workoutHistory');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
-const { summarize, MODES } = require('../lib/liftSummary');
+const { summarize, overviewOf, MODES } = require('../lib/liftSummary');
 const { addDays, todayUtc } = require('../lib/dates');
 const { canonicalLiftId, idsFor } = require('../lib/liftIds');
 
@@ -63,14 +63,15 @@ router.post('/', wrap(async (req, res) => {
   res.status(201).json({ success: true, saved: rows.length });
 }));
 
-// GET /api/lifts/summary?days=180   one line per exercise: last time, best, trend, a short series for a chart
+// GET /api/lifts/summary?days=180   one line per exercise: last time, best, trend, progress verdict (up / same / down, plateau), a short series for a chart; plus `overview` for the headline
 router.get('/summary', wrap(async (req, res) => {
   const days = Math.round(v.number(req.query.days, 'days', { min: 7, max: 730, required: false, def: 180 }));
   const today = req.query.date ? v.date(req.query.date) : todayUtc();
   const rows = await LiftEntry.find({ userId: req.user.id, date: { $gte: addDays(today, -days), $lte: today } })
     .select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean();
   // rows saved before the id table existed may still carry the other app's id: merge them here so the history is one line
-  res.json({ success: true, days, exercises: summarize(rows.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) }))) });
+  const exercises = summarize(rows.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) })), { today });
+  res.json({ success: true, days, exercises, overview: overviewOf(exercises) });
 }));
 
 // GET /api/lifts/workouts?days=400&date=YYYY-MM-DD   the finished workouts as History shows them (any device, any plan), newest first.
