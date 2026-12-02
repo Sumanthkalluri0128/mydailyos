@@ -33,26 +33,14 @@ test('with a baseline, only the activity ABOVE it is credited (EXERCISE_CREDIT 0
   assert.equal(E.dayBalance(light, { workout: 0 }).bonus, 0);
 });
 
-test('steps taken during a logged workout are not counted twice', () => {
+test('steps are counted in full next to a workout (nothing is taken off for overlap)', () => {
   const stepK = E.stepCalories(6000, 78.7);                                  // 236 kcal
-  const overlap = E.stepOverlapKcal(stepK, 76, 78.7);                        // at most 76 min x MET 2
-  assert.equal(overlap, Math.round(E.estimateBurn(2, 78.7, 76)));
-  assert.equal(overlap, 105);
   const raw = E.dayBalance(sedentary, { workout: session, steps: stepK });
-  const fixed = E.dayBalance(sedentary, { workout: session, steps: stepK, workoutMinutes: 76 });
-  assert.equal(raw.burned, 115 + 236); assert.equal(raw.stepOverlap, 0);     // no minutes passed: exactly the old behaviour
-  assert.equal(fixed.burned, 115 + 236 - 105); assert.equal(fixed.stepOverlap, 105);
-  assert.equal(fixed.bonus, Math.round(0.7 * (115 + 236 - 105)));
-  assert.ok(fixed.bonus < raw.bonus);
-  assert.ok(fixed.burned >= session);                                         // the workout itself is never reduced
-});
-
-test('the overlap is bounded: never more than the steps, never more than the workout minutes at MET 2, and nothing without a weight or minutes', () => {
-  assert.equal(E.stepOverlapKcal(50, 76, 78.7), 50);                          // few steps: only those
-  assert.equal(E.stepOverlapKcal(236, 10, 78.7), Math.round(E.estimateBurn(2, 78.7, 10)));   // a short workout: only its minutes
-  for (const [s, m, w] of [[0, 60, 80], [200, 0, 80], [200, 60, 0], [200, 60, undefined], [NaN, 60, 80], [200, -5, 80]]) assert.equal(E.stepOverlapKcal(s, m, w), 0, `${s} ${m} ${w}`);
-  const p = { ...light, currentWeightKg: 0 };
-  assert.equal(E.dayBalance(p, { workout: 100, steps: 100, workoutMinutes: 60 }).stepOverlap, 0);
+  const withMinutes = E.dayBalance(sedentary, { workout: session, steps: stepK, workoutMinutes: 76 });
+  assert.equal(raw.burned, 115 + 236); assert.equal(raw.stepOverlap, 0);
+  assert.equal(withMinutes.burned, 115 + 236); assert.equal(withMinutes.stepOverlap, 0);
+  assert.equal(withMinutes.bonus, raw.bonus);
+  assert.equal(E.stepOverlapKcal(stepK, 76, 78.7), 0);
 });
 
 test('web and server give the same burned / bonus / budget for the same day (web copy of dayBalance)', async () => {

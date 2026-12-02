@@ -1,5 +1,4 @@
-// v84: steps taken during a workout. A logged-SET workout holds no walking between machines (its number ignores the clock), so those steps count in full;
-// a clock-based workout (timed walk / run, or a session with no sets) already holds its walking, so the overlap is taken off. No silent 70 kg for steps.
+// v86: steps are counted in full next to a workout; nothing is taken off them. No silent 70 kg for steps.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../lib/energy');
@@ -25,14 +24,14 @@ test('overlapMinutesOf: the server\'s clock-based minutes win; an older server f
   assert.equal(E.overlapMinutesOf({ overlapMinutes: 'x', totalMinutes: 5 }), 5);
 });
 
-test('the 76 min / 25 set workout at 78.7 kg: its steps are counted (the ~105 kcal are no longer lost); a timed walk of 76 min still has its overlap taken off', () => {
+test('steps are never taken off: not for a 76 min / 25 set workout, not for a timed 76 min walk', () => {
   const workout = 227;
-  const sets = E.dayBalance(profile, { eaten: 2000, workout, steps: STEP_KCAL, workoutMinutes: E.overlapMinutesOf({ overlapMinutes: 0, totalMinutes: 76 }) });
-  assert.equal(sets.stepOverlap, 0);
-  assert.equal(sets.burned, workout + STEP_KCAL);
-  const timed = E.dayBalance(profile, { eaten: 2000, workout, steps: STEP_KCAL, workoutMinutes: E.overlapMinutesOf({ overlapMinutes: 76, totalMinutes: 76 }) });
-  assert.equal(timed.stepOverlap, Math.round(E.estimateBurn(2, 78.7, 76)));
-  assert.ok(sets.burned - timed.burned >= 100, 'the old rule dropped about 105 kcal that were counted nowhere');
+  for (const m of [0, 76]) {
+    const b = E.dayBalance(profile, { eaten: 2000, workout, steps: STEP_KCAL, workoutMinutes: m });
+    assert.equal(b.stepOverlap, 0);
+    assert.equal(b.burned, workout + STEP_KCAL);
+  }
+  assert.equal(E.stepOverlapKcal(STEP_KCAL, 76, 78.7), 0);
 });
 
 test('a workout with logged sets has no leftover minutes in sessionKcalParts: the comment, the model and the overlap now agree', () => {

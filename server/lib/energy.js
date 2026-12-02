@@ -177,19 +177,13 @@ function dailyTarget(p) {
 const EXERCISE_CREDIT = 0.7;
 
 /**
- * Steps counted DURING a workout can be the same walking the workout's own number already holds. That is only true for a workout whose calories come from the CLOCK:
- * a timed walk, run or cycle log (minutes x MET), and a session with no sets at all (sessionKcalParts then charges its minutes at a light MET 2).
- * A workout with logged SETS is worked out set by set (lifting + the 60 s rest at MET 2) and deliberately ignores the clock, so it holds no walking between machines:
- * steps taken during it are real extra movement and are NOT taken off. (v82 charged them against the clock for every workout, which removed about 105 kcal
- * for a 76 min / 25 set workout at 78.7 kg that were counted nowhere.)
- * `overlapMinutes` is therefore the minutes of the day's clock-based workouts only (the server sends it as `overlapMinutes`; overlapMinutesOf() reads it, and falls back to the
- * total minutes for an older server). The deduction is at most overlapMinutes x MET 2, never more than the steps. Steps are only known as a day total, so this is the bound,
- * not a per-step cut. Without a real body weight or any such minutes nothing is taken off.
+ * Steps are NEVER taken off. Your step count is movement that happens on top of whatever a workout's own number holds, so the day's burn is
+ * workout kcal + step kcal, in full. (v82-v85 deducted up to MET 2 x minutes of any workout saved without logged sets from the steps, which showed up
+ * as "steps - N already in the workout" and shrank the activity number. Removed: it lowered the burn for walking that was real.)
+ * Kept as a function that always answers 0 so every caller, the server summary and the old imports keep working.
  */
-function stepOverlapKcal(stepKcal, overlapMinutes, weightKg) {
-  const s = Math.max(0, n(stepKcal)), m = Math.max(0, n(overlapMinutes)), w = n(weightKg);
-  if (!(s > 0) || !(m > 0) || !(w > 0)) return 0;
-  return Math.min(s, Math.round(estimateBurn(LEFTOVER_MET, w, m)));
+function stepOverlapKcal(_stepKcal, _overlapMinutes, _weightKg) {
+  return 0;
 }
 
 /** The minutes that may overlap with steps, from any day summary: `overlapMinutes` (clock-based workouts only) when the server sent it, else the total minutes (older server: the old, more cautious rule). */
@@ -201,9 +195,8 @@ function overlapMinutesOf(s) {
 }
 
 /**
- * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = the minutes of the day's CLOCK-BASED workouts
- *   (pass overlapMinutesOf(summary)): the steps counted during them are the same walking those workouts' numbers hold, so that overlap (stepOverlapKcal) is taken off the step calories.
- *   Workouts with logged sets do not count here (see stepOverlapKcal).
+ * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = kept for older callers: it no longer changes anything.
+ *   Steps are counted in full next to the workout (see stepOverlapKcal).
  *   bonus      = activity beyond what the target already assumes (never negative)
  *   budget     = target + bonus
  *   remaining  = budget - eaten (negative = over)

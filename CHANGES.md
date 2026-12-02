@@ -9,3 +9,6 @@
 - Both apps read the same fields; an older server (no `progress`) falls back to the old up/down arrow.
 - Tests: `server/test/liftSummary.unit.test.js`, `client/src/utils/liftProgress.test.js`, `src/utils/__tests__/liftView.test.ts`.
 
+
+## Steps are never deducted (v86)
+Removed the "steps - N already in the workout" deduction: stepOverlapKcal() now always returns 0, so activity = workout kcal + step kcal in full on every screen, the server summary and widgets. Tests updated.
