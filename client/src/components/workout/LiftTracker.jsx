@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../config/api";
 import { MODES, loadOf, loadText } from "../../utils/exerciseLoad";
 import { getLocalDate } from "../../utils/date";
-import { liftChart, overviewView, plateauTip, plateauTitle, progressSentence, verdictChip } from "../../utils/liftProgress";
+import { PERIODS, liftChart, overviewView, plateauTip, plateauTitle, progressSentence, sinceStartedText, verdictChip } from "../../utils/liftProgress";
 
 const fmt = (d) => { const [y, m, day] = String(d).split("-").map(Number); return new Date(y, (m || 1) - 1, day || 1).toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
 
@@ -30,19 +30,26 @@ function LineChart({ chart }) {
 
 /** "Your strength ▲ +4% over the last 4 weeks", the counts, and a nudge when a lift has stood still for weeks. */
 function Headline({ overview }) {
-  const v = overviewView(overview);
-  if (!v) return null;
+  const [period, setPeriod] = useState("w4");
+  const v = overviewView(overview, period);
+  if (!overview || !v) return null;
+  const periods = overview.periods ? PERIODS : PERIODS.slice(0, 1);   // an older server only knows 4 weeks
   const p = overview.plateau;
   return (
     <>
       <div className="lt-head-card" role="group" aria-label={v.label}>
         <div className="lt-eyebrow">Your strength</div>
+        {periods.length > 1 && (
+          <div className="lt-tabs" role="tablist" aria-label="Period">
+            {periods.map((pp) => <button key={pp.id} type="button" role="tab" aria-selected={pp.id === period} className={pp.id === period ? "on" : ""} onClick={() => setPeriod(pp.id)}>{pp.label}</button>)}
+          </div>
+        )}
         <div className="lt-big-row"><span className={`lt-big ${v.tone}`}>{v.big}</span>{v.sub && <span className="lt-sub">{v.sub}</span>}</div>
         {v.tone !== "wait" && (
           <div className="lt-counts">
-            <div className="lt-count up"><b>{overview.up}</b><span>Progressing</span></div>
-            <div className="lt-count same"><b>{overview.same}</b><span>Same</span></div>
-            <div className="lt-count down"><b>{overview.down}</b><span>Down</span></div>
+            <div className="lt-count up"><b>{v.head.up}</b><span>Progressing</span></div>
+            <div className="lt-count same"><b>{v.head.same}</b><span>Same</span></div>
+            <div className="lt-count down"><b>{v.head.down}</b><span>Down</span></div>
           </div>
         )}
         <p className="lt-note">{v.note}</p>
@@ -61,17 +68,20 @@ export default function LiftTracker() {
   const [state, setState] = useState({ status: "loading", list: [], overview: null });
   const [open, setOpen] = useState(null);
   const [q, setQ] = useState("");
+  const [full, setFull] = useState(null);   // the lift whose chart shows every logged day
   useEffect(() => {
     let on = true;
-    (async () => {
+    const load = async () => {
       try {
-        const r = await apiFetch(`/api/lifts/summary?days=365&date=${getLocalDate()}`);
+        const r = await apiFetch(`/api/lifts/summary?days=730&date=${getLocalDate()}`);
         const j = await r.json().catch(() => ({}));
         if (!on) return;
-        setState(r.ok ? { status: "ok", list: j.exercises || [], overview: j.overview || null } : { status: "error", list: [], overview: null });
-      } catch { if (on) setState({ status: "error", list: [], overview: null }); }
-    })();
-    return () => { on = false; };
+        setState(r.ok ? { status: "ok", list: j.exercises || [], overview: j.overview || null } : (s) => (s.status === "ok" ? s : { status: "error", list: [], overview: null }));
+      } catch { if (on) setState((s) => (s.status === "ok" ? s : { status: "error", list: [], overview: null })); }
+    };
+    load();
+    window.addEventListener("ff:refresh", load);        // an exercise added on its own (Exercise logger) reaches progress too
+    return () => { on = false; window.removeEventListener("ff:refresh", load); };
   }, []);
   const list = state.list.filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
@@ -91,6 +101,8 @@ export default function LiftTracker() {
           const trend = x.change && x.change.kg !== 0 ? (x.mode === "assist" ? -x.change.kg : x.change.kg) : 0;
           const chip = verdictChip(x);
           const sentence = isOpen ? progressSentence(x, (kg) => loadText(load, kg)) : "";
+          const since = isOpen ? sinceStartedText(x, fmt) : "";
+          const allDays = full === x.id;
           return (
             <li key={x.id} className={`lt-row${isOpen ? " open" : ""}`}>
               <button type="button" className="lt-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : x.id)}>
@@ -100,8 +112,10 @@ export default function LiftTracker() {
               {isOpen && (
                 <div className="lt-body">
                   <div className={`lt-chartbox ${x.progress ? x.progress.verdict : "unknown"}`}>
-                    <LineChart chart={liftChart(x)} />
+                    <LineChart chart={liftChart(x, { all: allDays })} />
+                    {x.series.length > 7 && <button type="button" className="lt-link" onClick={() => setFull(allDays ? null : x.id)}>{allDays ? "Show last 7 workouts" : `Show all ${x.series.length} logged days`}</button>}
                     {sentence && <p className="lt-why">{sentence}</p>}
+                    {since && <p className="lt-why"><b>{since}</b></p>}
                   </div>
                   <p className="wp-small">Best: <b>{x.mode === "bw" && !x.best.topKg ? "body weight" : loadText(load, x.best.topKg)}</b> on {fmt(x.best.date)}{x.best.est1RM ? ` · est. max ${x.best.est1RM} kg` : ""}</p>
                   <table className="lt-table"><thead><tr><th>Day</th><th>Top set</th><th>Moved</th><th>Reps</th></tr></thead>

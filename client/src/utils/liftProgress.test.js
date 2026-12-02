@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liftChart, overviewView, plateauTip, plateauTitle, progressSentence, verdictChip } from "./liftProgress.js";
+import { liftChart, overviewView, sinceStartedText, plateauTip, plateauTitle, progressSentence, verdictChip } from "./liftProgress.js";
 
 const win = (score, weightKg, reps, sessions = 3) => ({ sessions, score, weightKg, reps });
 const prog = (o = {}) => ({ verdict: "up", pct: 5.3, metric: "e1rm", windowDays: 28, recent: win(80, 60, 10), prior: win(76, 60, 8), needMore: 0, needHistory: false, plateau: null, newBest: false, ...o });
@@ -56,4 +56,30 @@ test("the line chart marks the best day, keeps small changes small, needs two da
   assert.ok(Math.abs(small.points[0].y - small.points[1].y) < 40);
   assert.equal(liftChart(lift({ series: pts([70]) })), null);
   assert.equal(liftChart(lift({ series: pts([10, 14]), progress: prog({ metric: "reps" }) })).bestLabel, "Best 14 reps");
+});
+
+test("3 months and since you started have their own headline", () => {
+  const head = (x = {}) => ({ status: "up", pct: 12.4, lifts: 5, up: 4, same: 1, down: 0, unknown: 2, windowDays: 91, ...x });
+  const o = { status: "up", pct: 4.2, lifts: 8, up: 5, same: 2, down: 1, windowDays: 28, periods: { "3m": head(), all: head({ pct: 38.2 }) } };
+  assert.deepEqual([overviewView(o, "m3").big, overviewView(o, "m3").sub], ["\u25B2 +12%", "over the last 3 months"]);
+  assert.deepEqual([overviewView(o, "all").big, overviewView(o, "all").sub], ["\u25B2 +38%", "since you started"]);
+  assert.equal(overviewView({ ...o, periods: undefined }, "all"), null);            // older server
+  assert.equal(overviewView({ ...o, periods: { "3m": head(), all: head({ status: "unknown", lifts: 0, pct: null }) } }, "all").tone, "wait");
+});
+
+test("since you started, per lift", () => {
+  const a = (verdict, pct) => lift({ progress: prog({ allTime: { verdict, pct, since: "2026-03-12" } }) });
+  const f = () => "12 Mar";
+  assert.equal(sinceStartedText(a("up", 38.2), f), "Since you started (12 Mar): +38%");
+  assert.equal(sinceStartedText(a("down", -5.1), f), "Since you started (12 Mar): \u22125%");
+  assert.equal(sinceStartedText(a("same", 0.2), f), "Since you started (12 Mar): about the same");
+  assert.equal(sinceStartedText(lift(), f), "");
+});
+
+test("the all-time chart uses every logged day", () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${i + 1}`, score: 60 + i }));
+  assert.equal(liftChart(lift({ series: many })).points.length, 7);
+  const all = liftChart(lift({ series: many }), { all: true });
+  assert.equal(all.points.length, 12);
+  assert.equal(all.title, "Estimated max, all 12 logged days");
 });

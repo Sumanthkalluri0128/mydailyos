@@ -49,26 +49,43 @@ export function plateauTip(mode, metricIsReps) {
 }
 export const plateauTitle = (name, w) => `${name} has stayed the same for ${w} weeks`;
 
-/** The headline card: "▲ +4% over the last 4 weeks". */
-export function overviewView(o) {
+export const PERIODS = [{ id: "w4", label: "4 weeks" }, { id: "m3", label: "3 months" }, { id: "all", label: "All time" }];
+
+/** The headline card: "▲ +4% over the last 4 weeks", or for 3 months / since you started. Null when the server (older) has no such period. */
+export function overviewView(o, period = "w4") {
   if (!o) return null;
-  const w = `${weeks(o)} weeks`;
-  if (o.status === "unknown" || !o.lifts) return { tone: "wait", big: "Not enough data yet", sub: "", note: `Train the same lift on at least 2 days in the last ${w} and 2 days in the ${w} before, and your progress shows here.`, label: "Strength progress: not enough data yet" };
-  const tone = o.status === "up" ? "up" : o.status === "down" ? "down" : "same";
-  const big = tone === "up" ? `\u25B2 +${pctAbs(o.pct)}%` : tone === "down" ? `\u25BC ${MINUS}${pctAbs(o.pct)}%` : "= Steady";
+  const h = period === "w4" ? o : period === "m3" ? o.periods && o.periods["3m"] : o.periods && o.periods.all;
+  if (!h) return null;
+  const w = weeks(o);
+  const span = period === "all" ? "since you started" : period === "m3" ? "over the last 3 months" : `over the last ${w} weeks`;
+  const vs = period === "all" ? "your first days" : period === "m3" ? "the 3 months before" : `the ${w} weeks before`;
+  if (h.status === "unknown" || !h.lifts) {
+    return { tone: "wait", big: "Not enough data yet", sub: "", head: h, label: "Strength progress: not enough data yet",
+      note: period === "all" ? "Keep logging for 2 weeks or more and your progress since you started shows here." : `Train the same lift on at least 2 days in the period and 2 days in ${vs}, and your progress shows here.` };
+  }
+  const tone = h.status === "up" ? "up" : h.status === "down" ? "down" : "same";
+  const big = tone === "up" ? `\u25B2 +${pctAbs(h.pct)}%` : tone === "down" ? `\u25BC ${MINUS}${pctAbs(h.pct)}%` : "= Steady";
   return {
-    tone, big, sub: `over the last ${w}`,
-    note: `Compared with the ${w} before, using your estimated max for each lift, so extra reps count too.${o.lifts === 1 ? " Based on 1 lift." : ""}`,
-    label: `Strength ${tone === "up" ? "up" : tone === "down" ? "down" : "steady"} ${pctAbs(o.pct)} percent over the last ${w}. ${o.up} progressing, ${o.same} same, ${o.down} down.`,
+    tone, big, sub: span, head: h,
+    note: `Compared with ${vs}, using your estimated max for each lift, so extra reps count too.${h.lifts === 1 ? " Based on 1 lift." : ""}`,
+    label: `Strength ${tone === "up" ? "up" : tone === "down" ? "down" : "steady"} ${pctAbs(h.pct)} percent ${span}. ${h.up} progressing, ${h.same} same, ${h.down} down.`,
   };
+}
+
+/** The line under an opened lift: "Since you started (12 Mar): +38%". Empty until there are 2 weeks of history. */
+export function sinceStartedText(x, fmtDate) {
+  const a = x && x.progress && x.progress.allTime;
+  if (!a) return "";
+  const p = pctAbs(a.pct);
+  return `Since you started (${fmtDate(a.since)}): ${a.verdict === "up" ? `+${p}%` : a.verdict === "down" ? `${MINUS}${p}%` : "about the same"}`;
 }
 
 /**
  * Estimated max of the last few workouts as a line with dots, best day ringed. The y range is padded so a small change stays small
  * (the old bars stretched lowest-to-highest, so 1 kg looked huge). Null with fewer than 2 scored days.
  */
-export function liftChart(x, { width = 326, height = 96, max = 7 } = {}) {
-  const pts = (x.series || []).slice(-max).filter((p) => num(p.score) > 0);
+export function liftChart(x, { width = 326, height = 96, max = 7, all = false } = {}) {
+  const pts = (x.series || []).slice(all ? -40 : -max).filter((p) => num(p.score) > 0);
   if (pts.length < 2) return null;
   const reps = x.progress && x.progress.metric === "reps";
   const vals = pts.map((p) => num(p.score));
@@ -84,7 +101,7 @@ export function liftChart(x, { width = 326, height = 96, max = 7 } = {}) {
   return {
     points, polyline: points.map((p) => `${p.x},${p.y}`).join(" "), gridY: [top - 4, (top + bottom) / 2, bottom + 4], width, height, bestIndex,
     bestLabel: `${isNew ? "New best" : "Best"} ${show(vals[bestIndex])}`, lowLabel: show(Math.min(...vals)),
-    title: `${reps ? "Best reps in a set" : "Estimated max"}, last ${pts.length} workouts`,
+    title: `${reps ? "Best reps in a set" : "Estimated max"}, ${all ? `all ${pts.length} logged days` : `last ${pts.length} workouts`}`,
     label: `${reps ? "Best reps" : "Estimated max"} from ${show(vals[0])} to ${show(vals[vals.length - 1])} over ${pts.length} workouts${isNew ? ", ending on a new best" : ""}`,
   };
 }

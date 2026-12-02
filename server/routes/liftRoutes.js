@@ -10,6 +10,7 @@ const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
 const { summarize, overviewOf, MODES } = require('../lib/liftSummary');
+const { mergeLiftSources } = require('../lib/liftSources');
 const { addDays, todayUtc } = require('../lib/dates');
 const { canonicalLiftId, idsFor } = require('../lib/liftIds');
 
@@ -67,10 +68,21 @@ router.post('/', wrap(async (req, res) => {
 router.get('/summary', wrap(async (req, res) => {
   const days = Math.round(v.number(req.query.days, 'days', { min: 7, max: 730, required: false, def: 180 }));
   const today = req.query.date ? v.date(req.query.date) : todayUtc();
-  const rows = await LiftEntry.find({ userId: req.user.id, date: { $gte: addDays(today, -days), $lte: today } })
-    .select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean();
+  const range = { $gte: addDays(today, -days), $lte: today };
+  const userId = req.user.id;
+  // every place a lift can be logged: finished workouts, Smart-program sessions, and exercises added on their own (Gym log / Exercise logger)
+  const [lifts, sessions, logs] = await Promise.all([
+    LiftEntry.find({ userId, date: range }).select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean(),
+    BodyPlanSession.find({ userId, date: range, status: { $ne: 'skipped' } }).select('date status exercises').sort({ date: -1 }).limit(800).lean(),
+    ActivityLog.find({ userId, date: range, 'sets.0': { $exists: true } }).select('clientId date activityName category weightKg sets').sort({ date: -1 }).limit(2000).lean(),
+  ]);
   // rows saved before the id table existed may still carry the other app's id: merge them here so the history is one line
-  const exercises = summarize(rows.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) })), { today });
+  const rows = mergeLiftSources({
+    lifts: lifts.map((r) => ({ ...r, exerciseId: canonicalLiftId(r.exerciseId) })),
+    sessions: sessions.map((s) => ({ ...s, exercises: (s.exercises || []).map((e) => ({ ...e, id: canonicalLiftId(e.id) })) })),
+    logs,
+  });
+  const exercises = summarize(rows, { today });
   res.json({ success: true, days, exercises, overview: overviewOf(exercises) });
 }));
 

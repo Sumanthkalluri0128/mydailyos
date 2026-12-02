@@ -30,6 +30,7 @@ const dayBestReps = (e) => Math.max(0, ...(e.sets || []).map((s) => num(s.reps))
 // (20 kg x 8 -> 20 kg x 11 is real progress even though the top weight is the same). The load is the TOTAL moved
 // (an assisted machine's total already means "body weight minus help", so LESS help scores higher). A body-weight move with no
 // load recorded falls back to its best set of reps. The score is shown per hand for dumbbell lifts.
+const QUARTER_DAYS = 91;         // the 3-month view compares 13 weeks with the 13 before
 const WINDOW_DAYS = 28;          // recent = the last 4 weeks, prior = the 4 weeks before that
 const MIN_SESSIONS = 2;          // days needed in EACH window before a verdict is worth showing
 const CHANGE_PCT = 2.5;          // within +/- this much is "same"
@@ -55,19 +56,38 @@ function progressOf(g, today, series) {
   const metric = g.list.some((e) => (e.sets || []).some((s) => setLoad(e, s) > 0 && num(s.reps) > 0)) ? 'e1rm' : 'reps';
   const scored = g.list.map((e) => ({ date: e.date, ...dayBest(e, metric) }));
   series.forEach((p, i) => { p.score = scored[i].score; });
-  const days = scored.filter((d) => d.score > 0);
-  const pick = (from, to) => {
-    const inWin = days.filter((d) => { const age = diffDays(d.date, today); return age >= from && age < to; });
-    if (!inWin.length) return null;
-    const top = inWin.reduce((a, b) => (b.score > a.score ? b : a));
-    return { sessions: inWin.length, score: top.score, weightKg: top.weightKg, reps: top.reps };
+  // one day counts once, however many places logged it: the best of that day
+  const byDate = new Map();
+  for (const d of scored) if (d.score > 0 && (!byDate.has(d.date) || d.score > byDate.get(d.date).score)) byDate.set(d.date, d);
+  const days = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const compare = (span) => {
+    const pick = (from, to) => {
+      const inWin = days.filter((d) => { const age = diffDays(d.date, today); return age >= from && age < to; });
+      if (!inWin.length) return null;
+      const top = inWin.reduce((a, b) => (b.score > a.score ? b : a));
+      return { sessions: inWin.length, score: top.score, weightKg: top.weightKg, reps: top.reps };
+    };
+    const recent = pick(0, span), prior = pick(span, span * 2);
+    const rs = recent ? recent.sessions : 0, ps = prior ? prior.sessions : 0;
+    let verdict = 'unknown', pct = null;
+    if (rs >= MIN_SESSIONS && ps >= MIN_SESSIONS && prior.score > 0) {
+      pct = r1(((recent.score - prior.score) / prior.score) * 100);
+      verdict = pct > CHANGE_PCT ? 'up' : pct < -CHANGE_PCT ? 'down' : 'same';
+    }
+    return { verdict, pct, recent, prior, rs, ps };
   };
-  const recent = pick(0, WINDOW_DAYS), prior = pick(WINDOW_DAYS, WINDOW_DAYS * 2);
-  const rs = recent ? recent.sessions : 0, ps = prior ? prior.sessions : 0;
-  let verdict = 'unknown', pct = null;
-  if (rs >= MIN_SESSIONS && ps >= MIN_SESSIONS && prior.score > 0) {
-    pct = r1(((recent.score - prior.score) / prior.score) * 100);
-    verdict = pct > CHANGE_PCT ? 'up' : pct < -CHANGE_PCT ? 'down' : 'same';
+  const m4 = compare(WINDOW_DAYS), m3 = compare(QUARTER_DAYS);
+  const { verdict, pct, recent, prior, rs, ps } = m4;
+  // since you started: your best of the first days vs your best of the latest days (can go DOWN, unlike "best ever vs first day")
+  let allTime = null;
+  if (days.length >= 2) {
+    const k = Math.min(2, days.length >> 1);
+    const top = (list) => list.reduce((a, b) => (b.score > a.score ? b : a));
+    const a = top(days.slice(0, k)), b = top(days.slice(-k)), span = diffDays(days[0].date, days[days.length - 1].date);
+    if (a.score > 0 && span >= 14) {
+      const ap = r1(((b.score - a.score) / a.score) * 100);
+      allTime = { verdict: ap > CHANGE_PCT ? 'up' : ap < -CHANGE_PCT ? 'down' : 'same', pct: ap, since: days[0].date, sessions: days.length, first: { score: a.score, weightKg: a.weightKg, reps: a.reps }, now: { score: b.score, weightKg: b.weightKg, reps: b.reps } };
+    }
   }
   // plateau: the last day that beat everything before it, and how many days have passed since
   let lastGain = -1, runBest = 0;
@@ -79,6 +99,7 @@ function progressOf(g, today, series) {
   const newBest = days.length >= 2 && scored[scored.length - 1].score > 0 && lastGain === days.length - 1;
   return {
     verdict, pct, metric, windowDays: WINDOW_DAYS, recent, prior,
+    threeMonths: { verdict: m3.verdict, pct: m3.pct }, allTime,
     needMore: ps >= MIN_SESSIONS ? Math.max(0, MIN_SESSIONS - rs) : 0,    // more days to log in the recent window (only when there is a baseline to compare with)
     needHistory: ps < MIN_SESSIONS,                                       // the earlier 4 weeks are too thin: nothing a person can log today fixes that
     plateau, newBest,
@@ -88,17 +109,23 @@ function progressOf(g, today, series) {
 /**
  * The one-line answer for the top of History, from the per-lift verdicts: the middle (median) change, and how many lifts are up, the same or down.
  * @param list  the output of summarize()
- * @returns { status:'up'|'same'|'down'|'unknown', pct, lifts, up, same, down, unknown, windowDays, plateau:{id,name,weeks,sessions}|null }
+ * @returns { status:'up'|'same'|'down'|'unknown', pct, lifts, up, same, down, unknown, windowDays, plateau:{id,name,weeks,sessions}|null, periods:{ '3m', all } } (4 weeks at the top level)
  */
 function overviewOf(list) {
-  const rated = (list || []).filter((x) => x.progress && x.progress.verdict !== 'unknown');
-  const count = (v) => rated.filter((x) => x.progress.verdict === v).length;
   const stuck = (list || []).filter((x) => x.progress && x.progress.plateau).sort((a, b) => b.progress.plateau.days - a.progress.plateau.days)[0];
-  const base = { lifts: rated.length, up: count('up'), same: count('same'), down: count('down'), unknown: (list || []).length - rated.length, windowDays: WINDOW_DAYS,
-    plateau: stuck ? { id: stuck.id, name: stuck.name, mode: stuck.mode, weeks: stuck.progress.plateau.weeks, sessions: stuck.progress.plateau.sessions } : null };
-  if (!rated.length) return { ...base, status: 'unknown', pct: null };
-  const pct = r1(median(rated.map((x) => x.progress.pct)));
-  return { ...base, status: pct > CHANGE_PCT ? 'up' : pct < -CHANGE_PCT ? 'down' : 'same', pct };
+  const head = (pick) => {
+    const rated = (list || []).map((x) => (x.progress ? pick(x.progress) : null)).filter((p) => p && p.verdict !== 'unknown');
+    const count = (v) => rated.filter((p) => p.verdict === v).length;
+    const base = { lifts: rated.length, up: count('up'), same: count('same'), down: count('down'), unknown: (list || []).length - rated.length };
+    if (!rated.length) return { ...base, status: 'unknown', pct: null };
+    const pct = r1(median(rated.map((p) => p.pct)));
+    return { ...base, status: pct > CHANGE_PCT ? 'up' : pct < -CHANGE_PCT ? 'down' : 'same', pct };
+  };
+  return {
+    ...head((p) => p), windowDays: WINDOW_DAYS,
+    plateau: stuck ? { id: stuck.id, name: stuck.name, mode: stuck.mode, weeks: stuck.progress.plateau.weeks, sessions: stuck.progress.plateau.sessions } : null,
+    periods: { '3m': { ...head((p) => p.threeMonths), windowDays: QUARTER_DAYS }, all: { ...head((p) => p.allTime), windowDays: 0 } },   // the same headline for 3 months and since you started
+  };
 }
 
 /**
