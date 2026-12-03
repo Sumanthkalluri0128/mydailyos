@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymRecords.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymRecords.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 // The Gym log as sync records and back (see utils/recordSync.ts). Pure: no storage, no network. Shared by the phone and the web app.
 // What travels: each logged exercise, each body measurement, the body goal and the profile (unit, height, sex) when the person set one.
 // A body measurement is one per day: if two devices each made one for the same day, the newest stays.

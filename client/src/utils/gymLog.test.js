@@ -58,6 +58,9 @@ test("treadmill pace: parsing, distance and speed-based calories", () => {
   assert.equal(G.parsePace("6:30"), 6.5); assert.equal(G.parsePace("6,5"), 6.5); assert.equal(G.parsePace("6:75"), null); assert.equal(G.parsePace("1:30"), null);
   const e = run([{ kg: 0, reps: 30, pace: 6.5 }]);
   assert.equal(G.entryKm(e), 4.62); assert.equal(G.setsLine(e), "30 min @ 6:30/km");
+  // only pace is written tight; km/h and mph keep the space before the unit
+  assert.equal(G.setsLine(e, undefined, "kmh"), "30 min @ 9.2 km/h"); assert.equal(G.setsLine(e, undefined, "mph"), "30 min @ 5.7 mph");
+  assert.equal(G.speedWithUnit(6.5, "pace"), "6:30/km"); assert.equal(G.speedWithUnit(6.5, "kmh"), "9.2 km/h"); assert.equal(G.speedWithUnit(6.5, "mph"), "5.7 mph");
   assert.equal(G.entryKcal(e, 70), 323);  // 6:30/km = 9.23 km/h run: net MET 0.2 x 153.8 m/min / 3.5 = 8.79; x 3.5 x 70 / 200 x 30 min
   assert.ok(G.entryKcal(run([{ kg: 0, reps: 30, pace: 12 }]), 70) < G.entryKcal(e, 70));
   assert.equal(G.entryKcal(run([{ kg: 0, reps: 30 }]), 70), 184); // no pace: generic cardio MET 6 -> net 5

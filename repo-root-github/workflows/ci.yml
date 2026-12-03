@@ -1,5 +1,5 @@
 name: CI
-# Repo layout: web/ (client + server), mobile/MyDailyOSMobile, tools/, version.json at the root.
+# Repo layout (side by side at the repo root): mydailyos-web/ (client + server), flexfit-mobile/, tools/, packages/, version.json.
 on:
   workflow_dispatch:
   push: { branches: [main] }
@@ -13,11 +13,11 @@ jobs:
   server:
     name: Server tests
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: web/server } }
+    defaults: { run: { working-directory: mydailyos-web/server } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: web/server/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: mydailyos-web/server/package-lock.json }
       - run: npm ci || npm install   # lock file is refreshed the first time mongodb-memory-server is added
       - run: npm test
         env: { JWT_SECRET: ci-secret-not-used-in-prod, NODE_ENV: test }
@@ -25,11 +25,11 @@ jobs:
   client:
     name: Web tests and build
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: web/client } }
+    defaults: { run: { working-directory: mydailyos-web/client } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: web/client/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: mydailyos-web/client/package-lock.json }
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -38,11 +38,11 @@ jobs:
   phone:
     name: Phone typecheck and jest
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: mobile/MyDailyOSMobile } }
+    defaults: { run: { working-directory: flexfit-mobile } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/MyDailyOSMobile/package-lock.json }
+        with: { node-version: 22, cache: npm, cache-dependency-path: flexfit-mobile/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx jest --ci
@@ -69,4 +69,4 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Maestro needs an emulator build; run it from EAS or locally. See mobile/MyDailyOSMobile/.maestro/README.md"
+      - run: echo "Maestro needs an emulator build; run it from EAS or locally. See flexfit-mobile/.maestro/README.md"

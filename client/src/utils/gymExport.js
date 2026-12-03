@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymExport.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymExport.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 // Builds the downloadable files for the Gym log (CSV for Excel / Google Sheets, JSON for a full backup).
 // Pure text-in, text-out so it is unit-tested; utils/gymShare.ts writes the text to a file and opens the share sheet.
 import { SITES, bodyKgOn, DEFAULT_BODY_KG, e1rm, isBodyweightSet, isTimed, navyBodyFat, round1, setKcal, setKm } from './gymMath';

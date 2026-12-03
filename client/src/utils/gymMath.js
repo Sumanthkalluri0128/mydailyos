@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymMath.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymMath.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 // Pure maths for the Gym log (no React, no storage, no network), so it can be unit-tested and reused by the export.
 // Everything is stored in kg and cm; screens convert to the person's unit at the edges (utils/units.ts).
 // Nothing in here (or in gymStore / gymShare) calls the API. The only automatic upload is utils/gymSyncRunner.ts: each exercise's name, sets, minutes and kcal.
@@ -81,7 +81,7 @@ export function setsLine(e, fmtKg = (k) => `${k} kg`, speedUnit = 'pace') {
         return 'No sets';
     const u = e.unit === 'sec' ? 's' : e.unit === 'min' ? ' min' : '';
     const same = v.every((s) => s.kg === v[0].kg && s.reps === v[0].reps && s.pace === v[0].pace && (s.incline || 0) === (v[0].incline || 0));
-    const one = (s) => `${s.reps}${u}${!isTimed(e.unit) ? (s.kg > 0 ? ` @ ${fmtKg(s.kg)}` : ' @ BW') : ''}${e.unit === 'min' && s.pace ? ` @ ${fmtSpeed(s.pace, speedUnit)} ${speedLabel(speedUnit)}` : ''}${e.unit === 'min' && s.pace && (s.incline || 0) > 0 ? ` ↑${s.incline}%` : ''}`;
+    const one = (s) => `${s.reps}${u}${!isTimed(e.unit) ? (s.kg > 0 ? ` @ ${fmtKg(s.kg)}` : ' @ BW') : ''}${e.unit === 'min' && s.pace ? ` @ ${speedWithUnit(s.pace, speedUnit)}` : ''}${e.unit === 'min' && s.pace && (s.incline || 0) > 0 ? ` ↑${s.incline}%` : ''}`;
     if (same && v.length > 1)
         return `${v.length} × ${one(v[0])}`;
     return v.map(one).join(', ');
@@ -427,6 +427,8 @@ export function fmtSpeed(pace, u) {
   const kmh = 60 / pace;
   return String(Math.round((u === 'mph' ? kmh / KM_PER_MILE : kmh) * 10) / 10);
 }
+/** Speed with its unit: "6:30/km" (pace is written tight), but "9.2 km/h" and "5.7 mph" keep the space. */
+export const speedWithUnit = (pace, u) => `${fmtSpeed(pace, u)}${u === 'pace' ? '' : ' '}${speedLabel(u)}`;
 /** Re-type a speed from one unit to another (used when the person flips the unit with a number already in the box). Unreadable text is left as typed. */
 export function convertSpeedText(text, from, to) {
   const p = parseSpeed(text, from);

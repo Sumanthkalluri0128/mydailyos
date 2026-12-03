@@ -1,7 +1,10 @@
+// The API address. The pages use API_URL; it is the server address in classic mode and "" in cookie mode.
+// The one explanation of both modes (and where the real address must be changed) is client/README.md, section "API address".
 const rawApiUrl =
   import.meta.env.API_URL || "https://mydailyos-268d.onrender.com";
 
-export const API_API_URL = rawApiUrl.replace(/\/+$/, "");
-// Cookie mode talks to the SAME address as the page (/api/... is forwarded to the server by vercel.json), so the session cookie is first-party and
-// Safari / Chrome do not block it. Classic mode talks to the server address directly, as before.
-export const API_URL = (import.meta.env && import.meta.env.VITE_COOKIE_AUTH) === "1" ? "" : API_API_URL;
+/** The server's own address, trailing "/" removed. */
+export const SERVER_URL = rawApiUrl.replace(/\/+$/, "");
+
+/** What every request starts with. Classic: SERVER_URL. Cookie mode (VITE_COOKIE_AUTH=1): "" = the page's own address, so the session cookie is first-party. */
+export const API_URL = (import.meta.env && import.meta.env.VITE_COOKIE_AUTH) === "1" ? "" : SERVER_URL;

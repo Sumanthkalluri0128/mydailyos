@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymClean.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymClean.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 const num = (x) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : undefined);
 const str = (x, d = '') => (typeof x === 'string' ? x : d);
 const isDate = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);

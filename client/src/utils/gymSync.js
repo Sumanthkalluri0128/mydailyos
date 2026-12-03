@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymSync.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymSync.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 // Pure planning for "Gym log -> Exercise log" sync (no React, no storage, no network), so it can be unit-tested and shared with the web app.
 // The Gym log stays the place you type sets x reps x weight. Each logged exercise is also sent to the server as one activity row
 // (minutes + estimated kcal, worked out here with the same maths the Gym screen shows), so the Exercise page and Home count it.

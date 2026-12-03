@@ -10,7 +10,7 @@ const { stepCalories, stepDistanceKm, stepsByDate, stepsUpdatedAt, weightOnOrBef
 const { computeRecords } = require('../lib/records');
 const { planImport, partitionHc, FALLBACK } = require('../lib/hcImport');
 const { reconcileHealthConnect } = require('../lib/hcReconcile');
-const { planSync } = require('../lib/gymSync');
+const { planSync, MAX_ENTRIES, MAX_REMOVE } = require('../lib/gymSync');
 
 const mongoose = require('mongoose');
 const { parseCursor, applyCursor, pageSize, finishPage } = require('../lib/paginate');
@@ -161,7 +161,10 @@ router.post('/import', body(s.object({ sessions: s.array(s.object({}, { passthro
 // Gym log -> Exercise log. The Gym log keeps sets x reps x weight on the device; this puts each logged exercise (with the minutes and
 // calories the device worked out) into the day's activity, so Exercise and Home count it. Safe to repeat: one row per gym entry,
 // updated in place when the entry is edited, removed when it is deleted.
-router.post('/gym-sync', wrap(async (req, res) => {
+router.post('/gym-sync', body(s.object({
+  entries: s.array(s.object({}, { passthrough: true }), { max: MAX_ENTRIES }),   // each entry is cleaned field by field in planSync
+  removeIds: s.array(s.string({ max: 64 }), { max: MAX_REMOVE }),
+})), wrap(async (req, res) => {
   const { entries, removeIds } = planSync(req.body);
   if (!entries.length && !removeIds.length) return res.json({ success: true, synced: [], removed: 0 });
   const profileKg = Number((await Profile.findOne({ userId: req.user.id }).select('currentWeightKg').lean())?.currentWeightKg) || 70;

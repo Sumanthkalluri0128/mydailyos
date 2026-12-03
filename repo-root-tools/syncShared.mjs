@@ -6,9 +6,9 @@ import path from 'node:path';
 const root = process.cwd();
 const check = process.argv.includes('--check');
 const SRC = path.join(root, 'packages/shared/src');
-const W = path.join(root, 'web/client/src');
-const M = path.join(root, 'mobile/MyDailyOSMobile/src');
-const S = path.join(root, 'web/server');
+const W = path.join(root, 'mydailyos-web/client/src');
+const M = path.join(root, 'flexfit-mobile/src');
+const S = path.join(root, 'mydailyos-web/server');
 const NOCHECK = '// @ts-nocheck\n';
 const BANNER = '// GENERATED from packages/shared/src/energy.js. Do not edit this copy: change the source, then run: node tools/syncShared.mjs\n';
 // energy.js is the ONE calorie / macro / progress model. The server copy is CommonJS (the export block becomes module.exports).

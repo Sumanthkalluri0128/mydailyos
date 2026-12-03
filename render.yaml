@@ -38,3 +38,20 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # ---------------------------------------------------------------------------------------------------------------
+      # DOCUMENTATION ONLY. The four variables below are read by the server but are deliberately NOT listed as live
+      # entries, so a Blueprint sync does not prompt for them, create them or change them. Add one in the Render
+      # dashboard (Environment) only when you want to change its default. Full list: server/.env.example.
+      #
+      # - key: SENTRY_DSN          # default: unset = no server error reporting (lib/monitoring.js).
+      #                            # Also needs the optional @sentry/node package; without it the server logs a
+      #                            # warning and carries on.
+      # - key: KEEP_AWAKE          # default: on (the server pings its own public URL so the free host stays awake).
+      #                            # Set to "false" to let it sleep after 15 min and save instance hours.
+      #                            # Needs RENDER_EXTERNAL_URL (Render sets it) or KEEP_AWAKE_URL. See docs/KEEP_AWAKE.md.
+      # - key: SEED_FOODS          # default: on. "false" skips filling the shared food catalogue at boot.
+      #                            # (lib/bootSeed.js already skips it when nothing changed since the last good run.)
+      # - key: SEED_ACTIVITIES     # default: on. "false" skips filling the exercise list at boot.
+      #
+      # Related, not listed above: BOOT_FORCE=true ignores the boot markers for ONE boot (re-seed and re-index after
+      # catalogue rows or an Atlas index were removed by hand). Remove it again afterwards.

@@ -7,7 +7,7 @@ This package is based on the uploaded `mydailyos-main.zip`.
 - Uses the Vercel variable `API_URL`.
 - No `VITE_API_URL` is required.
 - `API_URL` is normalized to remove trailing `/`.
-- `API_API_URL` is exported as the resolved source-level name.
+- `SERVER_URL` is exported as the resolved source-level name (it was called `API_API_URL` until v87).
 - Existing code can continue importing `API_URL`.
 
 ## Authentication

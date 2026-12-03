@@ -34,7 +34,7 @@ const modelBlock = (file) => { const t = fs.readFileSync(file, 'utf8'); const i 
 test('workout calorie model: the SAME source text in the server, web and phone copies', () => {
   const srv = modelBlock(path.join(__dirname, '../lib/energy.js'));
   assert.equal(modelBlock(path.join(__dirname, '../../client/src/utils/energy.js')), srv);
-  const phone = path.join(__dirname, '../../../MyDailyOSMobile/src/utils/energy.ts');           // only when the phone project sits next to the web one (the monorepo); tools/syncShared.mjs --check covers it otherwise
+  const phone = path.join(__dirname, '../../../flexfit-mobile/src/utils/energy.ts');           // only when the phone project sits next to the web one (the monorepo); tools/syncShared.mjs --check covers it otherwise
   if (fs.existsSync(phone)) assert.equal(modelBlock(phone), srv);
   const shared = path.join(__dirname, '../../repo-root-packages/shared/src/energy.js');
   if (fs.existsSync(shared)) assert.equal(modelBlock(shared), srv);

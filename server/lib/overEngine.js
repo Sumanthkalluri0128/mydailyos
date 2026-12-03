@@ -1,5 +1,5 @@
 // The "I ate heavy for a few days, what now?" brain: a weekly energy ledger. Pure and deterministic (no clock, no DB).
-// The phone has the same rules in MyDailyOSMobile/src/utils/overEngine.ts (checked by the same scenarios), so every screen agrees.
+// The phone has the same rules in flexfit-mobile/src/utils/overEngine.ts (checked by the same scenarios), so every screen agrees.
 //   1. Each day is judged against ITS OWN budget (target + earned activity bonus, from energy.dayBalance).
 //   2. Days with (almost) nothing logged are UNKNOWN, not "zero kcal": no fake deficit, no fake surplus.
 //   3. Lighter days earn capped credit (30 % of target a day): under-logging is the usual reason a deficit looks bigger than it is.

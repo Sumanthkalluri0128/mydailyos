@@ -1,6 +1,6 @@
 // Exercise figures for the Body plan. Pure geometry: NO React, NO DOM. Angles in, a list of simple shapes out.
 // The web (ExercisePic.jsx) and the phone (ExercisePic.tsx, react-native-svg) both draw the same shapes, so the picture is identical.
-// KEEP THE TWO COPIES OF THIS FILE IDENTICAL: client/src/utils/exerciseFigure.js and MyDailyOSMobile/src/utils/exerciseFigure.ts.
+// KEEP THE TWO COPIES OF THIS FILE IDENTICAL: client/src/utils/exerciseFigure.js and flexfit-mobile/src/utils/exerciseFigure.ts.
 //
 // What you get for an exercise (figureFor):
 //   frames  : 3 key frames (start, middle, finish), each a list of shapes: body with clothes, equipment in the hands, muscles lit up

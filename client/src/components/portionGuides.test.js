@@ -12,7 +12,7 @@ test("portion guides: ascending sizes and readable text", () => {
 });
 test("the data file is byte-identical to the mobile copy", () => {
   try {
-    const m = readFileSync(new URL("../../../../mobile/src/components/portionGuides.js", import.meta.url), "utf8");
+    const m = readFileSync(new URL("../../../../flexfit-mobile/src/components/portionGuides.js", import.meta.url), "utf8");
     assert.equal(m, readFileSync(new URL("./portionGuides.js", import.meta.url), "utf8"));
   } catch (e) { if (e.code !== "ENOENT") throw e; }
 });

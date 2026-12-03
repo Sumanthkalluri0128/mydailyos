@@ -362,7 +362,7 @@ export default function ExerciseLogger({ timeForm = null }) {
                 <FigThumb ex={l && l.id ? l : { id: e.exId, name: e.name, cat: e.cat }} size={52} />
                 <div>
                   <b>{e.name}</b>
-                  <div className="xl-sets-line">{e.sets.filter((s) => s.reps > 0).map((s, i) => <span key={i}>{e.unit === "reps" ? `${s.reps} × ${s.kg ? `${toDisp(s.kg, unit)}${unit}` : "BW"}` : `${s.reps}${e.unit === "sec" ? "s" : " min"}${s.pace ? ` @ ${G.fmtSpeed(s.pace, su)} ${G.speedLabel(su)}` : ""}${s.pace && s.incline > 0 ? ` ↑${s.incline}%` : ""}`}</span>)}</div>
+                  <div className="xl-sets-line">{e.sets.filter((s) => s.reps > 0).map((s, i) => <span key={i}>{e.unit === "reps" ? `${s.reps} × ${s.kg ? `${toDisp(s.kg, unit)}${unit}` : "BW"}` : `${s.reps}${e.unit === "sec" ? "s" : " min"}${s.pace ? ` @ ${G.speedWithUnit(s.pace, su)}` : ""}${s.pace && s.incline > 0 ? ` ↑${s.incline}%` : ""}`}</span>)}</div>
                   <small>{G.entryKm(e) > 0 ? `${G.entryKm(e)} km · ` : ""}≈ {G.entryKcal(e, bodyKg)} kcal{e.note ? ` · ${e.note}` : ""}</small>
                 </div>
               </button>

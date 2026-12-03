@@ -1,4 +1,4 @@
-// GENERATED from MyDailyOSMobile/src/utils/gymCatalog.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
+// GENERATED from flexfit-mobile/src/utils/gymCatalog.ts (the typed source of truth). Edit that file, then re-run the generator; do not edit this copy.
 export const GYM_CATS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Glutes', 'Core', 'Cardio', 'Full body'];
 const RAW = `
 Chest|Barbell|Flat Barbell Bench Press

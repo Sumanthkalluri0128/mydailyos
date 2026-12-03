@@ -12,7 +12,7 @@ This is the cleaned, corrected source for the FlexFit web app, backend, and mobi
 
 - `client/` — React + Vite web app
 - `server/` — Express + MongoDB + JWT API
-- `FlexFitMobile/` — Expo React Native app
+- `flexfit-mobile/` — Expo React Native app
 
 ## Important environment variable naming
 

@@ -1,3 +1,16 @@
+# v87d — docs and test plan (no code change)
+- **`render.yaml` documents four optional variables** (`SENTRY_DSN`, `KEEP_AWAKE`, `SEED_FOODS`, `SEED_ACTIVITIES`) as comments only, with their defaults. Nothing is added to `envVars`, so a Blueprint sync does not prompt for or change anything. `BOOT_FORCE` is mentioned there too.
+- **`docs/MANUAL_TEST_CHECKLIST.md` item 1.5:** open the app with the server asleep; the saved data shows instantly (phone and web), then refreshes by itself. The automated tests cannot cover this (no real cold start).
+
+# v87.0.0 — housekeeping (web + server)
+- **One version.** `version.json` is 87.0.0 and `node tools/syncVersion.mjs` wrote it into every package.json and the phone's app.json (they said 84.0.0). Folders are named without a version: `mydailyos-web/`, `flexfit-mobile/`.
+- **CI and tools use the real folder names** (`mydailyos-web/...`, `flexfit-mobile/`); `client/.stylelintrc.json` and the phone's `tools/auditA11y.mjs` exist, so those steps stay. Two tests that look for the phone folder (`energy_parity`, `portionGuides`) pointed at old names and silently skipped; now they run.
+- **Pace reads `6:30/km`** (no space); `9.2 km/h` and `5.7 mph` keep it. One helper, `speedWithUnit()`, in gymMath, also used by the web history row.
+- **workoutplan.css: 0 `!important`.** The rules that needed it now out-rank their competitors by selector (same computed styles in a before/after browser comparison).
+- **POST /api/activities/gym-sync is validated** (`body(s.object(...))`: lists, at most 100 entries / 300 ids), like `/import`. Bad shapes are a 400 instead of being dropped silently.
+- **`/api/health` apiLevel 61** also lists `day-include`, `lift-periods`, `overlap-minutes`, `ledger-v1`. Deploy the server before the new phone build.
+- **`API_API_URL` is now `SERVER_URL`**; `client/README.md` ("API address") explains how classic and cookie mode use the address.
+
 # v87c — server: quiet wake-ups, faster /api/progress/day (server only)
 - **Boot work is marker-gated** (`server/lib/bootSeed.js`). One tiny read of `boot_markers/{foods,activities,indexes}`; the 762-food seed, the 96-exercise seed and `createIndexes()` on 37 models run only when the catalogue / exercise list / index definitions changed since the last *successful* run (marker written after success; a failed run repeats next boot). Unique idempotency indexes are part of the index fingerprint; nothing is ever dropped. `SEED_FOODS=false` / `SEED_ACTIVITIES=false` still switch seeding off. `BOOT_FORCE=true` re-runs everything once. `mongoose.set('autoIndex', false)` stops Mongoose repeating the index build on connect.
 - **dayHandler** (`GET /api/progress/day`, `/history/day`, `/day/:date`): stage 1 = materialize recurring tasks (only for today ±1 .. +400 days, `needsMaterializing`) in parallel with the single profile load; stage 2 = day details, habits, weights, steps and the event extra in parallel (was 3 sequential stages). The loaded profile is reused (`getDayDetails(uid, date, { profile })`), so the profile is read once, not 2-3 times.

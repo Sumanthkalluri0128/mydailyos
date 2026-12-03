@@ -6,9 +6,9 @@ import path from 'node:path';
 const root = process.cwd();
 const MB = 1024 * 1024;
 const budgets = [
-  ['web/client/public/scenes', 9.5 * MB], ['web/client/public/stickers', 4.2 * MB], ['web/client/public/exercises', 1.4 * MB],
-  ['mobile/MyDailyOSMobile/assets/stickers', 4.2 * MB], ['mobile/MyDailyOSMobile/assets/exercises', 1.4 * MB], ['mobile/MyDailyOSMobile/assets/scenes', 1.3 * MB],
-  ['mobile/MyDailyOSMobile/assets/widget', 1.5 * MB],
+  ['mydailyos-web/client/public/scenes', 9.5 * MB], ['mydailyos-web/client/public/stickers', 4.2 * MB], ['mydailyos-web/client/public/exercises', 1.4 * MB],
+  ['flexfit-mobile/assets/stickers', 4.2 * MB], ['flexfit-mobile/assets/exercises', 1.4 * MB], ['flexfit-mobile/assets/scenes', 1.3 * MB],
+  ['flexfit-mobile/assets/widget', 1.5 * MB],
 ];
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : []);
 let bad = 0;

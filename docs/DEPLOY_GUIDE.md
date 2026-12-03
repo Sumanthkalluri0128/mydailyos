@@ -14,12 +14,12 @@ The checks I could run without installed packages passed; the ones below need a 
 | repo root | `node tools/checkSharedFiles.mjs` | exit 0 |
 | repo root | `node tools/checkApiParity.mjs` | "Every client path has a server route." |
 | repo root | `node tools/checkAssetBudget.mjs` | exit 0 (run with the real `assets/` folders present) |
-| `web/server` | `npm install && npm test` | all pass |
-| `web/client` | `npm install && npm test` | all pass |
-| `web/client` | `npm run build` | builds with no errors |
-| `mobile/MyDailyOSMobile` | `npm install && npm run typecheck` | no errors |
-| `mobile/MyDailyOSMobile` | `npm test` | all pass |
-| `mobile/MyDailyOSMobile` | `npm run lint` | no new errors |
+| `mydailyos-web/server` | `npm install && npm test` | all pass |
+| `mydailyos-web/client` | `npm install && npm test` | all pass |
+| `mydailyos-web/client` | `npm run build` | builds with no errors |
+| `flexfit-mobile` | `npm install && npm run typecheck` | no errors |
+| `flexfit-mobile` | `npm test` | all pass |
+| `flexfit-mobile` | `npm run lint` | no new errors |
 
 **Two checks fail today and did before phase 6** (identical results on the step 5 files). They are not blocking this release, but are worth fixing separately:
 

@@ -20,6 +20,12 @@ Leave the server idle for 15+ minutes so it sleeps, then:
 - [ ] 1.2 Within about a minute, fresh data replaces them. Expect: no error toast that stays.
 - [ ] 1.3 Open the web app after another idle period. Expect: it loads, the first requests may be slow, none ends in a permanent error.
 - [ ] 1.4 Force-close the phone app and open it again with airplane mode on. Expect: it opens, shows saved data, says it is offline where it needs a connection, never a blank white screen.
+- [ ] 1.5 **Open the app with the server asleep: saved data shows instantly.** Use an account that has used the app today (so a saved copy exists). Leave the server idle 15+ minutes, or restart it on Render, so the first request is slow. Then:
+  - Phone: force-close the app and open it. Expect, within about 1 second and before the server answers: Home shows today's numbers, foods, weight and habits from the saved copy, plus the strip "Your last saved day · updated X ago". No full-screen spinner, no blank screen, no login prompt.
+  - Phone: expect the yellow banner "The server is waking up ... You are seeing your saved data." Add a glass of water while it shows: it appears at once and is not lost.
+  - Phone: within about a minute the banner goes away, the strip says "refreshing..." and then shows "just now", and the numbers match the web app (no doubled entry from the water you added).
+  - Web: reload the page with the server asleep. Expect the same: the saved day at once with "Your last saved day", the wake banner, then fresh data. No error that stays.
+  - A brand-new sign-in (no saved copy) is **not** part of this item: it may wait for the server, with the banner showing.
 
 ## 2. Delete a finished workout (web and phone)
 

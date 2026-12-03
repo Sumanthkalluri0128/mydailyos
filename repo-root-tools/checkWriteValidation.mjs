@@ -1,9 +1,9 @@
 // Fails when a POST/PUT/PATCH route reads req.body without any validation (a schema `body(s.object(...))`, a `v.*` check, or a `clean*()` / `parse*()` /
-// `normalize*()` helper). Run from the repo root (or web/). New routes must validate their input.
+// `normalize*()` helper). Run from the repo root (or mydailyos-web/). New routes must validate their input.
 import fs from 'node:fs';
 import path from 'node:path';
 const root = process.cwd();
-const dir = fs.existsSync(path.join(root, 'web/server/routes')) ? path.join(root, 'web/server/routes') : path.join(root, 'server/routes');
+const dir = fs.existsSync(path.join(root, 'mydailyos-web/server/routes')) ? path.join(root, 'mydailyos-web/server/routes') : path.join(root, 'server/routes');
 const TOKEN = /\bv\.\w+\(|\bclean\w*\(|\bbody\(s\.|\bnormali[sz]e\w*\(|\bparse\w*\(|\bsanitize\w*\(|\bvalidate\w*\(|HttpError\(400|\bcleanFlag\(|\.pick\(/;
 let bad = 0; let checked = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {

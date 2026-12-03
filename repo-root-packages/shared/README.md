@@ -2,12 +2,12 @@
 
 The ONE place for code the website and the phone both use. Edit files here, then from the repo root run:
 
-    node tools/syncShared.mjs            copies them into web/ and mobile/ (the apps stay self-contained)
+    node tools/syncShared.mjs            copies them into mydailyos-web/ and flexfit-mobile/ (the apps stay self-contained)
     node tools/syncShared.mjs --check    exits 1 if any copy was edited by hand or is out of date (CI runs this)
 
 | File here | Web copy | Phone copy |
 |---|---|---|
-| `src/exerciseFigure.js` | `web/client/src/utils/exerciseFigure.js` | `mobile/.../src/utils/exerciseFigure.ts` (with `// @ts-nocheck`) |
+| `src/exerciseFigure.js` | `mydailyos-web/client/src/utils/exerciseFigure.js` | `mobile/.../src/utils/exerciseFigure.ts` (with `// @ts-nocheck`) |
 | `src/training.js` | `.../utils/training.js` | `.../utils/training.js` |
 | `src/coneGeometry.js` | `.../utils/coneGeometry.js` | `.../utils/coneGeometry.ts` (with `// @ts-nocheck`) |
 | `src/i18n/{en,hi,ta,te}.json` | `.../i18n/*.json` | `.../i18n/*.json` |

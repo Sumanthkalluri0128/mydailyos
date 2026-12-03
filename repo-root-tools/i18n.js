@@ -5,7 +5,7 @@
 //   node tools/i18n.js check          -> lists missing keys and placeholder mismatches per language
 //   node tools/i18n.js reviewed hi    -> after a native speaker has checked it: sets needsReview=false
 const fs = require("fs"); const path = require("path");
-const DIR = path.join(__dirname, "..", "web", "client", "src", "i18n");
+const DIR = path.join(__dirname, "..", "mydailyos-web", "client", "src", "i18n");
 const load = (l) => JSON.parse(fs.readFileSync(path.join(DIR, `${l}.json`), "utf8"));
 const save = (l, d) => fs.writeFileSync(path.join(DIR, `${l}.json`), JSON.stringify(d, null, 1) + "\n");
 const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
