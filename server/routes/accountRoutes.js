@@ -14,7 +14,7 @@ const Profile = require('../models/Profile');
 const FoodLog = require('../models/FoodLog');
 const { buildHistory } = require('../lib/progress');
 const { buildReportLines } = require('../lib/reportBuilder');
-const { buildPdf } = require('../lib/pdfReport');
+const buildPdf = (...a) => require('../lib/pdfReport').buildPdf(...a); // loaded on first PDF export
 const { dailyTarget, expectedEnergy, resolveTargets } = require('../lib/energy');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 

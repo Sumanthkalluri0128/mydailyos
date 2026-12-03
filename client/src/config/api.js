@@ -2,6 +2,23 @@ import { API_URL } from "../config";
 import { getToken, isSignedIn, endSession, requestExtras } from "../auth/session";
 import { beginRequest, endRequest } from "../utils/netActivity";
 import { enqueue, flushQueue, isQueueable, saveGet, savedGet, refreshPending, purgeOthers, wipeAll } from "../offline/offlineApi";
+import { runWithRetry, planFor, isWakingFailure } from "../utils/requestPolicy";
+import { createServerWake } from "../utils/serverWake";
+
+/** The ONE /api/health check. The banner reads its state; nothing else pings. Overlapping callers share it; no new check within 20 s unless forced. */
+export const serverWake = createServerWake({
+  isOnline: () => navigator.onLine,
+  ping: async (signal) => {
+    const ctl = new AbortController();
+    const abort = setTimeout(() => ctl.abort(), 70000);
+    const watch = setInterval(() => { if (signal.aborted) ctl.abort(); }, 500); // a real request already proved the server awake: stop waiting
+    try { return (await fetch(`${API_URL}/api/health`, { cache: "no-store", signal: ctl.signal })).ok; }
+    catch { return false; }
+    finally { clearTimeout(abort); clearInterval(watch); }
+  },
+});
+export const warmUp = (force = false) => serverWake.warmUp(force);
+warmUp(); // the page waking the server as it opens, before the first real request
 
 export function clearSession() {
   endSession();
@@ -47,32 +64,56 @@ async function apiFetchInner(input, options = {}) {
     } catch { /* not JSON: leave as is */ }
   }
 
-  // Never wait forever: a request that gets no answer is stopped (writes after 20 s, reads after 45 s, which covers a sleeping free-tier server).
-  // A stopped write is kept on this device and sent again later (every entry has a clientId, so a late answer can never create a duplicate).
-  let response; let timedOut = false; let timer = null;
-  if (isApi && !init.signal && typeof AbortController !== "undefined") {
-    const ctl = new AbortController(); init.signal = ctl.signal;
-    timer = setTimeout(() => { timedOut = true; ctl.abort(); }, method === "GET" ? 45000 : 20000);
-  }
+  // Never wait forever, and never wait long for numbers that are already on screen:
+  //   * a read with a saved copy waits ~6 s, then the saved copy is shown;  * a read without one waits up to 45 s (a sleeping free server) and is retried on a
+  //   timeout, a dropped connection or 502/503/504, inside ONE total cap (utils/requestPolicy.js);  * a write waits 20 s and gets ONE attempt: a stopped write is kept
+  //   on this device and sent again later (every entry has a clientId, so a late answer can never create a duplicate).
+  const wantsSaved = isApi && method === "GET" && !!token;
+  const saved = wantsSaved ? await savedGet(url) : null;
+  const plan = planFor(method, !!saved);
+  if (!saved) plan.firstTimeoutMs = method === "GET" ? 45000 : 20000;   // the web's long timeouts (a sleeping free server); with a saved copy it stays ~6 s
+  if (init.signal) plan.tries = 1;                                      // the caller can cancel this request itself: a cancel is not a failure to retry
+  let response; let timedOut = false;
   try {
-    response = await fetch(url, init);
-  } catch (networkError) {
-    if (!isApi || !token) throw networkError;
-    // ---- no connection (or no answer in time) ----
-    if (method === "GET") {
-      const saved = await savedGet(url);
-      if (saved) return json(saved.data, 200, { "X-FlexFit-Offline": "1", "X-FlexFit-Saved-At": String(saved.at) });
-      return json({ success: false, message: "You're offline and this hasn't been opened before, so there is nothing saved to show yet." }, 503, { "X-FlexFit-Offline": "1" });
+    const once = async (timeoutMs) => {
+      const opts = { ...init };
+      let timer = null;
+      if (isApi && !init.signal && typeof AbortController !== "undefined") {
+        const ctl = new AbortController(); opts.signal = ctl.signal;
+        timer = setTimeout(() => ctl.abort(), timeoutMs);
+      }
+      try {
+        const r = await fetch(url, opts);
+        if (isApi && method === "GET" && isWakingFailure({ status: r.status })) throw { status: r.status, response: r }; // 502/503/504: the server is still waking
+        return r;
+      } catch (e) {
+        if (e && e.response) throw e;
+        throw { network: true, timeout: !!(e && e.name === "AbortError"), cause: e };
+      } finally { if (timer) clearTimeout(timer); }
+    };
+    response = await runWithRetry({ ...plan, once });
+  } catch (failure) {
+    if (failure && failure.response) { response = failure.response; }   // still 502/503/504 after the retries: handled like any other answer below
+    else {
+      const networkError = failure && failure.cause ? failure.cause : failure;
+      timedOut = !!(failure && failure.timeout);
+      if (!isApi || !token) throw networkError;
+      // ---- no connection (or no answer in time) ----
+      if (method === "GET") {
+        if (saved) return json(saved.data, 200, { "X-FlexFit-Offline": "1", "X-FlexFit-Saved-At": String(saved.at) });
+        return json({ success: false, message: "You're offline and this hasn't been opened before, so there is nothing saved to show yet." }, 503, { "X-FlexFit-Offline": "1" });
+      }
+      if (isQueueable(method, url) && (await enqueue({ method, url, body: init.body, meta: options.meta }))) {
+        window.dispatchEvent(new CustomEvent("mydailyos:toast", { detail: { message: timedOut ? "The server is slow — saved on this device and will sync automatically." : "You're offline — saved on this device and will sync automatically.", type: "info", duration: 4000 } }));
+        try { window.dispatchEvent(new CustomEvent("flexfit:api-write", { detail: { method, url } })); } catch { /* ignore */ }
+        return json({ success: true, queued: true, offline: true }, 202, { "X-FlexFit-Offline": "1" });
+      }
+      return json({ success: false, message: timedOut ? "The server took too long to answer. Please try again." : "You're offline. This change needs a connection — please try again when you're back online." }, 503, { "X-FlexFit-Offline": "1" });
     }
-    if (isQueueable(method, url) && (await enqueue({ method, url, body: init.body, meta: options.meta }))) {
-      window.dispatchEvent(new CustomEvent("mydailyos:toast", { detail: { message: timedOut ? "The server is slow — saved on this device and will sync automatically." : "You're offline — saved on this device and will sync automatically.", type: "info", duration: 4000 } }));
-      try { window.dispatchEvent(new CustomEvent("flexfit:api-write", { detail: { method, url } })); } catch { /* ignore */ }
-      return json({ success: true, queued: true, offline: true }, 202, { "X-FlexFit-Offline": "1" });
-    }
-    return json({ success: false, message: timedOut ? "The server took too long to answer. Please try again." : "You're offline. This change needs a connection — please try again when you're back online." }, 503, { "X-FlexFit-Offline": "1" });
-  } finally {
-    if (timer) clearTimeout(timer);
   }
+  if (isApi && !isWakingFailure({ status: response.status })) serverWake.markUp(); // any real answer proves the server is awake: the banner hides now
+  // A saved copy was shown instead of waiting: a waking-server answer (502/503/504) with a saved copy falls back to it too.
+  if (saved && method === "GET" && isWakingFailure({ status: response.status })) return json(saved.data, 200, { "X-FlexFit-Offline": "1", "X-FlexFit-Saved-At": String(saved.at) });
 
   if (response.status === 401 && token) {
     clearSession();

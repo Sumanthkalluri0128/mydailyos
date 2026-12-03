@@ -137,3 +137,4 @@ router.delete('/:id', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+module.exports.sortTasks = sortTasks; // GET /api/progress/day?include=tasks lists the day's tasks in this same order

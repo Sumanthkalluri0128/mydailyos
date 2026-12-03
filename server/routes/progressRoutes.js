@@ -3,6 +3,8 @@ const { microForDay, microForWeeks } = require('../lib/microData');
 const Profile = require('../models/Profile');
 const Habit = require('../models/Habit');
 const { weightEntries } = require('../lib/weightData');
+const { loadProfileView } = require('../lib/profileLoad');
+const { stepsUpdatedAt } = require('../lib/steps');
 const FoodLog = require('../models/FoodLog');
 const { computeStreaks } = require('../lib/streaks');
 const { requireAuth } = require('../middleware/auth');
@@ -19,8 +21,9 @@ const coachH = require('../lib/coachH');
 const toneLines = require('../lib/toneLines');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 const { materializeRecurring } = require('../lib/taskSeries');
-const { weeklyBundle, plateauFor, digestFor } = require('../lib/weeklyDigest');
-const { sendMail } = require('../lib/mailer');
+// Heavy / rarely used: loaded on first use, not at boot (keeps the first request off the module-load cost).
+const weeklyDigest = () => require('../lib/weeklyDigest');
+const sendMail = (...a) => require('../lib/mailer').sendMail(...a);
 const { rateLimit } = require('../middleware/rateLimit');
 const v = require('../lib/validate');
 
@@ -47,38 +50,40 @@ router.get('/history', cacheGet(), wrap(async (req, res) => {
 /**
  * Single-day snapshot: every log for the date + a summary.
  * `include` lets a dashboard replace its whole fan-out of requests with this one call:
- *    ?include=profile,habits,weights
- *      profile -> { profile }
+ *    ?include=profile,habits,weights,tasks,steps
+ *      profile -> { profile }     (EXACTLY what GET /api/profile returns: auto activity, measured maintenance, `targets` / `progress` views; ?today= is honoured)
  *      habits  -> { habitDefs }   (the person's habit definitions; `habits` stays the day's habit *logs*)
- *      weights -> { weightLogs }  (recent weigh-ins, newest first)
+ *      weights -> { weightLogs }  (weigh-ins, newest first, up to the same 1500 GET /api/weight sends)
+ *      tasks   -> tasks in the order GET /api/tasks gives (open first, timed first, priority) instead of the plain history order
+ *      steps   -> summary.stepsUpdatedAt (when the saved step count was last written)
  */
+const DAY_CACHE_MS = 60_000;   // short: every write by this person bumps their version (lib/userCache), so this is only a backstop
 const dayHandler = (dateOf) => wrap(async (req, res) => {
   const date = v.date(dateOf(req), 'date');
   const include = new Set(String(req.query.include || '').split(',').map((s) => s.trim()).filter(Boolean));
   const uid = req.user.id;
-
-  await materializeRecurring(uid, date); // make sure repeating tasks for this day exist before listing
-  const [details, profile, habitDefs, weightLogs] = await Promise.all([
-    getDayDetails(uid, date),
-    include.has('profile') ? Profile.findOne({ userId: uid }).lean() : null,
-    include.has('habits') ? Habit.find({ userId: uid, isActive: true }).sort({ createdAt: 1 }).lean() : null,
-    include.has('weights') ? weightEntries(uid, {}, { limit: 400 }) : null,
+  // Stage 1 (parallel): generate today's/future recurring tasks (only for dates that can need it) and load the profile ONCE.
+  // The day's task read must come after materializing, so it waits for stage 1; everything else is independent.
+  const [, profile] = await Promise.all([
+    materializeRecurring(uid, date),
+    include.has('profile') ? loadProfileView(uid, req.query.today) : Profile.findOne({ userId: uid }).lean(),
   ]);
-  const profForRoom = include.has('profile') ? profile : await Profile.findOne({ userId: uid }).lean();
-  const eventExtra = (await eventExtraMap(uid, [date], profForRoom))[date] || 0;
-  res.json({
-    success: true,
-    ...details,
-    eventExtra,
-    ...(include.has('profile') ? { profile: profile || (await Profile.create({ userId: uid })).toObject() } : {}),
-    ...(habitDefs ? { habitDefs } : {}),
-    ...(weightLogs ? { weightLogs } : {}),
-  });
+  // Stage 2 (parallel): the day itself (reusing the loaded profile's weight), the optional extras, and the event/diet-break extra.
+  const [details, habitDefs, weightLogs, stepsAt, extraMap] = await Promise.all([
+    getDayDetails(uid, date, { profile }),
+    include.has('habits') ? Habit.find({ userId: uid, isActive: true }).sort({ createdAt: 1 }).lean() : null,
+    include.has('weights') ? weightEntries(uid, {}, { limit: 1500 }) : null,
+    include.has('steps') ? stepsUpdatedAt(uid, date) : null,
+    eventExtraMap(uid, [date], profile),
+  ]);
+  const eventExtra = (extraMap || {})[date] || 0;
+  if (include.has('tasks')) details.tasks = require('./taskRoutes').sortTasks(details.tasks);
+  if (include.has('steps')) details.summary = { ...details.summary, stepsUpdatedAt: stepsAt };
+  res.json({ success: true, ...details, eventExtra, ...(include.has('profile') ? { profile } : {}), ...(habitDefs ? { habitDefs } : {}), ...(weightLogs ? { weightLogs } : {}) });
 });
-
-router.get('/day', dayHandler((req) => req.query.date));
-router.get('/history/day', dayHandler((req) => req.query.date));
-router.get('/day/:date', dayHandler((req) => req.params.date));
+router.get('/day', cacheGet({ ttl: DAY_CACHE_MS }), dayHandler((req) => req.query.date));
+router.get('/history/day', cacheGet({ ttl: DAY_CACHE_MS }), dayHandler((req) => req.query.date));
+router.get('/day/:date', cacheGet({ ttl: DAY_CACHE_MS }), dayHandler((req) => req.params.date));
 
 router.get('/streaks', cacheGet(), wrap(async (req, res) => {
   const today = v.date(req.query.today);
@@ -148,7 +153,7 @@ router.get('/achievements', cacheGet(), wrap(async (req, res) => {
 router.get('/weekly', cacheGet(), wrap(async (req, res) => {
   const end = req.query.end ? v.date(req.query.end, 'end') : todayUtc();
   const profile = await Profile.findOne({ userId: req.user.id }).lean();
-  const { summary, nutrients } = await weeklyBundle(req.user.id, end, profile);
+  const { summary, nutrients } = await weeklyDigest().weeklyBundle(req.user.id, end, profile);
   res.json({ success: true, ...summary, nutrients });
 }));
 
@@ -156,14 +161,14 @@ router.get('/weekly', cacheGet(), wrap(async (req, res) => {
 router.get('/plateau', cacheGet(), wrap(async (req, res) => {
   const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
   const profile = await Profile.findOne({ userId: req.user.id }).lean();
-  res.json({ success: true, ...(await plateauFor(req.user.id, today, profile, dailyTarget(profile))) });
+  res.json({ success: true, ...(await weeklyDigest().plateauFor(req.user.id, today, profile, dailyTarget(profile))) });
 }));
 
 // Email myself this week's summary right now (weekly emails themselves are opt-in via PATCH /api/profile { notify: { weeklyEmail } }).
 const emailLimiter = rateLimit({ windowMs: 60 * 60_000, max: 5, keyFn: (req) => `weekly-mail|${req.user?.id || req.ip}`, message: 'Too many emails. Try again later.' });
 router.post('/weekly/email', emailLimiter, wrap(async (req, res) => {
   const end = req.body?.end ? v.date(req.body.end, 'end') : todayUtc();
-  const d = await digestFor(req.user.id, end);
+  const d = await weeklyDigest().digestFor(req.user.id, end);
   if (!d) throw new HttpError(404, 'Account not found');
   await sendMail({ to: d.user.email, subject: d.subject, text: d.text, html: d.html, headers: d.headers });
   res.json({ success: true, message: `Sent to ${d.user.email}` });

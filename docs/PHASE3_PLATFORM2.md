@@ -9,7 +9,7 @@ Items 6 to 10 (items 1 to 5 are in `PHASE3_PLATFORM1.md`). Everything here is fr
 - Every email has its own one-tap stop link (and the `List-Unsubscribe` headers). It is separate from the weekly summary link: stopping one never stops the other.
 - The email says plainly that the file holds health and food data. Only the person's own data is attached, and it goes only to their own address.
 - Server: `lib/backupMail.js` (pure), `lib/backupEmail.js` (database run), `scripts/sendBackups.js` (`npm run send-backups`, for hosts that sleep). Scheduler: `BACKUP_EMAIL_SCHEDULER=false` turns the built-in hourly check off.
-- Honest limit: on the free host a sleeping server cannot send; keep-alive (item 7 shows if it works) or the cron script covers that.
+- Honest limit: on the free host a sleeping server cannot send. The built-in self-ping keeps an awake server awake (item 7 shows if pings are arriving); with `KEEP_AWAKE=false`, or after a restart, these emails go out only when the server happens to be awake. The cron script is the external alternative. See `docs/KEEP_AWAKE.md`.
 
 ## 7. Server health page (admins only)
 - Open the web app and add `#admin` to the address. The server only answers people whose email is in `ADMIN_EMAILS`; everyone else sees "Admins only".

@@ -376,6 +376,15 @@ test('progress: history rows, combined /day payload, achievements, weekly summar
   assert.ok(Array.isArray(day.habits) && day.habits[0].habitName === 'Meditate daily');
   const bare = await call('GET', `/api/progress/day?date=${today()}`, { token: ctx.alice });
   assert.equal(bare.profile, undefined);
+  // One-call Home / dashboard: every field the separate requests gave must be in this one answer, in the same shape and order.
+  const fullProfile = await call('GET', '/api/profile', { token: ctx.alice });
+  assert.deepEqual(Object.keys(day.profile).sort(), Object.keys(fullProfile.profile).sort(), 'include=profile returns what GET /api/profile returns (targets, progress, auto activity), not the raw document');
+  assert.equal(typeof day.summary.sodium, 'number', 'sodium is in the day summary (the food summary had it)');
+  assert.equal(typeof day.summary.stepDistanceKm, 'number', 'step distance is in the day summary (the activity summary had it)');
+  const one = await call('GET', `/api/progress/day?date=${today()}&include=profile,habits,weights,tasks,steps`, { token: ctx.alice });
+  assert.ok('stepsUpdatedAt' in one.summary, 'include=steps adds summary.stepsUpdatedAt');
+  const taskList = await call('GET', `/api/tasks?date=${today()}`, { token: ctx.alice });
+  assert.deepEqual(one.tasks.map((t) => String(t._id)), taskList.tasks.map((t) => String(t._id)), 'include=tasks keeps the order GET /api/tasks gives');
 
   const ach = await call('GET', `/api/progress/achievements?today=${today()}`, { token: ctx.alice });
   assert.ok(ach.badges.length > 10);

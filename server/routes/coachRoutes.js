@@ -226,7 +226,7 @@ router.post('/treat/use', wrap(async (req, res) => {
   const st = await getState(uid);
   if (!(st.treat.weeklyKcal > 0)) throw new HttpError(400, 'Set a weekly treat allowance first');
   // The treat is also logged as food, so the day's totals stay honest. One hidden placeholder food per person, like quick-add.
-  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' });
+  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' }).select('_id').lean();
   if (!base) base = await Food.create({ userId: uid, hidden: true, name: 'Quick add', servingSize: 1, servingUnit: 'serving', calories: 0, units: [{ label: 'serving', quantity: 1 }], notes: 'Placeholder for estimated entries' });
   const total = { calories: kcal, protein: 0, carbohydrates: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0 };
   const { duplicate } = await createOnce(FoodLog, uid, v.clientId(req.body?.clientId), {

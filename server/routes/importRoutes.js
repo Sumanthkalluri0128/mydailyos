@@ -65,7 +65,7 @@ router.post('/commit', wrap(async (req, res) => {
   if (!built) throw new HttpError(400, `Choose the ${need.join(' and ')} column first.`);
   let saved = 0;
   if (b.kind === 'food' && built.rows.length) {
-    let base = await Food.findOne({ userId: uid, hidden: true, name: 'Imported entry' });
+    let base = await Food.findOne({ userId: uid, hidden: true, name: 'Imported entry' }).select('_id').lean();
     if (!base) base = await Food.create({ userId: uid, hidden: true, name: 'Imported entry', servingSize: 1, servingUnit: 'serving', calories: 0, units: [{ label: 'serving', quantity: 1 }], notes: 'Placeholder for entries imported from a CSV file' });
     const docs = built.rows.map((r) => {
       const t = { calories: r.calories, protein: r.protein, carbohydrates: r.carbohydrates, fat: r.fat, fiber: r.fiber, sugar: r.sugar, sodium: r.sodium };

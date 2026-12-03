@@ -154,7 +154,7 @@ router.post('/', wrap(async (req, res) => {
   const scaleId = pickScale(req.body?.scaleId, cur);
 
   if (clientId) {
-    const replay = await WeightLog.findOne({ userId: uid, clientId });
+    const replay = await WeightLog.findOne({ userId: uid, clientId }).lean();
     if (replay) return res.json({ success: true, log: view(replay, cur.scales), duplicate: true, ...scalePayload(cur) });
   }
 

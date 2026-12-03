@@ -8,7 +8,7 @@ const { weightPoints, weightEntries } = require('./weightData');
 const Task = require('../models/Task');
 const HabitLog = require('../models/HabitLog');
 const { enumerate } = require('./dates');
-const { stepCalories, stepsByDate, profileWeight, weightOnOrBefore } = require('./steps');
+const { stepCalories, stepDistanceKm, stepsByDate, profileWeight, weightOnOrBefore } = require('./steps');
 const { macroMismatch, stepOverlapKcal } = require('./energy');
 
 const VISIBLE_TASK = { skipped: { $ne: true } };
@@ -128,8 +128,10 @@ async function buildHistory(userId, from, to) {
 }
 
 /** Everything logged on a single date, plus a summary — the one call the dashboards need. */
-async function getDayDetails(userId, date) {
-  const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, date, date), weightOnOrBefore(userId, date)]);
+/** `profile`: pass the profile the caller already loaded (or null when there is none) and the day does not read it again. */
+async function getDayDetails(userId, date, { profile } = {}) {
+  const knownKg = profile === undefined ? undefined : (profile ? profile.currentWeightKg : null);
+  const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, date, date), weightOnOrBefore(userId, date, knownKg)]);
   const [food, exercise, water, weight, tasks, habits] = await Promise.all([
     FoodLog.find({ userId, date }).sort({ createdAt: -1 }).lean(),
     ActivityLog.find({ userId, date }).sort({ createdAt: -1 }).lean(),
@@ -163,11 +165,13 @@ async function getDayDetails(userId, date) {
       fat: sum(food, (x) => x.nutritionTotal?.fat),
       fiber: sum(food, (x) => x.nutritionTotal?.fiber),
       sugar: sum(food, (x) => x.nutritionTotal?.sugar),
+      sodium: sum(food, (x) => x.nutritionTotal?.sodium),   // same key GET /api/food-logs/summary has, so one /day call can fill the dashboard
       meals,
       waterMl: sum(water, (x) => x.amountMl),
       exerciseMinutes: sum(exercise, (x) => x.durationMinutes),
       workoutCalories: sum(exercise, (x) => x.caloriesBurned),
       steps: stepMap.get(date) || 0,
+      stepDistanceKm: stepDistanceKm(stepMap.get(date) || 0),   // same value GET /api/activities/summary gives
       stepCalories: stepKcal,
       caloriesBurned: sum(exercise, (x) => x.caloriesBurned) + (stepKcal || 0),
       // minutes of workouts whose calories come from the clock (no logged sets); only these can hold the same walking as the steps (energy.stepOverlapKcal)

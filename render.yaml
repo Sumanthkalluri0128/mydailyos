@@ -1,7 +1,19 @@
+# Render Blueprint for the FlexFit API.
+#
+# plan + region are stated on purpose:
+#  * If `plan` is left out, Render's Blueprint default for a NEW web service is a PAID instance ("0.5c-512mb"), not free.
+#    Naming `free` here means a Blueprint sync can never silently create a paid service.
+#  * `region` cannot be changed after a service is created (Render has no "move region"). Changing this line does NOT move an
+#    existing service; to move, create a new service (see docs/KEEP_AWAKE.md, "Moving regions").
+#  * Free web services spin down after 15 min without traffic and share 750 free instance hours per workspace per month.
+#    Do not run two always-awake free services in the same workspace.
+#  * Keep the MongoDB Atlas cluster in the same area: AWS Singapore (ap-southeast-1). See docs/KEEP_AWAKE.md.
 services:
   - type: web
     name: flexfit-api
     runtime: node
+    plan: free
+    region: singapore
     rootDir: server
     buildCommand: npm install
     startCommand: npm start

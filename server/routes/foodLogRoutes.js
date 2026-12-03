@@ -68,7 +68,7 @@ router.post('/quick', wrap(async (req, res) => {
   if (pad > 0) calories = Math.round(calories * (1 + pad / 100));
   const total = { calories, protein: num('protein'), carbohydrates: num('carbohydrates'), fat: num('fat'), fiber: num('fiber'), sugar: num('sugar'), sodium: num('sodium') };
 
-  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' });
+  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' }).select('_id').lean();
   if (!base) base = await Food.create({ userId: uid, hidden: true, name: 'Quick add', servingSize: 1, servingUnit: 'serving', calories: 0, units: [{ label: 'serving', quantity: 1 }], notes: 'Placeholder for estimated entries' });
   const note = (low && high ? `Estimate ${Math.round(low)}–${Math.round(high)} kcal` : 'Estimate') + (pad > 0 ? ` +${Math.round(pad)}% buffer` : '');
   const { doc, duplicate } = await createOnce(FoodLog, uid, v.clientId(req.body?.clientId), {
@@ -190,7 +190,7 @@ router.post('/chai', wrap(async (req, res) => {
   const calc = chaiNutrition({ ...req.body, drink: req.body?.drink === 'coffee' ? 'coffee' : 'tea' }, await catalogueFoods(Food));
   if (!calc.ok) throw new HttpError(400, calc.message);
   const total = { calories: calc.kcal, protein: 0, carbohydrates: 0, fat: 0, fiber: 0, sugar: calc.sugarG, sodium: 0 };
-  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' });
+  let base = await Food.findOne({ userId: uid, hidden: true, name: 'Quick add' }).select('_id').lean();
   if (!base) base = await Food.create({ userId: uid, hidden: true, name: 'Quick add', servingSize: 1, servingUnit: 'serving', calories: 0, units: [{ label: 'serving', quantity: 1 }], notes: 'Placeholder for estimated entries' });
   const { doc, duplicate } = await createOnce(FoodLog, uid, v.clientId(req.body?.clientId), {
     foodId: base._id, date, mealType, foodName: calc.label, baseServingSize: 1, servingUnit: 'serving', consumedQuantity: 1, servings: 1,

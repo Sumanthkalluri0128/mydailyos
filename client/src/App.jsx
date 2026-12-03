@@ -55,6 +55,7 @@ import { currentBoost } from "./utils/weatherStore";
 
 import { getLocalDate } from "./utils/date";
 import { apiFetch } from "./config/api";
+import { loadDash } from "./utils/dashDay";
 import { startGymSync } from "./utils/gymSyncRunner";
 import { setMainWeight } from "./utils/mainWeight";
 import { startRecordSync } from "./utils/gymRecordRunner";
@@ -305,92 +306,22 @@ function App() {
         loadTone(); // coach tone and gentle mode (cached on this device; never blocks)
         loadFeatures(); // simple / advanced mode: which screens are unlocked
 
-        const [
-          foodResponse,
-          activityResponse,
-          taskResponse,
-          habitResponse,
-          habitLogResponse,
-          waterResponse,
-          weightResponse,
-          profileResponse,
-        ] = await Promise.all([
-          apiFetch(`${API_URL}/api/food-logs/summary?date=${today}`),
-          apiFetch(`${API_URL}/api/activities/summary?date=${today}`),
-          apiFetch(`${API_URL}/api/tasks?date=${today}`),
-          apiFetch(`${API_URL}/api/habits`),
-          apiFetch(`${API_URL}/api/habits/logs?date=${today}`),
-          apiFetch(`${API_URL}/api/water?date=${today}`),
-          apiFetch(`${API_URL}/api/weight`),
-          apiFetch(`${API_URL}/api/profile`),
-        ]);
+        // ONE request now: /api/progress/day?date=...&include=profile,habits,weights,tasks,steps (utils/dashDay.js). It replaces the eight above.
+        const parts = await loadDash({ fetchJson: async (path) => (await apiFetch(`${API_URL}${path}`)).json(), date: today });
 
-        const [
-          foodData,
-          activityData,
-          taskData,
-          habitData,
-          habitLogData,
-          waterData,
-          weightData,
-          profileData,
-        ] = await Promise.all([
-          foodResponse.json(),
-          activityResponse.json(),
-          taskResponse.json(),
-          habitResponse.json(),
-          habitLogResponse.json(),
-          waterResponse.json(),
-          weightResponse.json(),
-          profileResponse.json(),
-        ]);
-
-        if (foodData.success) {
-          setDailySummary(foodData.summary);
-        }
-
-        if (activityData.success) {
-          setActivitySummary(activityData.summary);
-        }
-
-        if (taskData.success) {
-          setTasks(taskData.tasks);
-        }
-
-        if (habitData.success) {
-          setHabits(habitData.habits);
-        }
-
-        if (habitLogData.success) {
-          setHabitLogs(habitLogData.logs);
-        }
-
-        if (waterData.success) {
-          setWaterSummary({
-            totalMl: waterData.totalMl,
-            totalLiters: waterData.totalLiters,
-          });
-        }
-
-        if (weightData.success) {
-          setWeightHistory(weightData.logs || []);
-        }
+        setDailySummary(parts.food);
+        setActivitySummary(parts.activity);
+        setTasks(parts.tasks);
+        setHabits(parts.habits);
+        setHabitLogs(parts.habitLogs);
+        setWaterSummary(parts.water);
+        setWeightHistory(parts.weight || []);
 
         // Profile is the source of truth for the Dashboard
         // current weight.
-        if (profileData.success) {
-          const currentProfile = profileData.profile;
-
-          setProfile(currentProfile);
-
-          if (
-            currentProfile.currentWeightKg !== null &&
-            currentProfile.currentWeightKg !== undefined
-          ) {
-            setLatestWeight(currentProfile.currentWeightKg);
-          } else {
-            setLatestWeight(null);
-          }
+        if (parts.profile) {
+          setProfile(parts.profile);
+          setLatestWeight(parts.profile.currentWeightKg ?? null);
         }
 
         try {
@@ -398,14 +329,14 @@ function App() {
             date: today,
             at: Date.now(),
             owner: currentOwner(),
-            food: foodData.success ? foodData.summary : undefined,
-            activity: activityData.success ? activityData.summary : undefined,
-            tasks: taskData.success ? taskData.tasks : undefined,
-            habits: habitData.success ? habitData.habits : undefined,
-            habitLogs: habitLogData.success ? habitLogData.logs : undefined,
-            water: waterData.success ? { totalMl: waterData.totalMl, totalLiters: waterData.totalLiters } : undefined,
-            weight: weightData.success ? (weightData.logs || []) : undefined,
-            profile: profileData.success ? profileData.profile : undefined,
+            food: parts.food,
+            activity: parts.activity,
+            tasks: parts.tasks,
+            habits: parts.habits,
+            habitLogs: parts.habitLogs,
+            water: parts.water,
+            weight: parts.weight || [],
+            profile: parts.profile || undefined,
           }));
         } catch { /* storage full / private mode */ }
         if (navigator.onLine) setCachedAt(null); // fresh data is on screen now

@@ -23,8 +23,8 @@ the raw "Google is not set up…" JSON comes from the old code). Deploy the new 
 | 8 | Google Cloud | Consent screen is **"In production"** (Audience -> Publish app) | Otherwise only hand-added Test users can sign in; everyone else sees "Access blocked … Error 403: access_denied" |
 | 9 | Vercel | Website redeployed after the new code | Redeploy; the checker confirms it points at your API |
 
-Free-tier tip: Render sleeps after ~15 min idle and takes ~50 s to wake — that is the main reason everything feels slow.
-Create a free monitor at uptimerobot.com that opens `https://mydailyos.onrender.com/api/health` every 5 minutes and it stays awake.
+Free-tier tip: Render sleeps after ~15 min idle and takes about a minute to wake — that is the main reason the first open feels slow.
+The apps are offline-first (saved data shows at once, writes queue and sync when the server is up); there is no external monitor or keep-alive workflow. See `docs/KEEP_AWAKE.md`.
 
 ## 1. Password-reset email (fixes "code sent" but nothing arrives)
 Render's free tier blocks outbound SMTP, so email must go over HTTPS. Best free option with no domain: **send through your own Gmail using the Gmail API** — mail genuinely comes from your gmail.com address, so it is not spam-filtered.

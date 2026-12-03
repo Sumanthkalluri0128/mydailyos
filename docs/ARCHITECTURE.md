@@ -26,7 +26,6 @@ flowchart LR
   OFF["Open Food Facts\nbarcode data"]
   MAIL["Mail providers\nGmail / Brevo / Resend"]
   GOO["Google sign-in"]
-  GH["GitHub Actions\nkeep-alive every 5 min"]
   SEN["Sentry\nerror reports"]
 
   M --> Q --> A
@@ -38,7 +37,6 @@ flowchart LR
   R --> OFF
   R --> MAIL
   A --> GOO
-  GH --> A
   J --> A
   M -.-> SEN
 ```
@@ -52,8 +50,8 @@ flowchart LR
 ### Hosting and operations
 | Part | Where | Notes |
 |---|---|---|
-| API | Render web service (free tier) | `render.yaml`, health check `/api/health` |
-| Keep-awake | server self-ping every 4 min + GitHub Action every 5 min | free instances sleep after ~15 min idle |
+| API | Render web service (free tier, Singapore) | `render.yaml` pins `plan: free` and `region: singapore`; health check `/api/health` |
+| Sleep handling | offline-first apps; server self-ping every 4 min while awake (`KEEP_AWAKE=false` turns it off) | free instances sleep after ~15 min idle; no external monitor or workflow. See `docs/KEEP_AWAKE.md` |
 | Database | MongoDB (Atlas) | catalogue seeded additively on boot via one bulk call |
 | Email | Gmail API, Brevo, Resend or SMTP (tried in that order) | Render's free tier blocks SMTP ports, so HTTPS providers go first |
 | Errors | Sentry (mobile) | optional |
@@ -108,7 +106,7 @@ One energy model lives in three copies that are checked against shared test fixt
 - Characters that react to what you do; a character per page
 
 **Reliability**
-- Offline queue, idempotent writes, retry on cold start, wake-up banner, keep-awake pings
+- Offline queue, idempotent writes, retry on cold start, wake-up banner, self-ping while awake
 
 ## 5. Screens
 **Mobile:** Home, Log, Progress, Tasks, Profile (History behind Progress); Food, Water, Weight, Exercise, Health & steps, Fasting, Habits, Recipes, Meal planner, Weekly, Achievements, Photos, Reminders, Onboarding, Login / Sign-up / Forgot password.

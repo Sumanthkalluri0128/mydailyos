@@ -12,6 +12,9 @@ const { diffDays, todayUtc, enumerate } = require('./dates');
  *  - Ending a series sets its latest instance's recurrence to 'none' (see DELETE /tasks/:id?scope=series).
  *  - Deleting a single occurrence leaves a hidden `skipped` marker so it is not re-created.
  */
+/** True when a day can need generated recurring tasks at all: today (±1 day of time-zone slack) up to 400 days ahead. Past days never do. */
+const needsMaterializing = (date, today = todayUtc()) => { const off = diffDays(today, date); return off >= -1 && off <= 400; };
+
 async function materializeRange(userId, from, to) {
   // Never rewrite history: only today (±1 day of time-zone slack) and the future get generated.
   const today = todayUtc();
@@ -62,6 +65,6 @@ async function materializeRange(userId, from, to) {
   }
 }
 
-const materializeRecurring = (userId, date) => materializeRange(userId, date, date);
+const materializeRecurring = (userId, date) => (needsMaterializing(date) ? materializeRange(userId, date, date) : Promise.resolve());
 
-module.exports = { materializeRecurring, materializeRange };
+module.exports = { materializeRecurring, materializeRange, needsMaterializing };

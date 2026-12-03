@@ -1,57 +1,41 @@
-import { useEffect, useState } from "react";
-import { API_URL } from "../config";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { serverWake, warmUp } from "../config/api";
 import { report } from "../utils/telemetryClient";
 import "./offlineBanner.css";
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const IDLE_MS = 10 * 60 * 1000; // free hosting sleeps after ~15 min; re-check if the tab was away this long
 
-// Pings /api/health as soon as the app opens (so the server starts waking before the first real request) and, if it takes
-// more than a couple of seconds, says what is happening instead of leaving a blank screen.
+// Shows the state of the page's ONE health check (config/api.js serverWake; the banner pings nothing itself). Appears if the server is still waking after a
+// couple of seconds, says plainly that saved data is shown meanwhile, and hides the moment the server answers anything (the check or the first real request).
 export default function ServerWakeBanner() {
-  const [waking, setWaking] = useState(false);
+  const st = useSyncExternalStore(serverWake.subscribe, serverWake.getState);
+  const waking = st.phase === "waking";
   const [secs, setSecs] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!waking) { setSecs(0); return undefined; }
+    const tick = () => setSecs(Math.round((Date.now() - st.since) / 1000));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [waking, st.since]);
+
+  useEffect(() => { if (st.phase === "up" && st.wokeAfterMs && navigator.onLine) report({ wakeMs: st.wokeAfterMs }); }, [st.phase, st.wokeAfterMs]); // a slow answer = the free server was waking up
+
+  useEffect(() => {
     let hiddenAt = 0;
-
-    const wake = async () => {
-      const t0 = Date.now();
-      const show = setTimeout(() => !cancelled && setWaking(true), 2500);
-      const tick = setInterval(() => setSecs(Math.round((Date.now() - t0) / 1000)), 1000);
-      for (let attempt = 0; attempt < 10 && !cancelled; attempt += 1) {
-        const ctl = new AbortController();
-        const abort = setTimeout(() => ctl.abort(), 70000);
-        try {
-          const r = await fetch(`${API_URL}/api/health`, { cache: "no-store", signal: ctl.signal });
-          clearTimeout(abort);
-          if (r.ok) break;
-        } catch {
-          clearTimeout(abort);
-          if (!navigator.onLine) break; // genuinely offline: the offline banner handles that
-        }
-        await sleep(2500);
-      }
-      clearTimeout(show);
-      clearInterval(tick);
-      if (Date.now() - t0 > 2500 && navigator.onLine) report({ wakeMs: Date.now() - t0 }); // a slow answer = the free server was waking up
-      if (!cancelled) { setWaking(false); setSecs(0); }
-    };
-
     const onVisibility = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > IDLE_MS) { hiddenAt = 0; wake(); }
+      else if (hiddenAt && Date.now() - hiddenAt > IDLE_MS) { hiddenAt = 0; warmUp(true); } // the server may have gone back to sleep
     };
-    wake();
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { cancelled = true; document.removeEventListener("visibilitychange", onVisibility); };
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
   if (!waking) return null;
   return (
     <div className="offline-banner warn" role="status" aria-live="polite">
-      <span>⏳ Waking up the server{secs > 0 ? ` (${secs}s)` : ""}… free hosting sleeps when idle, this takes up to a minute. Your saved data is shown meanwhile.</span>
+      <span>⏳ The server is waking up{secs > 0 ? ` (${secs}s)` : ""}. You are seeing your saved data. Anything you add is kept and syncs once it is awake (up to a minute).</span>
     </div>
   );
 }

@@ -21,13 +21,15 @@ async function profileWeight(userId) {
   return w > 0 ? w : null;
 }
 /** The weight that applied on `date`: the newest weigh-in on or before it, else the profile weight, else null. Past days keep their own calories when the weight changes later. */
-async function weightOnOrBefore(userId, date) {
+async function weightOnOrBefore(userId, date, knownProfileKg) {
   try {
     const { weightPoints } = require('./weightData');
     const pts = await weightPoints(userId, { date: { $lte: date } }, { sort: -1, limit: 4 });
     const last = pts.length ? Number(pts[pts.length - 1].weightKg) : 0;
     if (last > 0) return last;
   } catch { /* fall through to the profile */ }
+  // A caller that already loaded the profile passes its weight (a number, or null for none), so the profile is not read a second time.
+  if (knownProfileKg !== undefined) { const w = Number(knownProfileKg); return w > 0 ? w : null; }
   return profileWeight(userId);
 }
 

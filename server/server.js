@@ -21,6 +21,8 @@ for (const name of ['MONGO_URI', 'JWT_SECRET']) {
   }
 }
 
+// Index builds are explicit (and marker-gated) in lib/bootSeed.js; Mongoose's automatic per-model build on connect would repeat them on every wake.
+mongoose.set('autoIndex', false);
 const app = createApp({ allowedOrigins });
 
 // Cold starts matter on free hosting: start answering immediately (/api/health responds in milliseconds, so the apps' wake-up
@@ -47,16 +49,22 @@ mongoose
     require('./lib/serverStatsStore').startPersisting();
     stats.boot({ listenMs: null, dbMs: Date.now() - bootStart });
     // Everything below runs in the background; none of it blocks requests.
-    // Unique indexes that make offline replays idempotent (additive; never drops anything).
-    Promise.all(Object.values(mongoose.models).map((Model) => Model.createIndexes().catch((e) => console.warn(`Index warning (${Model.modelName}):`, e.message))));
-    // Fill the shared food catalogue on first run (adds missing foods only; never edits or deletes).
-    if (process.env.SEED_FOODS !== 'false') {
-      require('./lib/foodCatalogue').seedFoods().then((r) => r.added && console.log(`Seeded ${r.added} catalogue foods`)).catch((e) => console.warn('Food seed warning:', e.message));
-    }
-    // Same for the exercise list (incl. Cult.fit formats): add anything missing, never delete or overwrite.
-    if (process.env.SEED_ACTIVITIES !== 'false') {
-      require('./lib/activityCatalogue').seedActivities().then((r) => r.added && console.log(`Seeded ${r.added} exercises`)).catch((e) => console.warn('Exercise seed warning:', e.message));
-    }
+    // One cheap marker check per job; the bulk work runs only when the catalogue / index definitions changed since the last
+    // successful run (lib/bootSeed.js). SEED_FOODS / SEED_ACTIVITIES = 'false' still switch seeding off; BOOT_FORCE=true re-runs all.
+    const boot = require('./lib/bootSeed');
+    const t0 = Date.now();
+    boot.runBootWork({
+      store: boot.markerStore(mongoose.connection.db),
+      models: Object.values(mongoose.models),
+      seedFoods: () => require('./lib/foodCatalogue').seedFoods(),
+      seedActivities: () => require('./lib/activityCatalogue').seedActivities(),
+      foodRows: () => require('./lib/foodCatalogue').CATALOGUE,
+      activityRows: () => require('./lib/activityCatalogue').ACTIVITIES,
+      env: process.env,
+      log: console.log,
+      warn: (m) => console.warn(m),
+    }).then((r) => console.log(`Boot work: indexes ${r.indexes}, foods ${r.foods}, exercises ${r.activities} (${Date.now() - t0} ms)`))
+      .catch((e) => console.warn('Boot work warning:', e.message));
     // Opt-in weekly emails: checked hourly, sent once per week (Monday, UTC). Hosts that sleep can use `npm run send-weekly` as a cron job instead.
     if (process.env.WEEKLY_EMAIL_SCHEDULER !== 'false') {
       const tick = () => { if (new Date().getUTCDay() === 1) require('./lib/weeklyDigest').sendWeeklyDigests().then((r) => r.sent && console.log(`Weekly emails sent: ${r.sent}`)).catch((e) => console.warn('Weekly email warning:', e.message)); };

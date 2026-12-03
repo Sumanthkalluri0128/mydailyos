@@ -83,7 +83,9 @@ router.post('/exchange', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------- password reset (emailed 8-character code)
 const crypto = require('crypto');
-const { sendMail, mailStatus } = require('../lib/mailer');
+const mailer = () => require('../lib/mailer'); // loaded on first password-reset use
+const sendMail = (...a) => mailer().sendMail(...a);
+const mailStatus = (...a) => mailer().mailStatus(...a);
 const sessionGuard = require('../lib/sessionGuard');
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I to avoid typos
 const hashCode = (code) => crypto.createHash('sha256').update(`${code}|${process.env.JWT_SECRET}`).digest('hex');

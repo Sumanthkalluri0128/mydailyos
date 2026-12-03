@@ -1,3 +1,19 @@
+# v87c — server: quiet wake-ups, faster /api/progress/day (server only)
+- **Boot work is marker-gated** (`server/lib/bootSeed.js`). One tiny read of `boot_markers/{foods,activities,indexes}`; the 762-food seed, the 96-exercise seed and `createIndexes()` on 37 models run only when the catalogue / exercise list / index definitions changed since the last *successful* run (marker written after success; a failed run repeats next boot). Unique idempotency indexes are part of the index fingerprint; nothing is ever dropped. `SEED_FOODS=false` / `SEED_ACTIVITIES=false` still switch seeding off. `BOOT_FORCE=true` re-runs everything once. `mongoose.set('autoIndex', false)` stops Mongoose repeating the index build on connect.
+- **dayHandler** (`GET /api/progress/day`, `/history/day`, `/day/:date`): stage 1 = materialize recurring tasks (only for today ±1 .. +400 days, `needsMaterializing`) in parallel with the single profile load; stage 2 = day details, habits, weights, steps and the event extra in parallel (was 3 sequential stages). The loaded profile is reused (`getDayDetails(uid, date, { profile })`), so the profile is read once, not 2-3 times.
+- **Short cache**: `cacheGet({ ttl: 60 s })` on the three day routes; any successful write by that person bumps their version (existing `bumpOnWrite`), so a write is never hidden.
+- **`.lean()` added** (read-only results): `coachRoutes.js` Quick-add food lookup; `foodLogRoutes.js` Quick-add lookup (2 places: estimate, chai counter); `importRoutes.js` "Imported entry" lookup; `activityRoutes.js` activity lookup for logging; `weightRoutes.js` clientId replay lookup. All only read `_id` / plain fields. Left alone on purpose: anything that is changed and `.save()`d, or uses virtuals/`toObject` (User, Fast, TrainingProgram, FoodPreference, WorkoutPlanItem moves, scale moves, importer weight updates).
+- **Lazy requires**: `weeklyDigest` and `mailer` in `progressRoutes.js`, `mailer` in `authRoutes.js`, `pdfReport` in `accountRoutes.js` (the weekly-digest and backup ticks in `server.js` already required theirs on first use).
+- Tests: `server/test/bootSeed.unit.test.js` (11, pure; no database needed).
+
+# v87b — sleeping server (web, same rules as the phone)
+- Reads with a saved copy: ~6 s then the saved copy. Without: 45 s, retried inside a 70 s cap. Writes: one attempt, queued when it fails.
+- ONE /api/health check shared with the banner; any real answer hides it.
+
+# v87 — one-call start-up
+- Dashboard start: 1 request (/api/progress/day?...&include=profile,habits,weights,tasks,steps) instead of 8.
+- Server: include=profile now equals GET /api/profile; day summary gained sodium + stepDistanceKm; new include=tasks, include=steps; weights up to 1500.
+
 # v86: workout progress verdicts (progressing / same / down), plateau nudge, estimated-max chart
 
 - **Every lift now says whether you are progressing.** Best estimated max of the last 4 weeks vs the 4 weeks before: more than 2.5% higher = Progressing, within 2.5% = Same, lower = Down. Extra reps count (60 kg x 8 -> x 10 is +5%), and an assisted machine with less help counts as better. Under 2 days in either window it says "Need N more days" or "Building history" instead of guessing. (`server/lib/liftSummary.js`: `progress` on each lift, `overview` on the response of `GET /api/lifts/summary`.)

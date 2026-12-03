@@ -93,7 +93,7 @@ router.post('/logs', wrap(async (req, res) => {
   const date = v.date(req.body?.date);
   const duration = v.number(req.body?.durationMinutes, 'durationMinutes', { min: 1, max: 1440 });
   const clientId = v.clientId(req.body?.clientId);
-  const activity = await Activity.findById(v.objectId(String(req.body?.activityId || ''), 'activityId'));
+  const activity = await Activity.findById(v.objectId(String(req.body?.activityId || ''), 'activityId')).select('name category met').lean();
   if (!activity) throw new HttpError(404, 'Activity not found');
 
   let weight = v.number(req.body?.weightKg, 'weightKg', { min: 1, max: 700, required: false, def: 0 });
