@@ -1,3 +1,5 @@
+> **Historical note (v88.1):** this describes the pre-v88 artwork. All third-party character art, names and assets were removed in v88 and replaced by 9 original companions (see `CHANGES.md`, v88.0.0). Kept only as a record; do not follow it.
+
 # FlexFit daily anime dashboard themes
 
 ## What's changed

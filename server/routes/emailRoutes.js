@@ -2,18 +2,34 @@
 const express = require('express');
 const Profile = require('../models/Profile');
 const { wrap } = require('../lib/http');
-const { verifyAny, verifyDownload, BACKUP_PURPOSE, page } = require('../lib/unsubscribe');
+const { verifyAny, verifyDownloadClaims, DOWNLOAD_TTL_HOURS, BACKUP_PURPOSE, page } = require('../lib/unsubscribe');
+const { claim: claimOnce } = require('../lib/singleUse');
 const { rateLimit } = require('../middleware/rateLimit');
 
 const WORDS = { 'unsub-weekly': ['weekly summaries', 'notify.weeklyEmail', 'No more weekly emails.'], [BACKUP_PURPOSE]: ['weekly backup emails', 'notify.backupEmail', 'No more weekly backup emails.'] };
 
 const router = express.Router();
 
-// The weekly backup email links here instead of attaching your data. The link is signed, expires after 48 hours, and is limited to a few tries.
-router.get('/backup-download', rateLimit({ windowMs: 15 * 60_000, max: 10, keyFn: (req) => `bk|${req.ip}`, message: 'Too many tries. Please wait a few minutes.' }), wrap(async (req, res) => {
-  const userId = verifyDownload(req.query.token);
-  if (!userId) return res.status(410).type('html').send(page('Link expired', '<h2>This link has expired</h2><p>For your privacy, backup links stop working after 48 hours. Open the app: Profile, Download my data.</p>'));
-  const files = await require('./accountRoutes').buildExportFiles(userId);
+// The weekly backup email links here instead of attaching your data. Three protections, because the link is a bearer token:
+//   1. GET only shows a confirm page and sends NO data (mail-security scanners and link previews "click" every link in an email).
+//   2. The data is sent by POST (the confirm button), and the link works ONCE.
+//   3. It expires after DOWNLOAD_TTL_HOURS (12) and is limited to a few tries.
+const backupLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, keyFn: (req) => `bk|${req.ip}`, message: 'Too many tries. Please wait a few minutes.' });
+const expiredPage = () => page('Link expired', `<h2>This link has expired or was already used</h2><p>For your privacy, backup links work once and stop working after ${DOWNLOAD_TTL_HOURS} hours. Open the app: Profile, Download my data.</p>`);
+
+router.get('/backup-download', backupLimiter, (req, res) => {
+  const token = String(req.query.token || '');
+  if (!verifyDownloadClaims(token)) return res.status(410).type('html').send(expiredPage());
+  const fmt = String(req.query.format || '').toLowerCase() === 'csv' ? 'csv' : 'json';
+  res.type('html').set('Cache-Control', 'no-store').send(page('Download your data', `<h2>Download your data</h2><p>This file holds your health and food history. Only continue if you asked for it. The link works once.</p>
+    <form method="POST" action="/api/email/backup-download?token=${encodeURIComponent(token)}&amp;format=${fmt}"><button type="submit">Download my ${fmt.toUpperCase()}</button></form>`));
+});
+
+router.post('/backup-download', backupLimiter, wrap(async (req, res) => {
+  const claims = verifyDownloadClaims(req.query.token);
+  if (!claims) return res.status(410).type('html').send(expiredPage());
+  if (!(await claimOnce(claims.jti, claims.expMs))) return res.status(410).type('html').send(expiredPage());
+  const files = await require('./accountRoutes').buildExportFiles(claims.userId);
   const wantCsv = String(req.query.format || '').toLowerCase() === 'csv';
   const f = files.find((x) => (wantCsv ? /\.csv$/ : /\.json$/).test(x.filename)) || files[0];
   res.set({ 'Content-Type': f.contentType, 'Content-Disposition': `attachment; filename="${f.filename}"`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).send(f.content);

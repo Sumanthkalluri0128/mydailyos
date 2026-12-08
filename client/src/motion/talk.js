@@ -6,19 +6,15 @@ const pick = (a, seed) => a[Math.floor((seed ?? Math.random()) * a.length) % a.l
 
 // A voice for each character (original lines, in the spirit of the character).
 export const VOICE = {
-  asta: ["No magic needed — just effort!", "Push-ups until I drop! Join me!", "I'm not quitting, and neither are you!", "Louder! Believe it with your whole body!"],
-  luffy: ["Meat! Did someone say meat?!", "Adventure time — let's go move!", "Shishishi! You're doing great!", "I'm hungry. Log my lunch first!"],
-  naruto: ["Believe it — you've got this!", "I never go back on my word. Do you?", "Ramen later. Reps first!", "Hard work beats talent, dattebayo!"],
-  jinwoo: ["Level up. Quietly. Daily.", "Arise — your streak needs you.", "Weak today, stronger tomorrow.", "The system rewards the consistent."],
-  goku: ["Wow, I'm so hungry! Let's train!", "Let's get stronger together!", "That was fun! One more round?", "Power comes from rest and food!"],
-  kakashi: ["Hm? Be on time. Log your meals.", "Teamwork — you and your habits.", "Pay attention to the small things.", "Even a ninja needs a steady routine."],
-  zoro: ["Heavier. Always heavier.", "I'm not lost. The gym is this way.", "Sleep is training too. Respect it.", "Cut the excuses. Not the meals."],
-  gojo: ["Relax — you're doing fine. I'm just stronger.", "Sweet stuff? Sure, but earn it~", "Throughout heaven and earth, you're consistent.", "Easy! Try the harder set."],
-  tanjiro: ["Steady breathing, steady progress.", "Don't give up — I believe in you!", "Rest well, eat well, train well.", "Every small step counts. Truly."],
-  killua: ["Tch… fine, I'll cheer you on.", "Speed matters. So does recovery.", "Don't overthink it — just go.", "Not bad. Not bad at all."],
-  vegeta: ["You're stronger than you think!", "Train harder than yesterday!", "A prince doesn't skip leg day.", "Surpass your old self. Now."],
-  zenitsu: ["Aaah! Don't skip your meal!!", "I can do it… I think… YES I can!", "Sleeping is my special move.", "You did it?! That's amazing!"],
-  bakugo: ["KEEP GOING, YOU'VE GOT THIS!", "Win. Then win again.", "Log it. NOW. Move!", "Number one isn't built on excuses!"],
+  sunny: ["Rise and shine. Let's move a little!", "Every log is a small win. Nice!", "Bright side up: you showed up today.", "Water, a walk, a smile. Repeat!"],
+  moss: ["Slow and steady beats rushed.", "Sleep is training too. Respect it.", "One more set. Then stretch.", "Consistency grows quietly, like moss."],
+  chomp: ["Is it lunchtime? Log it, then enjoy it!", "Good food is fuel. Chomp chomp!", "Don't skip meals. I never do!", "Hungry? Pick something with protein."],
+  blaze: ["Let's fire up that workout!", "Heat it up. One more round?", "A strong body, a steady flame.", "Power comes from rest and good food!"],
+  wave: ["Breathe in, breathe out. You're doing fine.", "Small steps still move you forward.", "Drink some water and ride the wave!", "Rest well, eat well, train well."],
+  frost: ["Cool and easy. No rush today.", "Treats are fine. Just keep the balance.", "You're consistent. That's the real power.", "Feeling good? Try the harder set."],
+  spark: ["Just effort, no pressure!", "Another rep! You've got this!", "I won't quit, and neither will you!", "Louder! Cheer for your own progress!"],
+  nova: ["Quiet effort, every day. That's the secret.", "Your streak needs you. Keep it glowing!", "Weaker yesterday, stronger tomorrow.", "Consistency is the brightest star."],
+  sage: ["A steady routine is a calm mind.", "Log your meals. Notice the small things.", "Plan the day, then enjoy it.", "Even a calm day counts."],
 };
 
 const MOOD = {

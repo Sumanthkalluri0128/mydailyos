@@ -10,7 +10,7 @@ import { sprite } from "../motion/chars";
 import { useT } from "../i18n";
 import "./palette.css";
 
-const ICON = { water: ["gojo", "drink"], weight: ["zoro", "scale"], food: ["luffy", "eat"], workout: ["goku", "lift"], goto: ["kakashi", "plan"] };
+const ICON = { water: ["frost", "drink"], weight: ["moss", "scale"], food: ["chomp", "eat"], workout: ["blaze", "lift"], goto: ["sage", "plan"] };
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
 
 async function run(cmd, go, t) {

@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 
 import { apiFetch, clearSession, startOfflineSync, syncNow } from "../config/api";
 import { API_URL } from "../config";
-import { isSignedIn, startSession, signInExtras } from "./session";
+import { isSignedIn, startSession, signInExtras, takePkceVerifier } from "./session";
 const AuthPage = lazy(loadWithRetry(() => import("../pages/AuthPage"))); // only needed while signed out: signed-in visits never download it
 import { loadWithRetry } from "../utils/chunkRecovery";
 import { purgeOthers } from "../offline/offlineApi";
@@ -48,7 +48,7 @@ export default function AuthGate({ children }) {
 
     // Cookie mode + Google: swap the one-time code for the httpOnly cookie first (it works once, for 60 seconds).
     const exchange = redirect && redirect.code
-      ? fetch(`${API_URL}/api/auth/exchange`, { method: "POST", ...(signInExtras().credentials ? { credentials: signInExtras().credentials } : {}), headers: { "Content-Type": "application/json", ...signInExtras().headers }, body: JSON.stringify({ code: redirect.code }) })
+      ? fetch(`${API_URL}/api/auth/exchange`, { method: "POST", ...(signInExtras().credentials ? { credentials: signInExtras().credentials } : {}), headers: { "Content-Type": "application/json", ...signInExtras().headers }, body: JSON.stringify({ code: redirect.code, verifier: takePkceVerifier() }) })
           .then((r) => r.json().catch(() => ({})).then((d) => { if (r.ok && d.success) startSession(d.token); }))
           .catch(() => {})
       : Promise.resolve();

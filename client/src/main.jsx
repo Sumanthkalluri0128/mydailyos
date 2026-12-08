@@ -22,6 +22,7 @@ import { setTelemetry } from "./offline/offlineApi";
 import { report } from "./utils/telemetryClient";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { installChunkRecovery } from "./utils/chunkRecovery";
+import { initMonitoring } from "./monitoring";
 
 installChunkRecovery(); // an old tab after a new deploy reloads itself once instead of going blank
 
@@ -50,6 +51,7 @@ document.addEventListener("focusin", (event) => {
   }, 300);
 });
 
+initMonitoring();   // opt-in error reporting: does nothing unless VITE_SENTRY_DSN was set when the site was built
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <FunBackdrop />

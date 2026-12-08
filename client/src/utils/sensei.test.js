@@ -7,27 +7,27 @@ const lines = {
   ask: { cheer: ["Quick one!"], calm: ["One small question."], strict: ["Answer this."] }, react: { cheer: ["Got it!"], calm: ["Noted."], strict: ["Noted."] },
   skip: { cheer: ["Skipped!"], calm: ["Fine."], strict: ["Skipped."] }, usual: { cheer: ["Your usual!"], calm: ["Usual."], strict: ["Usual kept."] }, done: { cheer: ["All set!"], calm: ["Done."], strict: ["Done."] },
   specific: { avoid: { any: { cheer: ["{v} stays out."], calm: ["{v} stays out."], strict: ["{v} excluded."] }, none: { cheer: ["Nothing to avoid!"], calm: ["None."], strict: ["None."] } }, prep: { twice: { cheer: ["Cook once, eat twice!"], calm: ["x"], strict: ["x"] } } },
-  coach: { zoro: { open: "Hm.", close: "Fuel first." }, luffy: { open: "Shishishi!", close: "Eat well!" } },
+  coach: { moss: { open: "Hm.", close: "Fuel first." }, chomp: { open: "Shishishi!", close: "Eat well!" } },
 };
 const avoid = { id: "avoid", type: "multi", allowNone: true, ask: "Anything to keep out?", groups: [{ id: "allergy", options: [{ id: "allergy:peanut", label: "Peanuts" }, { id: "allergy:milk", label: "Milk / dairy" }] }], usual: [] };
 
 test("lines: the first question opens with the coach, later ones use the tone; tone changes the words", () => {
-  assert.match(askLine({ lines, who: "zoro", tone: "cheer", question: avoid, index: 0 }), /^Hm\. Anything to keep out\?/);
-  assert.match(askLine({ lines, who: "zoro", tone: "calm", question: avoid, index: 1 }), /^One small question\./);
-  assert.notEqual(askLine({ lines, who: "luffy", tone: "strict", question: avoid, index: 1 }), askLine({ lines, who: "luffy", tone: "cheer", question: avoid, index: 1 }));
-  assert.equal(introLine({ lines, who: "zoro", tone: "calm", mode: "update" }), "Hm. Back.");
+  assert.match(askLine({ lines, who: "moss", tone: "cheer", question: avoid, index: 0 }), /^Hm\. Anything to keep out\?/);
+  assert.match(askLine({ lines, who: "moss", tone: "calm", question: avoid, index: 1 }), /^One small question\./);
+  assert.notEqual(askLine({ lines, who: "chomp", tone: "strict", question: avoid, index: 1 }), askLine({ lines, who: "chomp", tone: "cheer", question: avoid, index: 1 }));
+  assert.equal(introLine({ lines, who: "moss", tone: "calm", mode: "update" }), "Hm. Back.");
   assert.equal(askLine({ lines: {}, who: "x", tone: "weird", question: avoid }), "Anything to keep out?");
 });
 
 test("reactions: allergy answers promise exclusion, 'nothing' and skip and usual have their own lines, finishing adds the coach close", () => {
   const v = ["allergy:peanut", "allergy:milk"];
-  assert.equal(reactLine({ lines, who: "zoro", tone: "calm", qid: "avoid", value: v, labels: chosenLabels(avoid, v) }), "Peanuts, Milk / dairy stays out.");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "cheer", qid: "avoid", value: ["none"] }), "Nothing to avoid!");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "cheer", qid: "prep", value: "twice" }), "Cook once, eat twice!");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "cheer", qid: "budget", value: "low" }), "Got it!");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "cheer", qid: "avoid", skipped: true }), "Skipped!");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "strict", qid: "avoid", usual: true }), "Usual kept.");
-  assert.equal(reactLine({ lines, who: "zoro", tone: "cheer", done: true }), "All set! Fuel first.");
+  assert.equal(reactLine({ lines, who: "moss", tone: "calm", qid: "avoid", value: v, labels: chosenLabels(avoid, v) }), "Peanuts, Milk / dairy stays out.");
+  assert.equal(reactLine({ lines, who: "moss", tone: "cheer", qid: "avoid", value: ["none"] }), "Nothing to avoid!");
+  assert.equal(reactLine({ lines, who: "moss", tone: "cheer", qid: "prep", value: "twice" }), "Cook once, eat twice!");
+  assert.equal(reactLine({ lines, who: "moss", tone: "cheer", qid: "budget", value: "low" }), "Got it!");
+  assert.equal(reactLine({ lines, who: "moss", tone: "cheer", qid: "avoid", skipped: true }), "Skipped!");
+  assert.equal(reactLine({ lines, who: "moss", tone: "strict", qid: "avoid", usual: true }), "Usual kept.");
+  assert.equal(reactLine({ lines, who: "moss", tone: "cheer", done: true }), "All set! Fuel first.");
 });
 
 test("chips: none is exclusive, other chips clear none, words are cleaned and limited", () => {

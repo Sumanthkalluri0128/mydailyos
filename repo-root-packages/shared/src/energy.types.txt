@@ -26,7 +26,10 @@ export type ExpectedEnergy = {
   atFloor: boolean;         // the chosen pace was too aggressive, target held at the safe minimum
   autoTarget: number;       // what the plan calculates
   mode: 'auto' | 'manual';
-  calorieTarget: number;    // what to eat: autoTarget, or the person's own number in manual mode
+  calorieTarget: number;    // what to eat: autoTarget, or the person's own number in manual mode (never below `floor`)
+  manualAsked: number | null; manualBelowFloor: boolean; // the typed number, and whether it was raised to the safe floor
+  floor: number;            // the safe minimum used for this plan
+  minorNoDeficit: boolean;  // under 18 with a loss goal: maintenance calories, no deficit
   baselineActivityKcal: number; // activity already baked into maintenance (the part of the multiplier above "sedentary")
 };
 

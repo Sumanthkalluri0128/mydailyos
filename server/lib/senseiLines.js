@@ -1,4 +1,4 @@
-// What the Planning sensei says. Neutral lines per tone (cheer / calm / strict) plus a short flavour for each anime coach, so a question
+// What the Planning sensei says. Neutral lines per tone (cheer / calm / strict) plus a short flavour for each companion, so a question
 // is asked "by the day's character or the chosen coach in the chosen tone", and every answer gets a short in-character reaction.
 // Original wording (no quotes from any series). Nothing here shames: the test suite runs every line through lib/safety.toneCheck.
 const TONES = ['cheer', 'calm', 'strict'];
@@ -43,13 +43,17 @@ const REACT = {
   budget: { low: { cheer: ['Budget-friendly it is!'], calm: ['I will keep it affordable.'], strict: ['Low-cost foods preferred.'] } },
 };
 
-// flavour per coach: a short opening and a short closing, original lines in the spirit of each character
+// flavour per coach: a short opening and a short closing, original lines in the spirit of each companion
 const COACH = {
-  asta: { open: 'Alright, no giving up!', close: 'Let us cook with all our heart!' }, luffy: { open: 'Shishishi!', close: 'Let us eat well!' }, naruto: { open: 'Believe it!', close: 'Plan first, ramen after.' },
-  jinwoo: { open: 'Understood.', close: 'Level up, one meal at a time.' }, goku: { open: 'Alright!', close: 'Time to power up!' }, kakashi: { open: 'Hm, let me see.', close: 'A calm, prepared week.' },
-  zoro: { open: 'Hm.', close: 'Fuel first, then train.' }, gojo: { open: 'Easy question:', close: 'Leave the rest to me.' }, tanjiro: { open: 'Let us do our best,', close: 'Every meal counts.' },
-  killua: { open: 'Quick one:', close: 'Easy. Next.' }, vegeta: { open: 'Listen carefully:', close: 'Eat like a champion.' }, zenitsu: { open: 'Um, okay, one question!', close: 'We did it, I think!' },
-  bakugo: { open: 'Hey, pay attention:', close: 'Now eat it all!' },
+  sunny: { open: 'Rise and shine!', close: 'A bright plate makes a bright day.' },
+  moss: { open: 'Hm.', close: 'Fuel first, then train.' },
+  chomp: { open: 'Good question!', close: 'Let us eat well!' },
+  blaze: { open: 'Alright!', close: 'Time to fire up!' },
+  wave: { open: 'Let us do our best,', close: 'Every meal counts.' },
+  frost: { open: 'Easy question:', close: 'Leave the rest to me.' },
+  spark: { open: 'Alright, no giving up!', close: 'Let us cook with all our heart!' },
+  nova: { open: 'Understood.', close: 'One meal at a time.' },
+  sage: { open: 'Hm, let me see.', close: 'A calm, prepared plate.' },
 };
 
 const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];

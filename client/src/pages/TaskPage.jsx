@@ -7,8 +7,10 @@ import { apiFetch } from "../config/api";
 import { useEffect, useState } from "react";
 import { getLocalDate } from "../utils/date";
 import { API_URL } from "../config";
+import { useT } from "../i18n";
 
 function TaskPage({ onBack }) {
+  const { t } = useT();
   const today = getLocalDate();
 
   const [tasks, setTasks] = useState([]);
@@ -154,10 +156,10 @@ function TaskPage({ onBack }) {
         className="back-button"
         onClick={onBack}
       >
-        ← Back to Dashboard
+        {t("ui.taskpage.back-to-dashboard")}
       </button>
 
-      <div className="bd-head"><h1>Tasks</h1><Buddy scene="task" size={76} says="Check 'em off!" /></div>
+      <div className="bd-head"><h1>{t("ui.taskpage.tasks")}</h1><Buddy scene="task" size={76} says="Check 'em off!" /></div>
 
       <p>
         {completedTasks} of {tasks.length} tasks completed
@@ -167,28 +169,28 @@ function TaskPage({ onBack }) {
 
         {/* ADD TASK */}
         <div className="card">
-          <h2>Add Task</h2>
+          <h2>{t("ui.taskpage.add-task")}</h2>
 
           <form onSubmit={handleSubmit}>
 
-            <label>Task Title</label>
+            <label>{t("ui.taskpage.task-title")}</label>
             <input
               type="text"
               name="title"
-              placeholder="Example: Workout"
+              placeholder={t("ui.taskpage.example-workout")}
               value={form.title}
               onChange={handleChange}
             />
 
-            <label>Description</label>
+            <label>{t("ui.taskpage.description")}</label>
             <textarea
               name="description"
-              placeholder="What do you need to do?"
+              placeholder={t("ui.taskpage.what-do-you-need-to")}
               value={form.description}
               onChange={handleChange}
             />
 
-            <label>Date</label>
+            <label>{t("ui.taskpage.date")}</label>
             <input
               type="date"
               name="date"
@@ -196,7 +198,7 @@ function TaskPage({ onBack }) {
               onChange={handleChange}
             />
 
-            <label>Time</label>
+            <label>{t("ui.taskpage.time")}</label>
             <input
               type="time"
               name="time"
@@ -204,48 +206,48 @@ function TaskPage({ onBack }) {
               onChange={handleChange}
             />
 
-            <label>Priority</label>
+            <label>{t("ui.taskpage.priority")}</label>
             <select
               name="priority"
               value={form.priority}
               onChange={handleChange}
             >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
+              <option value="low">{t("ui.taskpage.low")}</option>
+              <option value="medium">{t("ui.taskpage.medium")}</option>
+              <option value="high">{t("ui.taskpage.high")}</option>
             </select>
 
-            <label>Category</label>
+            <label>{t("ui.taskpage.category")}</label>
             <select
               name="category"
               value={form.category}
               onChange={handleChange}
             >
-              <option value="General">General</option>
-              <option value="Health">Health</option>
-              <option value="Work">Work</option>
-              <option value="Learning">Learning</option>
-              <option value="Personal">Personal</option>
-              <option value="Finance">Finance</option>
+              <option value="General">{t("ui.taskpage.general")}</option>
+              <option value="Health">{t("ui.taskpage.health")}</option>
+              <option value="Work">{t("ui.taskpage.work")}</option>
+              <option value="Learning">{t("ui.taskpage.learning")}</option>
+              <option value="Personal">{t("ui.taskpage.personal")}</option>
+              <option value="Finance">{t("ui.taskpage.finance")}</option>
             </select>
 
-            <label>Recurrence</label>
+            <label>{t("ui.taskpage.recurrence")}</label>
             <select
               name="recurrence"
               value={form.recurrence}
               onChange={handleChange}
             >
-              <option value="none">None</option>
-              <option value="daily">Daily</option>
-              <option value="weekdays">Weekdays</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
+              <option value="none">{t("ui.taskpage.none")}</option>
+              <option value="daily">{t("ui.taskpage.daily")}</option>
+              <option value="weekdays">{t("ui.taskpage.weekdays")}</option>
+              <option value="weekly">{t("ui.taskpage.weekly")}</option>
+              <option value="monthly">{t("ui.taskpage.monthly")}</option>
             </select>
 
-            <label>Notes</label>
+            <label>{t("ui.taskpage.notes")}</label>
             <textarea
               name="notes"
-              placeholder="Optional notes"
+              placeholder={t("ui.taskpage.optional-notes")}
               value={form.notes}
               onChange={handleChange}
             />
@@ -267,7 +269,7 @@ function TaskPage({ onBack }) {
           </h2>
 
           {tasks.length === 0 ? (
-            <BuddyEmpty scene="task" size={96} title="Nothing to do for this date">Add a task above.</BuddyEmpty>
+            <BuddyEmpty scene="task" size={96} title={t("ui.taskpage.nothing-to-do-for-this")}>{t("ui.taskpage.add-a-task-above")}</BuddyEmpty>
           ) : (
             <div className="task-list">
 
@@ -308,7 +310,7 @@ function TaskPage({ onBack }) {
                       deleteTask(task._id)
                     }
                   >
-                    Delete
+                    {t("ui.taskpage.delete")}
                   </button>
 
                 </div>

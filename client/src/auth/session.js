@@ -21,13 +21,32 @@ export function startSession(token) {
   if (COOKIE_MODE) { localStorage.setItem(MARK, "1"); localStorage.removeItem(TOKEN); } else if (token) localStorage.setItem(TOKEN, token);
 }
 export function endSession() {
+  const token = localStorage.getItem(TOKEN);   // read BEFORE removing it: the server revokes exactly this token
   localStorage.removeItem(TOKEN); localStorage.removeItem(MARK);
-  if (COOKIE_MODE) logoutServer();
+  logoutServer(token);
 }
-/** Cookie mode: ask the server to remove the httpOnly cookie (page scripts cannot). Fire and forget. */
-function logoutServer() {
-  import("../config").then(({ API_URL }) => fetch(`${API_URL}/api/auth/logout`, { method: "POST", credentials: "include", headers: { "X-CSRF-Token": readCookie("mdos_csrf") } }).catch(() => {})).catch(() => {});
+/** Tell the server the session ended, so a copy of the token (or the cookie) stops working at once; cookie mode also has the server remove the httpOnly cookie. Fire and forget. */
+function logoutServer(token) {
+  if (!COOKIE_MODE && !token) return;
+  import("../config").then(({ API_URL }) => fetch(`${API_URL}/api/auth/logout`, COOKIE_MODE
+    ? { method: "POST", credentials: "include", headers: { "X-CSRF-Token": readCookie("mdos_csrf") } }
+    : { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => {})).catch(() => {});
 }
+/** Classic mode: the server hands a renewed token back (X-Refreshed-Token) when the one in use is over a day old, so an active person stays signed in. */
+export function storeRefreshedToken(token) { if (!COOKIE_MODE && token && localStorage.getItem(TOKEN)) localStorage.setItem(TOKEN, token); }
+
+// ---- Google sign-in uses PKCE: the page keeps a secret (the verifier) and gives the server only its SHA-256 (the challenge). The redirect brings back
+// a one-time code that is worthless without the verifier, so the code alone, wherever it leaks, cannot sign anyone in.
+const PKCE_KEY = "mdos_pkce";
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** Makes and remembers a verifier; returns the challenge to send to /api/google/start. */
+export async function newPkceChallenge() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  sessionStorage.setItem(PKCE_KEY, verifier);
+  return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+}
+/** The remembered verifier, once (it is removed as it is read). */
+export function takePkceVerifier() { const v = sessionStorage.getItem(PKCE_KEY) || ""; sessionStorage.removeItem(PKCE_KEY); return v; }
 /** Extra request settings for cookie mode (nothing in classic mode). */
 export const requestExtras = () => (COOKIE_MODE ? { credentials: "include", headers: { "X-CSRF-Token": readCookie("mdos_csrf") } } : { headers: {} });
 /** Sign-in / sign-up requests ask the server to answer with a cookie instead of a token. */

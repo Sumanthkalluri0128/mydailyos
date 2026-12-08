@@ -18,7 +18,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mydailyos-web/server/package-lock.json }
-      - run: npm ci || npm install   # lock file is refreshed the first time mongodb-memory-server is added
+      - run: npm ci   # strict on purpose: a lock file that is out of step with package.json must FAIL here, not be quietly repaired
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm test
         env: { JWT_SECRET: ci-secret-not-used-in-prod, NODE_ENV: test }
 
@@ -31,6 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mydailyos-web/client/package-lock.json }
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npx --yes stylelint@16 "src/**/*.css" --config .stylelintrc.json
@@ -44,7 +47,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: flexfit-mobile/package-lock.json }
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npx tsc --noEmit
+      - run: npx eslint .
       - run: npx jest --ci
       - run: node tools/auditA11y.mjs --check
 
@@ -63,6 +68,7 @@ jobs:
       - run: node tools/checkImportant.mjs
       - run: node tools/checkWriteValidation.mjs
       - run: node tools/i18n.js check
+      - run: node tools/checkToolTwins.mjs
 
   e2e-phone:
     name: Maestro flows (manual)

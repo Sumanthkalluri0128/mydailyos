@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { apiFetch } from "../config/api";
 import { API_URL } from "../config";
+import { useT } from "../i18n";
 
 // First-run screen: shows the details we already have (the name comes from the Google/Gmail account or sign-up)
 // as EDITABLE fields, so people confirm or change them instead of the app silently keeping them.
 export default function OnboardingPage({ profile, onDone }) {
+  const { t } = useT();
   const [form, setForm] = useState({
     name: profile?.name || "",
     age: profile?.age ?? "",
@@ -49,30 +51,30 @@ export default function OnboardingPage({ profile, onDone }) {
   return (
     <div className="onboarding">
       <form className="onboarding-card" onSubmit={save}>
-        <h2>Welcome to FlexFit 👋</h2>
-        <p className="onboarding-sub">Confirm your details. You can change any of them later in Profile.</p>
+        <h2>{t("ui.onboardingpage.welcome-to-flexfit")}</h2>
+        <p className="onboarding-sub">{t("ui.onboardingpage.confirm-your-details-you-can")}</p>
 
-        <label>Name
+        <label>{t("ui.onboardingpage.name")}
           <input value={form.name} onChange={set("name")} maxLength={100} autoFocus />
         </label>
         <div className="onboarding-row">
-          <label>Age
+          <label>{t("ui.onboardingpage.age")}
             <input type="number" min="1" max="120" value={form.age} onChange={set("age")} />
           </label>
-          <label>Sex
+          <label>{t("ui.onboardingpage.sex")}
             <select value={form.sex} onChange={set("sex")}>
-              <option value="">Prefer not to say</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
+              <option value="">{t("ui.onboardingpage.prefer-not-to-say")}</option>
+              <option value="male">{t("ui.onboardingpage.male")}</option>
+              <option value="female">{t("ui.onboardingpage.female")}</option>
+              <option value="other">{t("ui.onboardingpage.other")}</option>
             </select>
           </label>
         </div>
         <div className="onboarding-row">
-          <label>Height (cm)
+          <label>{t("ui.onboardingpage.height-cm")}
             <input type="number" min="50" max="250" value={form.heightCm} onChange={set("heightCm")} />
           </label>
-          <label>Weight (kg)
+          <label>{t("ui.onboardingpage.weight-kg")}
             <input type="number" min="1" max="700" step="0.1" value={form.currentWeightKg} onChange={set("currentWeightKg")} />
           </label>
         </div>

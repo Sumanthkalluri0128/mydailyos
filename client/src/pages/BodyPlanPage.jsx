@@ -11,6 +11,7 @@ import { getLocalDate } from "../utils/date";
 import { notify } from "../utils/notify";
 import { Section, Lines, TrainingSetup, Analysis } from "./TrainingSections";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useT } from "../i18n";
 
 const ICON = { lean: "🌿", athletic: "🏃", muscular: "🏋️", balanced: "🧘" };
 const TAPE_LABEL = { waist: "Waist", neck: "Neck", hips: "Hips", chest: "Chest", arm: "Upper arm", thigh: "Thigh" };
@@ -33,6 +34,7 @@ function Stat({ l, v }) {
 const prefsOf = (plan) => { const sp = plan && plan.training && plan.training.prefs; return sp ? { place: sp.place, level: sp.level, days: sp.days, minutes: sp.minutes, equipment: sp.equipment, limits: sp.limits, focus: sp.focus, weekdays: sp.weekdays || [] } : null; };
 
 export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed = null, startTab = null }) {
+  const { t } = useT();
   const [d, setD] = useState(seed);
   const [err, setErr] = useState("");
   const [pick, setPick] = useState(seed ? seed.chosen || "" : "");
@@ -61,8 +63,8 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
   if (!d) {
     return (
       <section className="bp">
-        {onBack && <button type="button" className="bp-back" onClick={onBack}>← Back</button>}
-        {err ? <p className="bp-err" role="alert">{err} <button type="button" className="bp-link" onClick={() => load()}>Try again</button></p> : <p className="bp-muted">Loading your body plan…</p>}
+        {onBack && <button type="button" className="bp-back" onClick={onBack}>{t("ui.bodyplanpage.back")}</button>}
+        {err ? <p className="bp-err" role="alert">{err} <button type="button" className="bp-link" onClick={() => load()}>{t("ui.bodyplanpage.try-again")}</button></p> : <p className="bp-muted">{t("ui.bodyplanpage.loading-your-body-plan")}</p>}
       </section>
     );
   }
@@ -95,11 +97,11 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
 
   return (
     <section className="bp">
-      {onBack && !embedded && <button type="button" className="bp-back" onClick={onBack}>← Back</button>}
-      {!embedded && <h1 className="bp-title">Body plan</h1>}
+      {onBack && !embedded && <button type="button" className="bp-back" onClick={onBack}>{t("ui.bodyplanpage.back")}</button>}
+      {!embedded && <h1 className="bp-title">{t("ui.bodyplanpage.body-plan")}</h1>}
 
       {/* Step 1: the goal. Four big buttons, one line of explanation for the chosen one. */}
-      <div className="bp-types" role="radiogroup" aria-label="Body goal">
+      <div className="bp-types" role="radiogroup" aria-label={t("ui.bodyplanpage.body-goal")}>
         {d.types.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={pick === t.id} className={`bp-type${pick === t.id ? " on" : ""}`} onClick={() => choose(t.id)}>
             <span className="bp-ic" aria-hidden="true">{ICON[t.id] || "🎯"}</span>
@@ -109,13 +111,13 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
       </div>
       {pick && <p className="bp-muted">{(d.types.find((t) => t.id === pick) || {}).blurb}</p>}
       {err && <p className="bp-err" role="alert">{err}</p>}
-      {!pick && <p className="bp-muted">Pick the body you are aiming for to see your plan.</p>}
+      {!pick && <p className="bp-muted">{t("ui.bodyplanpage.pick-the-body-you-are")}</p>}
 
       {pick && plan && !ready && (
         <div className="bp-card">
           <b>{plan.reason === "adult-only" ? "Adults only" : "A little more about you first"}</b>
           <p className="bp-muted">{plan.message}</p>
-          {plan.reason === "missing-profile" && <button type="button" className="bp-btn" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "profile" } }))}>Open my profile</button>}
+          {plan.reason === "missing-profile" && <button type="button" className="bp-btn" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "profile" } }))}>{t("ui.bodyplanpage.open-my-profile")}</button>}
         </div>
       )}
 
@@ -137,7 +139,7 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
           </div>
 
           {/* Step 3: four tabs. */}
-          <div className="bp-maintabs" role="tablist" aria-label="Body plan sections">
+          <div className="bp-maintabs" role="tablist" aria-label={t("ui.bodyplanpage.body-plan-sections")}>
             {TABS.map(([id, icon, label]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} className={`bp-mt${tab === id ? " on" : ""}`} onClick={() => setTab(id)}><span aria-hidden="true">{icon}</span>{label}</button>
             ))}
@@ -146,19 +148,19 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
           {tab === "eating" && (
             <>
               <div className="bp-card">
-                <h3 className="bp-h0">Eat this every day</h3>
+                <h3 className="bp-h0">{t("ui.bodyplanpage.eat-this-every-day")}</h3>
                 <div className="bp-stats">
                   <Stat l={`Protein (${plan.protein.gPerKg} g per kg)`} v={`${plan.macros.protein} g`} />
                   <Stat l="Carbs" v={`${plan.macros.carbs} g`} />
                   <Stat l={`Fat (${Math.round(plan.fatShare * 100)}% of calories)`} v={`${plan.macros.fat} g`} />
                   <Stat l="Fibre" v={`${plan.fiberG} g`} />
                 </div>
-                <p className="bp-muted">These are your base numbers. On Home they are resized to each day: earned activity adds carbs and fat, and protein stays the same.</p>
+                <p className="bp-muted">{t("ui.bodyplanpage.these-are-your-base-numbers")}</p>
                 <p className="bp-muted">Drink about {(plan.waterMl / 1000).toFixed(1)} L of water. Spread protein over 3 or 4 meals so it protects your muscle.</p>
               </div>
               <div className="bp-card">
-                <h3 className="bp-h0">Vitamins and minerals to watch</h3>
-                <p className="bp-muted">Your needs do not drop when you eat less, so these most often run short.</p>
+                <h3 className="bp-h0">{t("ui.bodyplanpage.vitamins-and-minerals-to-watch")}</h3>
+                <p className="bp-muted">{t("ui.bodyplanpage.your-needs-do-not-drop")}</p>
                 {plan.microPriority.map((m) => <p key={m.id} className="bp-micro"><b>{m.label}</b><br /><span className="bp-muted">{m.why}. Try: {m.foods}.</span></p>)}
               </div>
             </>
@@ -167,16 +169,16 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
           {tab === "me" && (
             <>
               <div className="bp-card">
-                <h3 className="bp-h0">How do you train?</h3>
+                <h3 className="bp-h0">{t("ui.bodyplanpage.how-do-you-train")}</h3>
                 <TrainingSetup options={d.trainingOptions} prefs={prefs} serverPrefs={plan.training.prefs} onChange={changePrefs} />
-                <p className="bp-muted">Your plan updates as you tap. Press “Use this plan” above to keep it, then open Today.</p>
+                <p className="bp-muted">{t("ui.bodyplanpage.your-plan-updates-as-you")}</p>
               </div>
               <div className="bp-card">
-                <h3 className="bp-h0">Measurements</h3>
+                <h3 className="bp-h0">{t("ui.bodyplanpage.measurements")}</h3>
                 <Lines items={plan.shape} />
                 {plan.tape.length > 0 && (
                   <div className="bp-tape">
-                    <p className="bp-muted">Add tape measurements (cm). More readings make the plan more exact.</p>
+                    <p className="bp-muted">{t("ui.bodyplanpage.add-tape-measurements-cm-more")}</p>
                     {plan.tape.map((m) => (
                       <label key={m.type} className="bp-field">
                         <span>{TAPE_LABEL[m.type] || m.type} (cm)</span>
@@ -192,8 +194,8 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
 
           {tab === "more" && (
             <>
-              <Section title="Your body analysis"><Analysis a={plan.analysis} /></Section>
-              <Section title="Where this plan comes from">
+              <Section title={t("ui.bodyplanpage.your-body-analysis")}><Analysis a={plan.analysis} /></Section>
+              <Section title={t("ui.bodyplanpage.where-this-plan-comes-from")}>
                 <Lines items={[
                   "Calories and pace: your height, weight, age and sex through the Mifflin-St Jeor energy equation, with a safe floor and a loss pace capped near 1 percent of body weight a week.",
                   "Body fat: the US Navy tape method when you add waist and neck (and hips), otherwise the Deurenberg estimate from BMI, age and sex. Both can be off by a few points.",
@@ -204,15 +206,15 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
                   "This is general guidance, not medical advice or a diagnosis. If something hurts, or you have a health condition, check with a doctor or physiotherapist.",
                 ]} />
               </Section>
-              <Section title="About this plan">
+              <Section title={t("ui.bodyplanpage.about-this-plan")}>
                 <div className="bp-stats">
                   <Stat l="Healthy range" v={`${plan.goal.bodyFatBand[0]} to ${plan.goal.bodyFatBand[1]}%`} />
                   {plan.mode === "lose" && <Stat l="Pace" v={`${plan.goal.weeklyPaceKg} kg / week`} />}
                 </div>
                 {plan.notes.map((n, i) => <p key={i} className="bp-muted">{n}</p>)}
               </Section>
-              {plan.checkpoints.length > 0 && <Section title="Checkpoints"><Lines items={plan.checkpoints.map((c) => `Week ${c.week}: about ${c.weightKg} kg. ${c.check}`)} /></Section>}
-              <p className="bp-muted">Targets are estimates to start from, not medical advice. If you have a health condition, are pregnant or breastfeeding, check with your doctor.</p>
+              {plan.checkpoints.length > 0 && <Section title={t("ui.bodyplanpage.checkpoints")}><Lines items={plan.checkpoints.map((c) => `Week ${c.week}: about ${c.weightKg} kg. ${c.check}`)} /></Section>}
+              <p className="bp-muted">{t("ui.bodyplanpage.targets-are-estimates-to-start")}</p>
             </>
           )}
         </>

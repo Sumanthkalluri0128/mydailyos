@@ -11,6 +11,7 @@ import { getLocalDate } from "../utils/date";
 import { notify } from "../utils/notify";
 import WeightReveal from "../components/WeightReveal";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useT } from "../i18n";
 
 function parseDate(value) {
   const [y, m, d] = String(value).split("-").map(Number);
@@ -146,6 +147,7 @@ function TrendChart({ data, metric, label, unit = "", decimals = 0 }) {
 }
 
 function ProgressPage({ onBack }) {
+  const { t } = useT();
   const today = getLocalDate();
   const [mode, setMode] = usePersistedChoice("progress-mode", "week", ["day", "week", "month", "year"]);
   const [anchor, setAnchor] = useState(today);
@@ -286,10 +288,10 @@ function ProgressPage({ onBack }) {
       <div className="page-heading-row">
         <div>
           <p className="eyebrow">Progress & history</p>
-          <div className="bd-head"><h2>See your journey clearly 📈</h2><Buddy who="gojo" scene="chart" size={76} says="Look at you go!" /></div>
-          <p>Choose Day, Week, Month or Year. The date range automatically follows your selection.</p>
+          <div className="bd-head"><h2>{t("ui.progresspage.see-your-journey-clearly")}</h2><Buddy who="frost" scene="chart" size={76} says="Look at you go!" /></div>
+          <p>{t("ui.progresspage.choose-day-week-month-or")}</p>
         </div>
-        <button className="secondary-button" onClick={onBack}>← Dashboard</button>
+        <button className="secondary-button" onClick={onBack}>{t("ui.progresspage.dashboard")}</button>
       </div>
 
       <OverDayCard />
@@ -305,12 +307,12 @@ function ProgressPage({ onBack }) {
         </div>
 
         <div className="period-navigation">
-          <button className="period-nav-button" disabled={mode === 'custom'} onClick={() => navigatePeriod(-1)} aria-label="Previous period">‹</button>
+          <button className="period-nav-button" disabled={mode === 'custom'} onClick={() => navigatePeriod(-1)} aria-label={t("ui.progresspage.previous-period")}>‹</button>
           <div className="period-current">
-            <button className="period-today-button" onClick={goToday}>Today</button>
+            <button className="period-today-button" onClick={goToday}>{t("ui.progresspage.today")}</button>
             <strong>{rangeLabel(mode, from, to)}</strong>
           </div>
-          <button className="period-nav-button" disabled={mode === 'custom'} onClick={() => navigatePeriod(1)} aria-label="Next period">›</button>
+          <button className="period-nav-button" disabled={mode === 'custom'} onClick={() => navigatePeriod(1)} aria-label={t("ui.progresspage.next-period")}>›</button>
         </div>
 
         {mode === "custom" ? (
@@ -323,24 +325,24 @@ function ProgressPage({ onBack }) {
             </div>
             <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
             <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-            <button className="primary-button" onClick={applyCustom}>Apply range</button>
+            <button className="primary-button" onClick={applyCustom}>{t("ui.progresspage.apply-range")}</button>
           </div>
         ) : (
           <div className="selected-period-info">
-            <span>Selected date</span>
-            <input aria-label="Anchor date" type="date" value={anchor} onChange={(e) => setAnchor(e.target.value)} />
+            <span>{t("ui.progresspage.selected-date")}</span>
+            <input aria-label={t("ui.progresspage.anchor-date")} type="date" value={anchor} onChange={(e) => setAnchor(e.target.value)} />
             <span className="muted-pill">{from} → {to}</span>
           </div>
         )}
       </section>
 
-      {loading ? <div className="card progress-empty">Loading your complete history…</div> : (
+      {loading ? <div className="card progress-empty">{t("ui.progresspage.loading-your-complete-history")}</div> : (
         <>
           <section className="stats-grid progress-summary-grid">
-            <div className="card"><span className="card-icon">⚖️</span><p>Weight</p><h3>{selectedDay?.weightKg != null ? <WeightReveal compact reaction={false} text={Number(selectedDay.weightKg).toFixed(1)} /> : "—"}<small> kg</small></h3><div className="card-description">Latest recorded weight for the selected date.</div></div>
-            <div className="card"><span className="card-icon">🍽️</span><p>Avg calories/day</p><h3>{Math.round(averages.calories)}<small> kcal</small></h3><div className="card-description">{Math.round(totals.calories || 0)} kcal across this period.</div></div>
-            <div className="card"><span className="card-icon">💧</span><p>Avg water/day</p><h3>{(averages.water / 1000).toFixed(1)}<small> L</small></h3><div className="card-description">{((totals.waterMl || 0) / 1000).toFixed(1)} L recorded.</div></div>
-            <div className="card"><span className="card-icon">🏃</span><p>Exercise</p><h3>{Math.round(totals.exerciseMinutes || 0)}<small> min</small></h3><div className="card-description">{Math.round(totals.caloriesBurned || 0)} kcal burned.</div></div>
+            <div className="card"><span className="card-icon">⚖️</span><p>{t("ui.progresspage.weight")}</p><h3>{selectedDay?.weightKg != null ? <WeightReveal compact reaction={false} text={Number(selectedDay.weightKg).toFixed(1)} /> : "—"}<small> {t("ui.progresspage.kg")}</small></h3><div className="card-description">{t("ui.progresspage.latest-recorded-weight-for-the")}</div></div>
+            <div className="card"><span className="card-icon">🍽️</span><p>{t("ui.progresspage.avg-calories-day")}</p><h3>{Math.round(averages.calories)}<small> {t("ui.progresspage.kcal")}</small></h3><div className="card-description">{Math.round(totals.calories || 0)} kcal across this period.</div></div>
+            <div className="card"><span className="card-icon">💧</span><p>{t("ui.progresspage.avg-water-day")}</p><h3>{(averages.water / 1000).toFixed(1)}<small> L</small></h3><div className="card-description">{((totals.waterMl || 0) / 1000).toFixed(1)} L recorded.</div></div>
+            <div className="card"><span className="card-icon">🏃</span><p>{t("ui.progresspage.exercise")}</p><h3>{Math.round(totals.exerciseMinutes || 0)}<small> {t("ui.progresspage.min")}</small></h3><div className="card-description">{Math.round(totals.caloriesBurned || 0)} kcal burned.</div></div>
           </section>
 
           <section className="progress-charts-grid">
@@ -353,7 +355,7 @@ function ProgressPage({ onBack }) {
           </section>
 
           <section className="card daily-timeline-card">
-            <div className="section-heading"><div><h3>Daily tracking</h3><p>Tap a day to see every food, exercise, water, weight, task and habit entry.</p></div><span className="muted-pill">{days.length} days</span></div>
+            <div className="section-heading"><div><h3>{t("ui.progresspage.daily-tracking")}</h3><p>{t("ui.progresspage.tap-a-day-to-see")}</p></div><span className="muted-pill">{days.length} days</span></div>
             <div className="daily-day-picker">
               {days.map((day) => (
                 <button key={day.date} className={`daily-day-chip ${selectedDate === day.date ? "active" : ""}`} onClick={() => { setSelectedDate(day.date); setAnchor(day.date); }}>
@@ -363,21 +365,21 @@ function ProgressPage({ onBack }) {
               ))}
             </div>
             <div className="daily-table-wrap">
-              <table className="daily-table"><thead><tr><th>Date</th><th>Weight</th><th>Calories</th><th>Protein</th><th>Water</th><th>Exercise</th><th>Tasks</th><th>Habits</th></tr></thead>
+              <table className="daily-table"><thead><tr><th>{t("ui.progresspage.date")}</th><th>{t("ui.progresspage.weight")}</th><th>{t("ui.progresspage.calories")}</th><th>{t("ui.progresspage.protein")}</th><th>{t("ui.progresspage.water")}</th><th>{t("ui.progresspage.exercise")}</th><th>{t("ui.progresspage.tasks")}</th><th>{t("ui.progresspage.habits")}</th></tr></thead>
                 <tbody>{days.slice().reverse().map((day) => <tr key={day.date} className={selectedDate === day.date ? 'selected' : ''} onClick={() => { setSelectedDate(day.date); setAnchor(day.date); }}><td>{fullDate(day.date)}</td><td>{day.weightKg == null ? '—' : <WeightReveal compact reaction={false} text={`${Number(day.weightKg).toFixed(1)} kg`} />}</td><td>{Math.round(day.calories)} kcal</td><td>{Number(day.protein).toFixed(1)} g</td><td>{(day.waterMl / 1000).toFixed(1)} L</td><td>{Math.round(day.exerciseMinutes)} min</td><td>{day.tasksCompleted}/{day.tasksTotal}</td><td>{day.habitsCompleted}</td></tr>)}</tbody>
               </table>
             </div>
           </section>
 
           <section className="card history-details-card">
-            <div className="section-heading"><div><h3>Full history for {fullDate(selectedDate)}</h3><p>Everything recorded on this exact day.</p></div>{detailsLoading && <span className="loading-label">Loading…</span>}</div>
+            <div className="section-heading"><div><h3>Full history for {fullDate(selectedDate)}</h3><p>{t("ui.progresspage.everything-recorded-on-this-exact")}</p></div>{detailsLoading && <span className="loading-label">{t("ui.progresspage.loading")}</span>}</div>
             <div className="history-detail-grid">
-              <div className="history-detail-block"><h4>🍽️ Food & calories</h4>{mealCalories.length ? mealCalories.map((log) => <div className="history-row" key={log._id}><div><strong>{log.foodName}</strong><span>{log.mealType} · {log.consumedQuantity} {log.servingUnit}</span></div><b>{Math.round(log.nutritionTotal?.calories || 0)} kcal</b></div>) : <p className="muted">No food logged.</p>}</div>
-              <div className="history-detail-block"><h4>🏃 Exercise</h4>{activities.length ? activities.map((log) => <div className="history-row" key={log._id}><div><strong>{log.activityName}</strong><span>{log.durationMinutes} min · {log.category}</span></div><b>{Math.round(log.caloriesBurned || 0)} kcal</b></div>) : <p className="muted">No exercise logged.</p>}</div>
-              <div className="history-detail-block"><h4>💧 Water</h4>{waterLogs.length ? waterLogs.map((log) => <div className="history-row" key={log._id}><div><strong>{log.amountMl} ml</strong><span>{log.notes || 'Water intake'}</span></div></div>) : <p className="muted">No water logged.</p>}</div>
-              <div className="history-detail-block"><h4>⚖️ Weight</h4>{weights.length ? weights.map((log) => <div className="history-row" key={log._id}><div><strong><WeightReveal compact reaction={false} text={`${Number(log.weightKg).toFixed(1)} kg`} /></strong><span>{log.scaleName && log.scaleName !== 'My scale' ? `${log.scaleName} · ` : ''}{log.notes || 'Weight entry'}</span></div></div>) : <p className="muted">No weight entry.</p>}</div>
-              <div className="history-detail-block"><h4>✅ Tasks</h4>{tasks.length ? tasks.map((task) => <div className="history-row" key={task._id}><div><strong>{task.title}</strong><span>{task.priority} · {task.time || 'No time'}</span></div><b>{task.completed ? 'Done' : 'Open'}</b></div>) : <p className="muted">No tasks.</p>}</div>
-              <div className="history-detail-block"><h4>🔥 Habits</h4>{habitLogs.length ? habitLogs.map((log) => <div className="history-row" key={log._id}><div><strong>{log.habitName}</strong><span>{log.completedValue}/{log.target} {log.unit}</span></div><b>{log.completed ? 'Done' : 'Open'}</b></div>) : <p className="muted">No habit logs.</p>}</div>
+              <div className="history-detail-block"><h4>🍽️ Food & calories</h4>{mealCalories.length ? mealCalories.map((log) => <div className="history-row" key={log._id}><div><strong>{log.foodName}</strong><span>{log.mealType} · {log.consumedQuantity} {log.servingUnit}</span></div><b>{Math.round(log.nutritionTotal?.calories || 0)} kcal</b></div>) : <p className="muted">{t("ui.progresspage.no-food-logged")}</p>}</div>
+              <div className="history-detail-block"><h4>{t("ui.progresspage.exercise-2")}</h4>{activities.length ? activities.map((log) => <div className="history-row" key={log._id}><div><strong>{log.activityName}</strong><span>{log.durationMinutes} min · {log.category}</span></div><b>{Math.round(log.caloriesBurned || 0)} kcal</b></div>) : <p className="muted">{t("ui.progresspage.no-exercise-logged")}</p>}</div>
+              <div className="history-detail-block"><h4>{t("ui.progresspage.water-2")}</h4>{waterLogs.length ? waterLogs.map((log) => <div className="history-row" key={log._id}><div><strong>{log.amountMl} ml</strong><span>{log.notes || 'Water intake'}</span></div></div>) : <p className="muted">{t("ui.progresspage.no-water-logged")}</p>}</div>
+              <div className="history-detail-block"><h4>{t("ui.progresspage.weight-2")}</h4>{weights.length ? weights.map((log) => <div className="history-row" key={log._id}><div><strong><WeightReveal compact reaction={false} text={`${Number(log.weightKg).toFixed(1)} kg`} /></strong><span>{log.scaleName && log.scaleName !== 'My scale' ? `${log.scaleName} · ` : ''}{log.notes || 'Weight entry'}</span></div></div>) : <p className="muted">{t("ui.progresspage.no-weight-entry")}</p>}</div>
+              <div className="history-detail-block"><h4>{t("ui.progresspage.tasks-2")}</h4>{tasks.length ? tasks.map((task) => <div className="history-row" key={task._id}><div><strong>{task.title}</strong><span>{task.priority} · {task.time || 'No time'}</span></div><b>{task.completed ? 'Done' : 'Open'}</b></div>) : <p className="muted">{t("ui.progresspage.no-tasks")}</p>}</div>
+              <div className="history-detail-block"><h4>{t("ui.progresspage.habits-2")}</h4>{habitLogs.length ? habitLogs.map((log) => <div className="history-row" key={log._id}><div><strong>{log.habitName}</strong><span>{log.completedValue}/{log.target} {log.unit}</span></div><b>{log.completed ? 'Done' : 'Open'}</b></div>) : <p className="muted">{t("ui.progresspage.no-habit-logs")}</p>}</div>
             </div>
           </section>
         </>

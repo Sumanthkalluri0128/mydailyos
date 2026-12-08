@@ -3,8 +3,8 @@ const assert = require('node:assert');
 const { sanitizeTour, mergeTour } = require('../lib/tourState');
 
 test('sanitize keeps only known keys and short strings', () => {
-  const t = sanitizeTour({ goal: 'lose', coach: 'zoro<script>', status: 'active', index: 99, done: ['water', 5, 'x'.repeat(100)], evil: 'x', events: 'nope' });
-  assert.equal(t.goal, 'lose'); assert.equal(t.coach, 'zoroscript'); assert.equal(t.index, 20);
+  const t = sanitizeTour({ goal: 'lose', coach: 'moss<script>', status: 'active', index: 99, done: ['water', 5, 'x'.repeat(100)], evil: 'x', events: 'nope' });
+  assert.equal(t.goal, 'lose'); assert.equal(t.coach, 'mossscript'); assert.equal(t.index, 20);
   assert.deepEqual(t.done, ['water']); assert.deepEqual(t.events, []); assert.equal(t.evil, undefined);
   assert.equal(sanitizeTour({ goal: 'x', status: 'y' }).goal, ''); assert.equal(sanitizeTour({ status: 'y' }).status, 'idle');
 });

@@ -24,7 +24,7 @@ test.before(async () => {
   const { createApp } = require('../app');
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  token = (await call('POST', '/api/auth/signup', { body: { name: 'Ov', email: 'ov@test.dev', password: 'password123' } })).token;
+  token = (await call('POST', '/api/auth/signup', { body: { name: 'Ov', email: 'ov@test.dev', password: 'password123', ageConfirmed: true } })).token;
 });
 test.after(async () => { if (skip) return; await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await new Promise((r) => server.close(r)); await dbHelper.stop(); });
 

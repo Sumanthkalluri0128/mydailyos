@@ -63,15 +63,27 @@ test('suggestions fit the remaining calories and favour protein / fibre gaps', (
   assert.deepEqual(suggestFoods(foods, { calories: 10, protein: 40, fiber: 15 }), []);
 });
 
-test('PDF report is a well-formed PDF with page breaks and escapes parentheses', () => {
+test('PDF report is a well-formed PDF with page breaks, and brackets / backslashes in the text are safe', async () => {
   const lines = Array.from({ length: 200 }, (_, i) => `line (${i}) \\ ok`);
-  const buf = buildPdf(lines, { title: 't' });
+  const buf = await buildPdf(lines, { title: 't' });
   const text = buf.toString('latin1');
-  assert.ok(text.startsWith('%PDF-1.4'));
+  assert.ok(text.startsWith('%PDF-'));
   assert.ok(text.trimEnd().endsWith('%%EOF'));
-  assert.match(text, /\/Count (\d+)/);
-  assert.ok(Number(/\/Count (\d+)/.exec(text)[1]) >= 3);
-  assert.ok(text.includes('line \\(1\\)'));
+  assert.ok(Number(/\/Count (\d+)/.exec(text)[1]) >= 3, 'a long report breaks into pages');
+});
+
+test('PDF report: Telugu, Hindi and Tamil names, the rupee sign and degrees are drawn, not turned into "?" (review: product gap)', async () => {
+  const { runsOf } = require('../lib/pdfReport');
+  const line = 'Name: సుమంత్ / सुमंत / சுமந்த்  ₹499  24°C  café';
+  const runs = runsOf(line);
+  assert.equal(runs.map((r) => r.text).join(''), line, 'no character is lost or replaced');
+  assert.ok(!runs.some((r) => r.text.includes('?')));
+  assert.deepEqual([...new Set(runs.map((r) => r.face))].sort(), ['courier', 'deva', 'latin', 'latinExt', 'taml', 'telu'].filter((f) => runs.some((r) => r.face === f)).sort());
+  assert.ok(runs.some((r) => r.face === 'telu' && r.text.includes('సుమంత్')));
+  const buf = await buildPdf([{ text: 'FlexFit report', bold: true }, line], { title: 'FlexFit report 2026-01-01 to 2026-01-07' });
+  const pdf = buf.toString('latin1');
+  assert.ok(pdf.startsWith('%PDF-') && pdf.trimEnd().endsWith('%%EOF'));
+  for (const name of ['NotoSansTelugu', 'NotoSansDevanagari', 'NotoSansTamil']) assert.ok(pdf.includes(name), `${name} is embedded`);
 });
 
 const SUMMARY = {

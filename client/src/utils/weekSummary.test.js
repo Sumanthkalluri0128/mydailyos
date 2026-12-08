@@ -4,8 +4,8 @@ import { weekSummary } from "./weekSummary.js";
 
 const tips = [{ id: "a", icon: "💧", title: "Drink more water", detail: "Add a glass after lunch." }, { id: "b", icon: "🥬", title: "More veg", detail: "x" }, { id: "c", icon: "🚶", title: "Walk", detail: "y" }];
 test("three kind sections from the coach numbers", () => {
-  const s = weekSummary({ review: { headline: "Solid week", score: 72, loggedDays: 5, avgProtein: 96.4 }, tips, challenge: { defeated: true }, bossName: "Zoro" });
-  assert.deepEqual(s.well, ["You logged 5 of 7 days.", "Protein averaged 96 g a day.", "You beat Zoro this week."]);
+  const s = weekSummary({ review: { headline: "Solid week", score: 72, loggedDays: 5, avgProtein: 96.4 }, tips, challenge: { defeated: true }, bossName: "Moss" });
+  assert.deepEqual(s.well, ["You logged 5 of 7 days.", "Protein averaged 96 g a day.", "You beat Moss this week."]);
   assert.deepEqual(s.change.map((c) => c.id), ["a", "b"]);
   assert.equal(s.next.id, "a");
   assert.equal(s.next.detail, "Add a glass after lunch.");

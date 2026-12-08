@@ -7,8 +7,10 @@ import { apiFetch } from "../config/api";
 import { useEffect, useState } from "react";
 import { getLocalDate } from "../utils/date";
 import { API_URL } from "../config";
+import { useT } from "../i18n";
 
 function HabitPage({ onBack }) {
+  const { t } = useT();
   const today = getLocalDate();
 
   const [habits, setHabits] = useState([]);
@@ -296,13 +298,13 @@ const [habitStats, setHabitStats] = useState({});
             className="secondary-button"
             onClick={onBack}
           >
-            ← Back
+            {t("ui.habitpage.back")}
           </button>
 
-          <div className="bd-head"><h1>Habits</h1><Buddy scene="habit" size={76} says="Keep the streak!" /></div>
+          <div className="bd-head"><h1>{t("ui.habitpage.habits")}</h1><Buddy scene="habit" size={76} says="Keep the streak!" /></div>
 
           <p>
-            Build consistency one day at a time.
+            {t("ui.habitpage.build-consistency-one-day-at")}
           </p>
         </div>
 
@@ -321,45 +323,45 @@ const [habitStats, setHabitStats] = useState({});
 
         <div className="card">
 
-          <h2>Add Habit</h2>
+          <h2>{t("ui.habitpage.add-habit")}</h2>
 
           <form onSubmit={handleSubmit}>
 
-            <label>Habit Name</label>
+            <label>{t("ui.habitpage.habit-name")}</label>
 
             <input
               type="text"
               name="name"
-              placeholder="Example: Drink Water"
+              placeholder={t("ui.habitpage.example-drink-water")}
               value={form.name}
               onChange={handleChange}
             />
 
 
-            <label>Description</label>
+            <label>{t("ui.habitpage.description")}</label>
 
             <textarea
               name="description"
-              placeholder="Describe your habit"
+              placeholder={t("ui.habitpage.describe-your-habit")}
               value={form.description}
               onChange={handleChange}
             />
 
 
-            <label>Anchor (optional)</label>
+            <label>{t("ui.habitpage.anchor-optional")}</label>
 
             <input
               type="text"
               name="anchorText"
               maxLength={80}
-              placeholder="After… e.g. brushing my teeth"
+              placeholder={t("ui.habitpage.after-e-g-brushing-my")}
               value={form.anchorText}
               onChange={handleChange}
             />
-            <label>Remind me at (optional, the phone app follows your quiet hours and daily limit)</label>
+            <label>{t("ui.habitpage.remind-me-at-optional-the")}</label>
             <input type="time" name="anchorTime" value={form.anchorTime} onChange={handleChange} />
 
-            <label>Category</label>
+            <label>{t("ui.habitpage.category")}</label>
 
             <select
               name="category"
@@ -367,32 +369,32 @@ const [habitStats, setHabitStats] = useState({});
               onChange={handleChange}
             >
               <option value="General">
-                General
+                {t("ui.habitpage.general")}
               </option>
 
               <option value="Health">
-                Health
+                {t("ui.habitpage.health")}
               </option>
 
               <option value="Fitness">
-                Fitness
+                {t("ui.habitpage.fitness")}
               </option>
 
               <option value="Learning">
-                Learning
+                {t("ui.habitpage.learning")}
               </option>
 
               <option value="Work">
-                Work
+                {t("ui.habitpage.work")}
               </option>
 
               <option value="Personal">
-                Personal
+                {t("ui.habitpage.personal")}
               </option>
             </select>
 
 
-            <label>Frequency</label>
+            <label>{t("ui.habitpage.frequency")}</label>
 
             <select
               name="frequency"
@@ -400,20 +402,20 @@ const [habitStats, setHabitStats] = useState({});
               onChange={handleChange}
             >
               <option value="daily">
-                Daily
+                {t("ui.habitpage.daily")}
               </option>
 
               <option value="weekdays">
-                Weekdays
+                {t("ui.habitpage.weekdays")}
               </option>
 
               <option value="weekly">
-                Weekly
+                {t("ui.habitpage.weekly")}
               </option>
             </select>
 
 
-            <label>Target</label>
+            <label>{t("ui.habitpage.target")}</label>
 
             <input
               type="number"
@@ -425,22 +427,22 @@ const [habitStats, setHabitStats] = useState({});
             />
 
 
-            <label>Unit</label>
+            <label>{t("ui.habitpage.unit")}</label>
 
             <input
               type="text"
               name="unit"
-              placeholder="times / liters / minutes"
+              placeholder={t("ui.habitpage.times-liters-minutes")}
               value={form.unit}
               onChange={handleChange}
             />
 
 
-            <label>Notes</label>
+            <label>{t("ui.habitpage.notes")}</label>
 
             <textarea
               name="notes"
-              placeholder="Optional notes"
+              placeholder={t("ui.habitpage.optional-notes")}
               value={form.notes}
               onChange={handleChange}
             />
@@ -470,7 +472,7 @@ const [habitStats, setHabitStats] = useState({});
           <div className="section-header">
 
             <div>
-              <h2>Today's Habits</h2>
+              <h2>{t("ui.habitpage.today-s-habits")}</h2>
 
               <p>
                 {today}
@@ -482,7 +484,7 @@ const [habitStats, setHabitStats] = useState({});
 
           {habits.length === 0 ? (
 
-            <BuddyEmpty scene="sad" size={96} title="No habits yet">Create one above and I will cheer every check-in.</BuddyEmpty>
+            <BuddyEmpty scene="sad" size={96} title={t("ui.habitpage.no-habits-yet")}>{t("ui.habitpage.create-one-above-and-i")}</BuddyEmpty>
 
           ) : (
 
@@ -546,7 +548,7 @@ const [habitStats, setHabitStats] = useState({});
 
                       <button
                         className="delete-log-button"
-                        aria-label="Delete habit"
+                        aria-label={t("ui.habitpage.delete-habit")}
                         onClick={() =>
                           deleteHabit(
                             habit._id
@@ -627,7 +629,7 @@ const [habitStats, setHabitStats] = useState({});
                           )
                         }
                       >
-                        ✓ Complete
+                        {t("ui.habitpage.complete")}
                       </button>
 
                     </div>

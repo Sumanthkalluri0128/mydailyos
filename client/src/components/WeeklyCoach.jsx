@@ -8,7 +8,7 @@ import { TreatCard, DietBreak, coachLearn } from "./CoachCards";
 import { useCoachTone } from "../utils/coachTone";
 import { weekSummary } from "../utils/weekSummary";
 
-const NAMES = { zoro: "Zoro", naruto: "Naruto", luffy: "Luffy", jinwoo: "Jin-Woo", goku: "Goku", gojo: "Gojo" };
+const NAMES = { moss: "Moss", sunny: "Sunny", chomp: "Chomp", nova: "Nova", blaze: "Blaze", frost: "Frost" };
 
 // Weekly review, "what to change" tips and the boss-fight challenge — all computed on the server (/api/progress/coach).
 export default function WeeklyCoach() {

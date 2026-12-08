@@ -15,6 +15,7 @@ import AutoPlanPanel from "../components/AutoPlanPanel";
 import IntakeBanner from "../components/IntakeBanner";
 import SenseiChat from "../components/SenseiChat";
 import "../components/sensei.css";
+import { useT } from "../i18n";
 
 const MEALS = [["breakfast", "🌅", "Breakfast"], ["lunch", "☀️", "Lunch"], ["dinner", "🌙", "Dinner"], ["snacks", "🍎", "Snacks"]];
 const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -24,6 +25,7 @@ const mondayOf = (s) => addDays(s, -((parse(s).getUTCDay() + 6) % 7));
 const dayLabel = (s) => parse(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 export default function PlannerPage({ onBack, goTo }) {
+  const { t } = useT();
   const today = getLocalDate();
   const [start, setStart] = useState(mondayOf(today));
   const [view, setView] = useState(null);
@@ -211,9 +213,9 @@ export default function PlannerPage({ onBack, goTo }) {
     <div className="planner-page">
       <div className="food-logger-header">
         <div>
-          <button className="secondary-button" onClick={onBack}>← Back</button>
-          <div className="bd-head"><h1>Meal planner</h1><Buddy scene="plan" size={76} says="Plan the week!" /></div>
-          <p>Plan the week, log with one tap, and get a shopping list.</p>
+          <button className="secondary-button" onClick={onBack}>{t("ui.plannerpage.back")}</button>
+          <div className="bd-head"><h1>{t("ui.plannerpage.meal-planner")}</h1><Buddy scene="plan" size={76} says="Plan the week!" /></div>
+          <p>{t("ui.plannerpage.plan-the-week-log-with")}</p>
           <p className="planner-updated" aria-live="polite">
             {updatedAt ? `Last updated ${new Date(updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Loading…"}{" "}
             <button type="button" className="secondary-button" disabled={refreshing} onClick={async () => { setRefreshing(true); try { await load(); } finally { setRefreshing(false); } }}>{refreshing ? "Refreshing…" : "↻ Refresh"}</button>
@@ -224,16 +226,16 @@ export default function PlannerPage({ onBack, goTo }) {
       <IntakeBanner />
 
       <div className="planner-toolbar large-card">
-        <button className="secondary-button" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week">‹</button>
+        <button className="secondary-button" onClick={() => setStart(addDays(start, -7))} aria-label={t("ui.plannerpage.previous-week")}>‹</button>
         <strong>{dayLabel(start)} – {dayLabel(end)}</strong>
-        <button className="secondary-button" onClick={() => setStart(addDays(start, 7))} aria-label="Next week">›</button>
-        <button className="secondary-button" onClick={() => setStart(mondayOf(today))}>This week</button>
-        <button className="secondary-button" onClick={copyWeek}>Copy last week</button>
-        <button className="primary-button" data-tour="planner-plan" onClick={() => setAuto(!auto)}>✨ Plan my week</button>
-        <button className="secondary-button" onClick={() => openShopping()}>🛒 Shopping list</button>
-        <button className="secondary-button" onClick={() => (tpls ? setTpls(null) : loadTemplates())}>📑 Templates</button>
-        <button className="secondary-button" onClick={clearWeek}>🗑️ Clear week</button>
-        {goTo && <button className="secondary-button" onClick={() => goTo("recipes")}>🍲 Recipes</button>}
+        <button className="secondary-button" onClick={() => setStart(addDays(start, 7))} aria-label={t("ui.plannerpage.next-week")}>›</button>
+        <button className="secondary-button" onClick={() => setStart(mondayOf(today))}>{t("ui.plannerpage.this-week")}</button>
+        <button className="secondary-button" onClick={copyWeek}>{t("ui.plannerpage.copy-last-week")}</button>
+        <button className="primary-button" data-tour="planner-plan" onClick={() => setAuto(!auto)}>{t("ui.plannerpage.plan-my-week")}</button>
+        <button className="secondary-button" onClick={() => openShopping()}>{t("ui.plannerpage.shopping-list")}</button>
+        <button className="secondary-button" onClick={() => (tpls ? setTpls(null) : loadTemplates())}>{t("ui.plannerpage.templates")}</button>
+        <button className="secondary-button" onClick={clearWeek}>{t("ui.plannerpage.clear-week")}</button>
+        {goTo && <button className="secondary-button" onClick={() => goTo("recipes")}>{t("ui.plannerpage.recipes")}</button>}
       </div>
 
       {view?.ctx?.sensei && !auto && !improve && (!view.ctx.sensei.setupDone || view.ctx.sensei.improve > 0) && (
@@ -242,23 +244,23 @@ export default function PlannerPage({ onBack, goTo }) {
           <button className="secondary-button" onClick={() => setImprove(true)}>{view.ctx.sensei.setupDone ? "Improve my plan" : "Start"}</button></div>
       )}
       {improve && <SenseiChat onClose={() => { setImprove(false); load(); }} onDone={() => { setImprove(false); setAuto(true); load(); }} />}
-      {view?.ctx?.safety?.flagged && <div className="ib is-hot" role="note"><span className="ib-ic" aria-hidden="true">🩺</span><div><b>Please check with a doctor or dietitian</b><p>{view.ctx.safety.note}</p></div></div>}
+      {view?.ctx?.safety?.flagged && <div className="ib is-hot" role="note"><span className="ib-ic" aria-hidden="true">🩺</span><div><b>{t("ui.plannerpage.please-check-with-a-doctor")}</b><p>{view.ctx.safety.note}</p></div></div>}
       {auto && <AutoPlanPanel from={start} to={end} onClose={() => setAuto(false)} onSaved={(o) => { load(); if (o?.shop) setTimeout(() => openShopping(true), 400); }} />}
       {tpls && (
-        <div className="large-card shopping-list"><div className="section-header"><div><h2>📑 Week templates</h2><p>Save this week as a template, or load one onto this week.</p></div><button className="secondary-button" onClick={saveTemplate}>Save this week</button></div>
-          {!tpls.length && <p className="card-description">No templates yet.</p>}
+        <div className="large-card shopping-list"><div className="section-header"><div><h2>{t("ui.plannerpage.week-templates")}</h2><p>{t("ui.plannerpage.save-this-week-as-a")}</p></div><button className="secondary-button" onClick={saveTemplate}>{t("ui.plannerpage.save-this-week")}</button></div>
+          {!tpls.length && <p className="card-description">{t("ui.plannerpage.no-templates-yet")}</p>}
           {tpls.map((t) => <div key={t.id} className="shop-row"><span>{t.name}<small> · {t.days} day{t.days === 1 ? "" : "s"} · about {t.kcalPerDay} kcal a day</small></span><span><button className="link-button" onClick={() => applyTemplate(t, false)}>Load into empty meals</button> <button className="link-button" onClick={() => applyTemplate(t, true)}>Replace this week</button> <button className="link-button" onClick={() => deleteTemplate(t)}>Delete</button></span></div>)}
-          <button className="link-button" onClick={resetFeedback}>Reset what the sensei learned from my feedback</button>
+          <button className="link-button" onClick={resetFeedback}>{t("ui.plannerpage.reset-what-the-sensei-learned")}</button>
         </div>
       )}
 
       {shop && (
         <div className="large-card shopping-list">
-          <div className="section-header"><div><h2>🛒 Shopping list</h2><p>Planned and not yet eaten, {dayLabel(start)} – {dayLabel(end)}</p></div>
-            <button className="secondary-button" onClick={copyShop}>Share</button></div>
+          <div className="section-header"><div><h2>{t("ui.plannerpage.shopping-list")}</h2><p>Planned and not yet eaten, {dayLabel(start)} – {dayLabel(end)}</p></div>
+            <button className="secondary-button" onClick={copyShop}>{t("ui.plannerpage.share")}</button></div>
           {shop.people?.scaled && <p className="ap-sub">Scaled for {shop.people.adults} adult{shop.people.adults === 1 ? "" : "s"}{shop.people.kids ? `, ${shop.people.kids} kid${shop.people.kids === 1 ? "" : "s"}` : ""}{shop.people.elders ? `, ${shop.people.elders} elder${shop.people.elders === 1 ? "" : "s"}` : ""} (about {shop.people.factor} portions; estimates).</p>}
-          {!shop.items.length && <p className="card-description">Nothing to buy — plan some meals first.</p>}
-          {shop.offline && <p className="card-description">Offline: showing the last list you opened.</p>}
+          {!shop.items.length && <p className="card-description">{t("ui.plannerpage.nothing-to-buy-plan-some")}</p>}
+          {shop.offline && <p className="card-description">{t("ui.plannerpage.offline-showing-the-last-list")}</p>}
           {(shop.aisles || []).map((g) => (
             <div key={g.aisle} className="shop-aisle">
               <h4>{g.aisle}</h4>
@@ -266,13 +268,13 @@ export default function PlannerPage({ onBack, goTo }) {
                 <div key={i.foodId} className={`shop-row ${checked[i.foodId] ? "done" : ""}`}>
                   <label><input type="checkbox" checked={!!checked[i.foodId]} onChange={() => tick(i)} /> <span>{i.name}</span></label>
                   <strong>{i.quantity} {i.unit}{i.approx ? ` · ≈ ${i.approx.count} ${i.approx.label}` : ""}</strong>
-                  <button type="button" className="chip" onClick={() => haveIt(i, true)} aria-label={`I already have ${i.name}`}>Have it</button>
+                  <button type="button" className="chip" onClick={() => haveIt(i, true)} aria-label={`I already have ${i.name}`}>{t("ui.plannerpage.have-it")}</button>
                 </div>
               ))}
             </div>
           ))}
-          {Object.keys(checked).length > 0 && <p className="card-description"><button type="button" className="chip" onClick={() => { setChecked({}); lsSet(CK, {}); }}>Clear ticks</button></p>}
-          {shop.alreadyHave?.length > 0 && <details className="ap-habits"><summary>You already have ({shop.alreadyHave.length})</summary>{shop.alreadyHave.map((i) => <p key={i.foodId} className="ap-sub">{i.name}: {i.quantity} {i.unit} (not on the list) <button type="button" className="chip" onClick={() => haveIt(i, false)}>Need to buy</button></p>)}</details>}
+          {Object.keys(checked).length > 0 && <p className="card-description"><button type="button" className="chip" onClick={() => { setChecked({}); lsSet(CK, {}); }}>{t("ui.plannerpage.clear-ticks")}</button></p>}
+          {shop.alreadyHave?.length > 0 && <details className="ap-habits"><summary>You already have ({shop.alreadyHave.length})</summary>{shop.alreadyHave.map((i) => <p key={i.foodId} className="ap-sub">{i.name}: {i.quantity} {i.unit} (not on the list) <button type="button" className="chip" onClick={() => haveIt(i, false)}>{t("ui.plannerpage.need-to-buy")}</button></p>)}</details>}
         </div>
       )}
 

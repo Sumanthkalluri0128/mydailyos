@@ -46,8 +46,8 @@ test.before(async () => {
   const { createApp } = require('../app');
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  alice = (await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-sync@test.dev', password: 'password123' })).token;
-  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-sync@test.dev', password: 'password123' })).token;
+  alice = (await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-sync@test.dev', password: 'password123', ageConfirmed: true })).token;
+  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-sync@test.dev', password: 'password123', ageConfirmed: true })).token;
 });
 test.after(async () => { if (skip) return; await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await new Promise((r) => server.close(r)); await dbHelper.stop(); });
 
@@ -144,7 +144,7 @@ test('two devices through the real server: edits, deletions, a wiped device and 
   const file = path.join(__dirname, '..', '..', 'client', 'src', 'utils', 'recordSync.js');
   if (!fs.existsSync(file)) return;                                   // server-only checkout
   const RS = await import(pathToFileURL(file).href);
-  const carol = (await call(null, 'POST', '/api/auth/signup', { name: 'C', email: 'c-sync@test.dev', password: 'password123' })).token;
+  const carol = (await call(null, 'POST', '/api/auth/signup', { name: 'C', email: 'c-sync@test.dev', password: 'password123', ageConfirmed: true })).token;
   const device = () => {
     const d = { recs: new Map(), mem: { ...RS.EMPTY_MEMORY, known: {} }, failAt: 0, pushes: 0 };
     d.put = (rid, data) => d.recs.set(RS.keyOf('entry', rid), { kind: 'entry', rid, data, updatedAt: data.at });

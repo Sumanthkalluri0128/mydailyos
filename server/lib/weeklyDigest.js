@@ -44,7 +44,7 @@ async function plateauFor(userId, today, profile, target) {
 }
 
 async function digestFor(userId, end) {
-  const [profile, user] = await Promise.all([Profile.findOne({ userId }).lean(), User.findById(userId).select('name email').lean()]);
+  const [profile, user] = await Promise.all([Profile.findOne({ userId }).lean(), User.findById(userId).select('name email emailVerified').lean()]);
   if (!user) return null;
   const b = await weeklyBundle(userId, end, profile);
   const plateau = await plateauFor(userId, end, profile, b.target);
@@ -62,7 +62,7 @@ async function sendWeeklyDigests({ today = todayUtc(), send = sendMail } = {}) {
   for (const p of people) {
     try {
       const d = await digestFor(p.userId, lastWeek.to);
-      if (!d) continue;
+      if (!d || d.user.emailVerified !== true) continue;   // never mail an address that was not verified as the person's own
       await send({ to: d.user.email, subject: d.subject, text: d.text, html: d.html, headers: d.headers });
       await Profile.updateOne({ userId: p.userId }, { $set: { 'notify.lastWeeklyEmail': lastWeek.from } });
       sent += 1;

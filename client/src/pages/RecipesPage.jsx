@@ -7,11 +7,13 @@ import { undoGate } from "../utils/undo";
 import FoodPicker from "../components/FoodPicker";
 import RecipeImport from "../components/RecipeImport";
 import "../components/logging1.css";
+import { useT } from "../i18n";
 
 const KEYS = ["calories", "protein", "carbohydrates", "fat", "fiber"];
 const blank = { name: "", servings: 4, notes: "", ingredients: [] };
 
 export default function RecipesPage({ onBack }) {
+  const { t } = useT();
   const [recipes, setRecipes] = useState([]);
   const [editing, setEditing] = useState(null); // recipe being built or edited (null = list)
   const [foodMap, setFoodMap] = useState({});
@@ -115,11 +117,11 @@ export default function RecipesPage({ onBack }) {
     const valid = editing.name.trim() && editing.ingredients.length && Number(editing.servings) > 0;
     return (
       <div className="recipes-page">
-        <div className="food-logger-header"><div><button className="secondary-button" onClick={() => setEditing(null)}>← Recipes</button><h1>{editing._id ? "Edit recipe" : "New recipe"}</h1></div></div>
+        <div className="food-logger-header"><div><button className="secondary-button" onClick={() => setEditing(null)}>{t("ui.recipespage.recipes")}</button><h1>{editing._id ? "Edit recipe" : "New recipe"}</h1></div></div>
         <div className="large-card recipe-form">
-          <input placeholder="Recipe name (e.g. Rajma masala)" value={editing.name} maxLength={100} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-label="Recipe name" />
+          <input placeholder={t("ui.recipespage.recipe-name-e-g-rajma")} value={editing.name} maxLength={100} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-label={t("ui.recipespage.recipe-name")} />
           <label className="recipe-servings">Makes <input type="number" min="0.25" step="any" value={editing.servings} onChange={(e) => setEditing({ ...editing, servings: e.target.value })} /> servings</label>
-          <h3>Ingredients</h3>
+          <h3>{t("ui.recipespage.ingredients")}</h3>
           {editing.ingredients.map((ing, i) => (
             <div className="text-logger-item" key={`${ing.foodId}-${i}`}>
               <span>{ing.foodName}</span>
@@ -131,15 +133,15 @@ export default function RecipesPage({ onBack }) {
           ))}
           {pasting ? (
             <div className="ingr-draft large-card">
-              <strong>Paste your ingredients</strong>
-              <textarea rows={4} placeholder="2 cups rice, 1 cup toor dal, 2 tbsp oil, 1 tsp ghee" value={pasting.text} maxLength={2000} onChange={(e) => setPasting({ ...pasting, text: e.target.value, draft: null })} aria-label="Ingredient list" />
-              {!pasting.draft && <button className="primary-button" disabled={!pasting.text.trim()} onClick={readPaste}>Read the list</button>}
+              <strong>{t("ui.recipespage.paste-your-ingredients")}</strong>
+              <textarea rows={4} placeholder={t("ui.recipespage.2-cups-rice-1-cup")} value={pasting.text} maxLength={2000} onChange={(e) => setPasting({ ...pasting, text: e.target.value, draft: null })} aria-label={t("ui.recipespage.ingredient-list")} />
+              {!pasting.draft && <button className="primary-button" disabled={!pasting.text.trim()} onClick={readPaste}>{t("ui.recipespage.read-the-list")}</button>}
               {pasting.draft && (
                 <>
                   {pasting.draft.items.map((it, i) => (
                     <div key={`${it.foodId}-${i}`}>
                       <div className="text-logger-item"><span>{it.foodName}{it.confidence === "medium" ? " ?" : ""}</span>
-                        <input type="number" min="0.01" step="any" value={it.quantity ?? ""} placeholder="grams" aria-label={`Amount of ${it.foodName}`}
+                        <input type="number" min="0.01" step="any" value={it.quantity ?? ""} placeholder={t("ui.recipespage.grams")} aria-label={`Amount of ${it.foodName}`}
                           onChange={(e) => setPasting({ ...pasting, draft: { ...pasting.draft, items: pasting.draft.items.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)) } })} />
                         <small>{it.servingUnit}</small>
                         <button className="delete-log-button" aria-label={`Remove ${it.foodName}`} onClick={() => setPasting({ ...pasting, draft: { ...pasting.draft, items: pasting.draft.items.filter((_, j) => j !== i) } })}>✕</button></div>
@@ -148,25 +150,25 @@ export default function RecipesPage({ onBack }) {
                   ))}
                   {pasting.draft.unmatched.length > 0 && <p className="card-description">Could not find: {pasting.draft.unmatched.join(", ")}. Add them with + Add ingredient.</p>}
                   {pasting.draft.oilTspPerServing > 0 && <p className="card-description">Added oil: about {pasting.draft.oilTspPerServing} tsp per serving, roughly {Math.round(pasting.draft.oilTspPerServing * 40)} kcal.</p>}
-                  <button className="primary-button" onClick={usePaste}>Use these ingredients</button>
+                  <button className="primary-button" onClick={usePaste}>{t("ui.recipespage.use-these-ingredients")}</button>
                 </>
               )}
-              <button className="secondary-button" onClick={() => setPasting(null)}>Cancel</button>
+              <button className="secondary-button" onClick={() => setPasting(null)}>{t("ui.recipespage.cancel")}</button>
             </div>
-          ) : <button className="secondary-button" onClick={() => setPasting({ text: "", draft: null })}>📋 Paste ingredients</button>}
+          ) : <button className="secondary-button" onClick={() => setPasting({ text: "", draft: null })}>{t("ui.recipespage.paste-ingredients")}</button>}
           {picking
             ? <FoodPicker actionLabel="Add ingredient" onCancel={() => setPicking(false)} onPick={(f, q) => {
                 setFoodMap((m) => ({ ...m, [f._id]: f }));
                 setEditing({ ...editing, ingredients: [...editing.ingredients, { foodId: f._id, foodName: f.name, quantity: q, servingUnit: f.servingUnit }] });
                 setPicking(false);
               }} />
-            : <button className="secondary-button" onClick={() => setPicking(true)}>+ Add ingredient</button>}
+            : <button className="secondary-button" onClick={() => setPicking(true)}>{t("ui.recipespage.add-ingredient")}</button>}
           {preview && editing.ingredients.length > 0 && (
-            <div className="recipe-preview"><strong>Per serving</strong>
+            <div className="recipe-preview"><strong>{t("ui.recipespage.per-serving")}</strong>
               <span>{Math.round(preview.calories)} kcal</span><span>{preview.protein} g protein</span><span>{preview.carbohydrates} g carbs</span><span>{preview.fat} g fat</span><span>{preview.fiber} g fibre</span></div>
           )}
-          <textarea placeholder="Notes or method (optional)" value={editing.notes} maxLength={1000} rows={3} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} />
-          <button className="primary-button" disabled={!valid} onClick={save}>Save recipe</button>
+          <textarea placeholder={t("ui.recipespage.notes-or-method-optional")} value={editing.notes} maxLength={1000} rows={3} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} />
+          <button className="primary-button" disabled={!valid} onClick={save}>{t("ui.recipespage.save-recipe")}</button>
         </div>
       </div>
     );
@@ -174,22 +176,22 @@ export default function RecipesPage({ onBack }) {
 
   return (
     <div className="recipes-page">
-      <div className="food-logger-header"><div><button className="secondary-button" onClick={onBack}>← Back</button><div className="bd-head"><h1>Recipes</h1><Buddy scene="chef" size={76} says="Let's cook!" /></div><p>Combine ingredients once, then log or plan a serving in one tap.</p></div></div>
+      <div className="food-logger-header"><div><button className="secondary-button" onClick={onBack}>{t("ui.recipespage.back")}</button><div className="bd-head"><h1>{t("ui.recipespage.recipes-2")}</h1><Buddy scene="chef" size={76} says="Let's cook!" /></div><p>{t("ui.recipespage.combine-ingredients-once-then-log")}</p></div></div>
       <div className="large-card">
-        <button className="primary-button" onClick={() => setEditing({ ...blank })}>+ New recipe</button>{" "}
-        <button className="secondary-button" onClick={() => setImporting(true)}>🔗 Import recipe</button>
+        <button className="primary-button" onClick={() => setEditing({ ...blank })}>{t("ui.recipespage.new-recipe")}</button>{" "}
+        <button className="secondary-button" onClick={() => setImporting(true)}>{t("ui.recipespage.import-recipe")}</button>
         {importing && <RecipeImport onUse={useImported} onCancel={() => setImporting(false)} />}
         {!recipes.length && <p className="card-description"><Buddy scene="chef" size={56} /> No recipes yet. Build one and it appears in your food list as “{`<name>`}” per serving.</p>}
         {recipes.map((r) => (
           <div className="planner-item" key={r._id}>
             <span><strong>{r.name}</strong><small>{r.servings} servings · {Math.round(r.perServing.calories)} kcal, {r.perServing.protein} g protein, {r.perServing.fiber} g fibre each</small></span>
-            <button className="secondary-button" onClick={() => share(r)}>Share</button>
-            <button className="secondary-button" onClick={() => edit(r)}>Edit</button>
+            <button className="secondary-button" onClick={() => share(r)}>{t("ui.recipespage.share")}</button>
+            <button className="secondary-button" onClick={() => edit(r)}>{t("ui.recipespage.edit")}</button>
             <button className="delete-log-button" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}>✕</button>
             <div className="meal-prep-row">
               <strong><Buddy scene="chef" size={28} talk={false} /> {r.portionsLeft || 0} serving{(r.portionsLeft || 0) === 1 ? "" : "s"} left in the pot</strong>
-              <button className="secondary-button" onClick={() => openPot(r, "cook")}>🥘 I cooked a pot</button>
-              <button className="secondary-button" onClick={() => openPot(r, "eat")}>I ate…</button>
+              <button className="secondary-button" onClick={() => openPot(r, "cook")}>{t("ui.recipespage.i-cooked-a-pot")}</button>
+              <button className="secondary-button" onClick={() => openPot(r, "eat")}>{t("ui.recipespage.i-ate")}</button>
             </div>
             {pot?.id === r._id && (
               <div className="pot-panel" role="group" aria-label={pot.mode === "cook" ? "Cooked a pot" : "Ate from the pot"}>
@@ -200,16 +202,16 @@ export default function RecipesPage({ onBack }) {
                   </>
                 ) : (
                   <>
-                    <div className="chai-cups"><button type="button" className={pot.by === "servings" ? "chip active" : "chip"} onClick={() => setPot({ ...pot, by: "servings" })}>Servings</button>
-                      {pot.hasWeight && <button type="button" className={pot.by === "grams" ? "chip active" : "chip"} onClick={() => setPot({ ...pot, by: "grams" })}>Grams</button>}</div>
+                    <div className="chai-cups"><button type="button" className={pot.by === "servings" ? "chip active" : "chip"} onClick={() => setPot({ ...pot, by: "servings" })}>{t("ui.recipespage.servings")}</button>
+                      {pot.hasWeight && <button type="button" className={pot.by === "grams" ? "chip active" : "chip"} onClick={() => setPot({ ...pot, by: "grams" })}>{t("ui.recipespage.grams-2")}</button>}</div>
                     {pot.by === "grams"
                       ? <label>Grams eaten <input type="number" min="1" step="any" value={pot.grams} onChange={(e) => setPot({ ...pot, grams: e.target.value })} /></label>
                       : <label>Servings eaten <input type="number" min="0.1" step="any" value={pot.servings} onChange={(e) => setPot({ ...pot, servings: e.target.value })} /></label>}
-                    {!pot.hasWeight && <small>To log by grams, enter the total cooked weight when you cook the pot.</small>}
-                    <select value={pot.meal} onChange={(e) => setPot({ ...pot, meal: e.target.value })} aria-label="Meal">{["breakfast", "lunch", "dinner", "snacks"].map((m) => <option key={m} value={m}>{m}</option>)}</select>
+                    {!pot.hasWeight && <small>{t("ui.recipespage.to-log-by-grams-enter")}</small>}
+                    <select value={pot.meal} onChange={(e) => setPot({ ...pot, meal: e.target.value })} aria-label={t("ui.recipespage.meal")}>{["breakfast", "lunch", "dinner", "snacks"].map((m) => <option key={m} value={m}>{m}</option>)}</select>
                   </>
                 )}
-                <div className="repeat-row"><button className="primary-button" onClick={() => sendPot(r)}>{pot.mode === "cook" ? "Save the pot" : "Log it"}</button><button className="secondary-button" onClick={() => setPot(null)}>Cancel</button></div>
+                <div className="repeat-row"><button className="primary-button" onClick={() => sendPot(r)}>{pot.mode === "cook" ? "Save the pot" : "Log it"}</button><button className="secondary-button" onClick={() => setPot(null)}>{t("ui.recipespage.cancel")}</button></div>
               </div>
             )}
           </div>

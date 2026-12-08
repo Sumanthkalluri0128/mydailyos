@@ -10,6 +10,7 @@ import { KINDS, WEEKDAYS, addDays, dayState, exercisesToText, itemState, itemsOn
 import "./gymlog.css";
 import "./workoutPlanner.css";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useT } from "../i18n";
 
 const fmtDay = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" });
 const fmtShort = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -18,6 +19,7 @@ const EMPTY_FORM = { kind: "strength", title: "", minutes: "", exercises: "", no
 
 /** Plan workouts for any day, a week or a month ahead. A planned workout shows as done when your own exercise log covers it. */
 export default function WorkoutPlannerPage({ onBack, onStart }) {
+  const { t } = useT();
   const today = getLocalDate();
   const [view, setView] = usePersistedChoice("wplanner-view", "week", ["week", "month"]);
   const [start, setStart] = useState(mondayOf(today));
@@ -94,17 +96,17 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
         {it.exercises.length > 0 && <ul className="wpl-ex">{it.exercises.map((e, i) => <li key={i}>{e.name}{e.sets && e.reps ? ` · ${e.sets}×${e.reps}` : ""}{e.kg ? ` · ${e.kg} kg` : ""}</li>)}</ul>}
         {it.note && <p className="gl-muted" style={{ margin: "4px 0 0 28px" }}>{it.note}</p>}
         <div className="wpl-actions">
-          {canStart({ ...it, done: it.matched }, today) && <button type="button" className="gl-btn gl-primary" disabled={busy} onClick={() => { beginPlannedStart(it); if (onStart) onStart(); }}>Start</button>}
+          {canStart({ ...it, done: it.matched }, today) && <button type="button" className="gl-btn gl-primary" disabled={busy} onClick={() => { beginPlannedStart(it); if (onStart) onStart(); }}>{t("ui.workoutplannerpage.start")}</button>}
           {it.kind !== "rest" && (it.status === "planned" && !it.matched
-            ? <><button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "done")}>Mark done</button><button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "skipped")}>Skip</button></>
-            : it.status !== "planned" ? <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "planned")}>Undo</button> : null)}
-          {it.date >= today && <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setMoving({ id: it._id, date: it.date })}>Move</button>}
-          <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setForm({ id: it._id, date: it.date, kind: it.kind, title: it.title, minutes: it.minutes || "", exercises: exercisesToText(it.exercises), note: it.note })}>Edit</button>
-          <button type="button" className="gl-btn gl-danger" disabled={busy} onClick={() => remove(it)}>Remove</button>
-          {it.seriesId && <button type="button" className="gl-btn gl-danger" disabled={busy} onClick={() => removeSeries(it)}>Remove the rest of this repeat</button>}
+            ? <><button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "done")}>{t("ui.workoutplannerpage.mark-done")}</button><button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "skipped")}>{t("ui.workoutplannerpage.skip")}</button></>
+            : it.status !== "planned" ? <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setStatus(it, "planned")}>{t("ui.workoutplannerpage.undo")}</button> : null)}
+          {it.date >= today && <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setMoving({ id: it._id, date: it.date })}>{t("ui.workoutplannerpage.move")}</button>}
+          <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setForm({ id: it._id, date: it.date, kind: it.kind, title: it.title, minutes: it.minutes || "", exercises: exercisesToText(it.exercises), note: it.note })}>{t("ui.workoutplannerpage.edit")}</button>
+          <button type="button" className="gl-btn gl-danger" disabled={busy} onClick={() => remove(it)}>{t("ui.workoutplannerpage.remove")}</button>
+          {it.seriesId && <button type="button" className="gl-btn gl-danger" disabled={busy} onClick={() => removeSeries(it)}>{t("ui.workoutplannerpage.remove-the-rest-of-this")}</button>}
         </div>
         {moving && moving.id === it._id && (
-          <div className="wpl-inline"><label>Move to <input type="date" min={today} value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label><button type="button" className="gl-btn gl-primary" disabled={busy || !moving.date} onClick={move}>Move</button><button type="button" className="gl-btn gl-soft" onClick={() => setMoving(null)}>Cancel</button></div>
+          <div className="wpl-inline"><label>Move to <input type="date" min={today} value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label><button type="button" className="gl-btn gl-primary" disabled={busy || !moving.date} onClick={move}>{t("ui.workoutplannerpage.move")}</button><button type="button" className="gl-btn gl-soft" onClick={() => setMoving(null)}>{t("ui.workoutplannerpage.cancel")}</button></div>
         )}
       </div>
     );
@@ -114,36 +116,36 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
     <div className="wpl-form">
       <div className="gl-chips">{KINDS.map(([k, icon, label]) => <button type="button" key={k} className={`gl-chip${form.kind === k ? " is-on" : ""}`} onClick={() => setForm({ ...form, kind: k })}>{icon} {label}</button>)}</div>
       {form.kind !== "rest" && <>
-        <label className="gl-field"><span>Name (optional)</span><input value={form.title} maxLength={80} placeholder={kindMeta(form.kind).label} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-        <label className="gl-field"><span>Minutes (optional)</span><input type="number" inputMode="numeric" min="0" max="300" value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} /></label>
+        <label className="gl-field"><span>{t("ui.workoutplannerpage.name-optional")}</span><input value={form.title} maxLength={80} placeholder={kindMeta(form.kind).label} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+        <label className="gl-field"><span>{t("ui.workoutplannerpage.minutes-optional")}</span><input type="number" inputMode="numeric" min="0" max="300" value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} /></label>
         <PlanExercisePicker key={form.id || `new-${form.date}`} value={form.exercises} onChange={(t) => setForm((f) => ({ ...f, exercises: t }))} />
-        <label className="gl-field"><span>Note (optional)</span><input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
+        <label className="gl-field"><span>{t("ui.workoutplannerpage.note-optional")}</span><input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
       </>}
-      <div className="gl-row"><button type="button" className="gl-btn gl-primary" disabled={busy} onClick={saveForm}>{form.id ? "Save changes" : "Add to plan"}</button><button type="button" className="gl-btn gl-soft" onClick={() => setForm(null)}>Cancel</button></div>
+      <div className="gl-row"><button type="button" className="gl-btn gl-primary" disabled={busy} onClick={saveForm}>{form.id ? "Save changes" : "Add to plan"}</button><button type="button" className="gl-btn gl-soft" onClick={() => setForm(null)}>{t("ui.workoutplannerpage.cancel")}</button></div>
     </div>
   );
 
   return (
     <div className="gl-page">
-      <button type="button" className="gl-back" onClick={onBack}>← Back</button>
-      <h2 className="gl-title">Workout planner</h2>
-      <p className="gl-muted gl-private">Plan workouts for any day, a week or a month ahead. A workout shows as done when what you logged (Gym log, Workout tab, Exercise page, watch) covers it, or when you mark it. Planning never adds calories.</p>
+      <button type="button" className="gl-back" onClick={onBack}>{t("ui.workoutplannerpage.back")}</button>
+      <h2 className="gl-title">{t("ui.workoutplannerpage.workout-planner")}</h2>
+      <p className="gl-muted gl-private">{t("ui.workoutplannerpage.plan-workouts-for-any-day")}</p>
       <div className="gl-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={view === "week"} className={`gl-tab${view === "week" ? " is-on" : ""}`} onClick={() => setView("week")}>Week</button>
-        <button type="button" role="tab" aria-selected={view === "month"} className={`gl-tab${view === "month" ? " is-on" : ""}`} onClick={() => setView("month")}>Month</button>
+        <button type="button" role="tab" aria-selected={view === "week"} className={`gl-tab${view === "week" ? " is-on" : ""}`} onClick={() => setView("week")}>{t("ui.workoutplannerpage.week")}</button>
+        <button type="button" role="tab" aria-selected={view === "month"} className={`gl-tab${view === "month" ? " is-on" : ""}`} onClick={() => setView("month")}>{t("ui.workoutplannerpage.month")}</button>
       </div>
 
-      {state === "error" && <div className="gl-card"><p className="gl-muted">Could not load your plan. The server may be waking up.</p><button type="button" className="gl-btn gl-primary" onClick={() => { setState("loading"); load(); }}>Try again</button></div>}
+      {state === "error" && <div className="gl-card"><p className="gl-muted">{t("ui.workoutplannerpage.could-not-load-your-plan")}</p><button type="button" className="gl-btn gl-primary" onClick={() => { setState("loading"); load(); }}>{t("ui.workoutplannerpage.try-again")}</button></div>}
 
       {view === "week" && (
         <>
           <div className="wpl-week-head">
             <div className="wpl-nav">
-              <button type="button" className="gl-btn gl-soft" aria-label="Previous week" onClick={() => setStart(addDays(start, -7))}>‹</button>
+              <button type="button" className="gl-btn gl-soft" aria-label={t("ui.workoutplannerpage.previous-week")} onClick={() => setStart(addDays(start, -7))}>‹</button>
               <span className="wpl-range">{fmtShort(start)} – {fmtShort(addDays(start, 6))}</span>
-              <button type="button" className="gl-btn gl-soft" aria-label="Next week" onClick={() => setStart(addDays(start, 7))}>›</button>
+              <button type="button" className="gl-btn gl-soft" aria-label={t("ui.workoutplannerpage.next-week")} onClick={() => setStart(addDays(start, 7))}>›</button>
             </div>
-            {start !== mondayOf(today) && <button type="button" className="gl-btn gl-soft" onClick={() => setStart(mondayOf(today))}>This week</button>}
+            {start !== mondayOf(today) && <button type="button" className="gl-btn gl-soft" onClick={() => setStart(mondayOf(today))}>{t("ui.workoutplannerpage.this-week")}</button>}
           </div>
           <p className="wpl-totals">{state === "loading" ? "Loading…" : totals.planned ? `${totals.done} of ${totals.planned} done${totals.skipped ? ` · ${totals.skipped} skipped` : ""} · ${totals.minutes} min planned` : "Nothing planned this week yet."}</p>
           {days.map((d) => {
@@ -152,7 +154,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
               <section key={d} className={`wpl-day${d === today ? " is-today" : ""}${d < today ? " is-past" : ""}`}>
                 <div className="wpl-day-head">
                   <h4>{fmtDay(d)}<small>{fmtShort(d)}{d === today ? " · today" : ""}</small></h4>
-                  {d >= today && !(form && !form.id && form.date === d) && <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setForm({ ...EMPTY_FORM, date: d })}>＋ Add</button>}
+                  {d >= today && !(form && !form.id && form.date === d) && <button type="button" className="gl-btn gl-soft" disabled={busy} onClick={() => setForm({ ...EMPTY_FORM, date: d })}>{t("ui.workoutplannerpage.add")}</button>}
                 </div>
                 {its.length === 0 && !(form && !form.id && form.date === d) && <p className="gl-muted" style={{ margin: "6px 0 0" }}>{d < today ? "Nothing was planned." : "Nothing planned."}</p>}
                 {its.map((it) => (form && form.id === it._id ? <div key={it._id}>{renderForm()}</div> : renderItem(it)))}
@@ -161,26 +163,26 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
             );
           })}
           <div className="gl-card">
-            <div className="gl-card-head"><h3>Plan ahead</h3></div>
+            <div className="gl-card-head"><h3>{t("ui.workoutplannerpage.plan-ahead")}</h3></div>
             {!ahead ? (
               <>
-                <p className="gl-muted">Set up a repeating week and plan the next few weeks in one go, or copy this week to next week.</p>
-                <div className="gl-row"><button type="button" className="gl-btn gl-primary" onClick={() => setAhead(true)}>Plan several weeks</button><button type="button" className="gl-btn gl-soft" disabled={busy || !totals.planned} onClick={copyWeek}>Copy this week to next week</button></div>
+                <p className="gl-muted">{t("ui.workoutplannerpage.set-up-a-repeating-week")}</p>
+                <div className="gl-row"><button type="button" className="gl-btn gl-primary" onClick={() => setAhead(true)}>{t("ui.workoutplannerpage.plan-several-weeks")}</button><button type="button" className="gl-btn gl-soft" disabled={busy || !totals.planned} onClick={copyWeek}>{t("ui.workoutplannerpage.copy-this-week-to-next")}</button></div>
               </>
             ) : (
               <>
-                <p className="gl-muted">Choose what you do on each weekday. It starts with the week shown above (days before today are skipped) and doing it twice never doubles the plan.</p>
+                <p className="gl-muted">{t("ui.workoutplannerpage.choose-what-you-do-on")}</p>
                 <div className="wpl-rows">
                   {rows.map((r, i) => (
                     <div key={r.dow} style={{ display: "contents" }}>
                       <strong>{WEEKDAYS[i]}</strong>
                       <select aria-label={`${WEEKDAYS[i]} workout`} value={r.kind} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, kind: e.target.value } : x)))}><option value="">—</option>{KINDS.filter((k) => k[0] !== "custom").map(([k, icon, label]) => <option key={k} value={k}>{icon} {label}</option>)}</select>
-                      <input aria-label={`${WEEKDAYS[i]} minutes`} type="number" inputMode="numeric" min="0" max="300" placeholder="min" disabled={!r.kind || r.kind === "rest"} value={r.minutes} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, minutes: e.target.value } : x)))} />
+                      <input aria-label={`${WEEKDAYS[i]} minutes`} type="number" inputMode="numeric" min="0" max="300" placeholder={t("ui.workoutplannerpage.min")} disabled={!r.kind || r.kind === "rest"} value={r.minutes} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, minutes: e.target.value } : x)))} />
                     </div>
                   ))}
                 </div>
                 <div className="wpl-inline"><label>For <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>{[1, 2, 3, 4, 6, 8, 12].map((n) => <option key={n} value={n}>{n} week{n > 1 ? "s" : ""}</option>)}</select></label></div>
-                <div className="gl-row"><button type="button" className="gl-btn gl-primary" disabled={busy} onClick={planAhead}>Plan {weeks} week{weeks > 1 ? "s" : ""}</button><button type="button" className="gl-btn gl-soft" onClick={() => setAhead(false)}>Cancel</button></div>
+                <div className="gl-row"><button type="button" className="gl-btn gl-primary" disabled={busy} onClick={planAhead}>Plan {weeks} week{weeks > 1 ? "s" : ""}</button><button type="button" className="gl-btn gl-soft" onClick={() => setAhead(false)}>{t("ui.workoutplannerpage.cancel")}</button></div>
               </>
             )}
           </div>
@@ -191,11 +193,11 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
         <div className="gl-card">
           <div className="wpl-week-head">
             <div className="wpl-nav">
-              <button type="button" className="gl-btn gl-soft" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+              <button type="button" className="gl-btn gl-soft" aria-label={t("ui.workoutplannerpage.previous-month")} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
               <span className="wpl-range">{fmtMonth(grid.first)}</span>
-              <button type="button" className="gl-btn gl-soft" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+              <button type="button" className="gl-btn gl-soft" aria-label={t("ui.workoutplannerpage.next-month")} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
             </div>
-            {grid.month !== today.slice(0, 7) && <button type="button" className="gl-btn gl-soft" onClick={() => setMonth(today)}>This month</button>}
+            {grid.month !== today.slice(0, 7) && <button type="button" className="gl-btn gl-soft" onClick={() => setMonth(today)}>{t("ui.workoutplannerpage.this-month")}</button>}
           </div>
           <div className="wpl-month" role="grid">
             {WEEKDAYS.map((w) => <div key={w} className="wpl-mh" role="columnheader">{w}</div>)}
@@ -209,7 +211,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
             })}
           </div>
           <div className="wpl-legend"><span><i className="wpl-dot planned" /> planned</span><span><i className="wpl-dot done" /> done</span><span><i className="wpl-dot part" /> partly</span><span><i className="wpl-dot skipped" /> skipped</span><span><i className="wpl-dot rest" /> rest</span></div>
-          <p className="gl-muted">Tap a day to open its week.</p>
+          <p className="gl-muted">{t("ui.workoutplannerpage.tap-a-day-to-open")}</p>
         </div>
       )}
     </div>

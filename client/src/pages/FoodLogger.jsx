@@ -29,6 +29,7 @@ import "../components/logging2.css";
 import RepeatPreview from "../components/RepeatPreview";
 import PortionGuide from "../components/PortionGuide";
 import "../components/logging1.css";
+import { useT } from "../i18n";
 const MEALS = [
   {
     id: "breakfast",
@@ -53,6 +54,7 @@ const MEALS = [
 ];
 
 function FoodLogger({ date, onBack, goTo }) {
+  const { t } = useT();
   const tone = useCoachTone();
   const [dragId, setDragId] = useState(null);
   const [dropMeal, setDropMeal] = useState(null);
@@ -496,20 +498,20 @@ function FoodLogger({ date, onBack, goTo }) {
             className="secondary-button"
             onClick={onBack}
           >
-            ← Back
+            {t("ui.foodlogger.back")}
           </button>
 
           {goTo && (
             <span className="food-logger-links">
-              <button className="secondary-button" onClick={() => goTo("planner")}>📅 Meal planner</button>
-              <button className="secondary-button" onClick={() => goTo("recipes")}>🍲 Recipes</button>
+              <button className="secondary-button" onClick={() => goTo("planner")}>{t("ui.foodlogger.meal-planner")}</button>
+              <button className="secondary-button" onClick={() => goTo("recipes")}>{t("ui.foodlogger.recipes")}</button>
             </span>
           )}
 
-          <div className="bd-head"><h1>Log Food</h1><Buddy who="luffy" scene="eat" size={76} says="What's on the plate?" /></div>
+          <div className="bd-head"><h1>{t("ui.foodlogger.log-food")}</h1><Buddy who="chomp" scene="eat" size={76} says="What's on the plate?" /></div>
 
           <p>
-            Add everything you ate today.
+            {t("ui.foodlogger.add-everything-you-ate-today")}
           </p>
           {!tone.gentle && <IntakeBanner onPlan={() => goTo?.("planner")} />}
           {!tone.gentle && <EntryCheck refreshKey={`${foodLogs.length}|${foodLogs.reduce((t, l) => t + Number(l.nutritionTotal?.calories || 0), 0)}`} />}

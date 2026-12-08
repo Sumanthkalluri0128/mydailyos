@@ -1,7 +1,9 @@
 import { API_URL } from "../config";
-import { getToken, isSignedIn, endSession, requestExtras } from "../auth/session";
+import { getToken, isSignedIn, endSession, requestExtras, storeRefreshedToken } from "../auth/session";
 import { beginRequest, endRequest } from "../utils/netActivity";
-import { enqueue, flushQueue, isQueueable, saveGet, savedGet, refreshPending, purgeOthers, wipeAll } from "../offline/offlineApi";
+import { enqueue, flushQueue, isQueueable, saveGet, savedGet, refreshPending, purgeOthers, wipeAll, dropSavedCopies } from "../offline/offlineApi";
+import { clearWeather } from "../utils/weatherStore";
+import { getLocalDate } from "../utils/date";
 import { runWithRetry, planFor, isWakingFailure } from "../utils/requestPolicy";
 import { createServerWake } from "../utils/serverWake";
 
@@ -28,6 +30,8 @@ export function clearSession() {
   localStorage.removeItem("mydailyos_dash_v1");
   localStorage.removeItem("flexfit_gymsync_v1"); // what was sent from the gym log belongs to that account
   try { sessionStorage.removeItem("ff_scroll_v1"); } catch { /* ignore */ } // saved scroll positions belong to the person who left
+  try { clearWeather(); } catch { /* ignore */ }   // the weather place is a location: it leaves with the person
+  dropSavedCopies().catch(() => {});               // last-seen screens (health numbers) are removed even when the session merely expired; unsent changes stay
 }
 
 /** Sign-out on purpose: nothing of this person stays in the browser. */
@@ -45,6 +49,7 @@ function buildRequest(input, options) {
   const headers = new Headers(options.headers || {});
   for (const [k, v] of Object.entries(extras.headers || {})) headers.set(k, v);
   headers.set("Accept", "application/json");
+  headers.set("X-Local-Date", getLocalDate());   // the person's own "today", so the server never mixes it up with the UTC date
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token && token !== "cookie") headers.set("Authorization", `Bearer ${token}`);
   const url = typeof input === "string" && input.startsWith("/") ? `${API_URL}${input}` : input;
@@ -139,7 +144,14 @@ export async function apiFetch(input, options = {}) {
 /** Sends one queued change (used by the replay loop). Returns { ok, status }. */
 async function sendQueued(op) {
   const token = getToken(); const extras = requestExtras();
-  const res = await fetch(op.url, { method: op.method, headers: { "Content-Type": "application/json", Accept: "application/json", ...(extras.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(extras.credentials ? { credentials: extras.credentials } : {}), ...(op.body !== undefined ? { body: op.body } : {}) });
+  // A replay must never hang: one request that never answers used to stall every change behind it. Give up after 25 s; the change stays queued and is retried.
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
+  let res;
+  try {
+    res = await fetch(op.url, { method: op.method, headers: { "Content-Type": "application/json", Accept: "application/json", "X-Local-Date": getLocalDate(), ...(extras.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(extras.credentials ? { credentials: extras.credentials } : {}), ...(op.body !== undefined ? { body: op.body } : {}), ...(ctl ? { signal: ctl.signal } : {}) });
+  } finally { if (timer) clearTimeout(timer); }   // a timeout throws here: flushQueue treats it like a lost connection (stops, keeps everything)
+  const renewed = res.headers && res.headers.get && res.headers.get("X-Refreshed-Token"); if (res.ok && renewed) storeRefreshedToken(renewed);
   let data = null, message = "";
   try { const j = await res.clone().json(); if (res.ok) data = j; else message = j && j.message ? String(j.message) : ""; } catch { /* no body */ }
   return { ok: res.ok, status: res.status, data, message };

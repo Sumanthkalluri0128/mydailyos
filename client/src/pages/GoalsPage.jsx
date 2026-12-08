@@ -16,6 +16,7 @@ import { CHARS, ALL, accent, stickerUrl, stickerFor, stickerList } from "../moti
 import { say } from "../motion/talk";
 import WeightReveal, { useWeightRevealed } from "../components/WeightReveal";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useT } from "../i18n";
 
 const METRICS = [
   { id: "workouts", label: "Workout days", unit: "days", def: 12 },
@@ -48,6 +49,7 @@ const normAlbum = (al) => {
 const idParts = (id) => { const [who, name] = id.split("/"); return { who, name, cat: name.replace(/-\d+$/, "") }; };
 
 export default function GoalsPage({ onBack }) {
+  const { t } = useT();
   const [data, setData] = useState(null);
   const [album, setAlbum] = useState(null);
   const [err, setErr] = useState("");
@@ -100,8 +102,8 @@ export default function GoalsPage({ onBack }) {
   const remove = async (g) => { try { await apiFetch(`/api/goals/${g._id || g.id}`, { method: "DELETE" }); notify("Goal removed", "info"); load(); refreshCtx(true); } catch (er) { notify(er.message, "error"); } };
 
   const ownedSet = useMemo(() => new Set(album?.owned || []), [album]);
-  if (err && !data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p className="gp-err">{err}</p></section>;
-  if (!data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p>Loading your journey…</p></section>;
+  if (err && !data) return <section className="gp"><button className="gp-back" onClick={onBack}>{t("ui.goalspage.back")}</button><p className="gp-err">{err}</p></section>;
+  if (!data) return <section className="gp"><button className="gp-back" onClick={onBack}>{t("ui.goalspage.back")}</button><p>{t("ui.goalspage.loading-your-journey")}</p></section>;
   const { goals, chapter } = data;
   const list = goals.filter((g) => g.kind === tab);
   const active = list.filter((g) => !g.done), finished = list.filter((g) => g.done);
@@ -111,26 +113,26 @@ export default function GoalsPage({ onBack }) {
 
   return (
     <section className="gp">
-      <button className="gp-back" onClick={onBack}>← Back</button>
+      <button className="gp-back" onClick={onBack}>{t("ui.goalspage.back")}</button>
       <SimpleProgress onOpenGoals={() => document.getElementById('gp-plan')?.setAttribute('open', '')} />
-      <details id="gp-plan" className="sp-card sp-details"><summary>Plan, rewards and events</summary><NorthStarPanel /></details>
-      <details className="sp-card sp-details"><summary>Sticker packs, album and this week's path</summary>
+      <details id="gp-plan" className="sp-card sp-details"><summary>{t("ui.goalspage.plan-rewards-and-events")}</summary><NorthStarPanel /></details>
+      <details className="sp-card sp-details"><summary>{t("ui.goalspage.sticker-packs-album-and-this")}</summary>
 
       <div className="gp-hero2">
-        <Buddy scene={packs?.available ? "cheer" : "wave"} size={104} who={mate} says={packs?.available ? `${packs.available} pack${packs.available === 1 ? "" : "s"} ready!` : say(mate || "naruto", "hype")} />
+        <Buddy scene={packs?.available ? "cheer" : "wave"} size={104} who={mate} says={packs?.available ? `${packs.available} pack${packs.available === 1 ? "" : "s"} ready!` : say(mate || "sunny", "hype")} />
         <div className="gp-album-sum">
-          <b>{album ? `${album.ownedCount}/${album.total}` : "—"}</b><span>stickers collected</span>
+          <b>{album ? `${album.ownedCount}/${album.total}` : "—"}</b><span>{t("ui.goalspage.stickers-collected")}</span>
           <div className="gp-bar"><i className="gp-fill gp-xp" style={{ width: `${album ? Math.max(2, (album.ownedCount / Math.max(1, album.total)) * 100) : 0}%` }} /></div>
         </div>
       </div>
 
       <div className="gp-packbox">
         <div>
-          <h3>🎁 Sticker packs</h3>
+          <h3>{t("ui.goalspage.sticker-packs")}</h3>
           <p className="gp-muted">{packs ? (packs.available > 0 ? `You have ${packs.available} pack${packs.available === 1 ? "" : "s"} waiting.` : `Next pack in ${nextPackXp} XP — log a meal, water or a workout.`) : ""} Every 50 XP and every week you log 5+ days gives one.</p>
         </div>
         <div className="gp-pick">
-          <button type="button" className={packFor === "any" ? "on" : ""} onClick={() => setPackFor("any")}>Any</button>
+          <button type="button" className={packFor === "any" ? "on" : ""} onClick={() => setPackFor("any")}>{t("ui.goalspage.any")}</button>
           {ALL.map((w) => <button key={w} type="button" className={packFor === w ? "on" : ""} title={CHARS[w]} onClick={() => setPackFor(w)}><img src={stickerFor(w, "cheer", 0).src} alt={CHARS[w]} width="34" height="34" /></button>)}
         </div>
         <button className="gp-open" disabled={!packs || packs.available < 1 || !!pack} onClick={openPack}>{packs?.available ? `Open a ${packFor === "any" ? "" : CHARS[packFor] + " "}pack` : "No packs yet"}</button>
@@ -140,14 +142,14 @@ export default function GoalsPage({ onBack }) {
       <div className="gp-path">
         {chapter.stones.map((s, i) => (
           <div key={s.date} className={`gp-stone ${s.logged ? "on" : ""} ${s.today ? "now" : ""} ${s.future ? "fut" : ""} ${s.perfect ? "perfect" : ""}`}>
-            {s.today && <img className="gp-walker" src={stickerFor(mate || "naruto", "walk", i).src} alt="" width="46" height="46" />}
+            {s.today && <img className="gp-walker" src={stickerFor(mate || "sunny", "walk", i).src} alt="" width="46" height="46" />}
             <i>{s.logged ? (s.perfect ? "⭐" : "✓") : s.future ? "" : "·"}</i><span>{s.label}</span>
           </div>
         ))}
         <div className={`gp-chest ${chapter.chestReady ? "open" : ""}`}>{chapter.chestReady ? "🎁" : "📦"}</div>
       </div>
 
-      <h3>Your album</h3>
+      <h3>{t("ui.goalspage.your-album")}</h3>
       <div className="gp-albums">
         {ALL.map((w) => {
           const s = album?.byWho?.[w]; const all = (stickerListOf(w)); const isOpen = openWho === w;
@@ -166,10 +168,10 @@ export default function GoalsPage({ onBack }) {
       </details>
 
       <details className="gp-fold">
-        <summary>🎯 My goals (optional)</summary>
+        <summary>{t("ui.goalspage.my-goals-optional")}</summary>
         <div className="gp-tabs">
-          <button className={tab === "short" ? "on" : ""} onClick={() => setTab("short")}>Short-term</button>
-          <button className={tab === "long" ? "on" : ""} onClick={() => setTab("long")}>Long-term</button>
+          <button className={tab === "short" ? "on" : ""} onClick={() => setTab("short")}>{t("ui.goalspage.short-term")}</button>
+          <button className={tab === "long" ? "on" : ""} onClick={() => setTab("long")}>{t("ui.goalspage.long-term")}</button>
         </div>
         <div className="gp-list">
           {active.map((g) => <GoalCard key={g._id || g.id} g={g} onDone={() => patch(g, { done: true }, "Goal completed! 🎉")} onDelete={() => remove(g)} onManual={(v) => patch(g, { manualValue: v })} />)}
@@ -182,14 +184,14 @@ export default function GoalsPage({ onBack }) {
       {pack && createPortal(
         <div className="gp-modal" onClick={() => pack.stage === "reveal" && setPack(null)}>
           <div className={`gp-packview ${pack.stage}`} onClick={(e) => e.stopPropagation()}>
-            {pack.stage === "shake" && <><div className="gp-pack">🎁</div><p>Opening…</p></>}
+            {pack.stage === "shake" && <><div className="gp-pack">🎁</div><p>{t("ui.goalspage.opening")}</p></>}
             {pack.stage === "reveal" && (() => { const st = pack.sticker; const [rl, rc] = RARITY[st.rarity]; return (
               <>
                 <div className="gp-rare" style={{ color: rc }}>{rl}</div>
                 <img className={`gp-reveal r-${st.rarity}`} src={stickerUrl(st.who, st.name)} alt={CHARS[st.who]} width="200" height="200" />
                 <h3>{CHARS[st.who]}</h3>
                 <p className="gp-muted">{album.ownedCount}/{album.total} collected{album.packs.available ? ` · ${album.packs.available} more pack${album.packs.available === 1 ? "" : "s"} ready` : ""}</p>
-                <div className="gp-actions"><button type="button" onClick={() => setPack(null)}>Nice!</button>{album.packs.available > 0 && <button className="primary" type="button" onClick={() => { setPack(null); setTimeout(openPack, 50); }}>Open another</button>}</div>
+                <div className="gp-actions"><button type="button" onClick={() => setPack(null)}>{t("ui.goalspage.nice")}</button>{album.packs.available > 0 && <button className="primary" type="button" onClick={() => { setPack(null); setTimeout(openPack, 50); }}>{t("ui.goalspage.open-another")}</button>}</div>
               </>); })()}
           </div>
         </div>, document.body)}
@@ -198,15 +200,15 @@ export default function GoalsPage({ onBack }) {
         <div className="gp-modal" onClick={() => setForm(null)}>
           <form className="gp-form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
             <h3>New {form.kind === "short" ? "short" : "long"}-term goal</h3>
-            <label>Name<input value={form.title} maxLength={120} placeholder="e.g. Get stronger" onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-            <label>What counts?
+            <label>Name<input value={form.title} maxLength={120} placeholder={t("ui.goalspage.e-g-get-stronger")} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+            <label>{t("ui.goalspage.what-counts")}
               <select value={form.metric} onChange={(e) => { const m = METRICS.find((x) => x.id === e.target.value); setForm({ ...form, metric: m.id, target: m.def }); }}>
                 {METRICS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </label>
             <label>Target{form.metric === "weight" ? " (kg)" : ""}<input type="number" step="any" min="0.1" required value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
             <label>Deadline<input type="date" min={today} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></label>
-            <div className="gp-actions"><button type="button" onClick={() => setForm(null)}>Cancel</button><button className="primary" type="submit">Save goal</button></div>
+            <div className="gp-actions"><button type="button" onClick={() => setForm(null)}>{t("ui.goalspage.cancel")}</button><button className="primary" type="submit">{t("ui.goalspage.save-goal")}</button></div>
           </form>
         </div>, document.body)}
     </section>
@@ -214,6 +216,7 @@ export default function GoalsPage({ onBack }) {
 }
 
 function GoalCard({ g, onDone, onDelete, onManual, onUndo }) {
+  const { t } = useT();
   const p = g.progress; const [label, tone] = STATUS[p.status] || STATUS.active;
   const unit = g.unit || "";
   return (
@@ -223,9 +226,9 @@ function GoalCard({ g, onDone, onDelete, onManual, onUndo }) {
       <small>{g.metric === "weight" ? <WeightReveal compact reaction={false} text={`${p.value} kg now · goal ${p.target} kg`} /> : `${p.value.toLocaleString()} / ${p.target.toLocaleString()} ${unit}`} · {p.pct}%{p.daysLeft !== null && !g.done ? (p.daysLeft >= 0 ? ` · ${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} left` : " · deadline passed") : ""}</small>
       <div className="gp-actions">
         {g.metric === "custom" && !g.done && onManual && <><button type="button" onClick={() => onManual(Math.max(0, p.value - 1))}>−1</button><button type="button" onClick={() => onManual(p.value + 1)}>＋1</button></>}
-        {!g.done && onDone && <button type="button" onClick={onDone}>Mark done</button>}
-        {g.done && onUndo && <button type="button" onClick={onUndo}>Reopen</button>}
-        <button type="button" className="gp-del" onClick={onDelete} aria-label={`Delete ${g.title}`}>Delete</button>
+        {!g.done && onDone && <button type="button" onClick={onDone}>{t("ui.goalspage.mark-done")}</button>}
+        {g.done && onUndo && <button type="button" onClick={onUndo}>{t("ui.goalspage.reopen")}</button>}
+        <button type="button" className="gp-del" onClick={onDelete} aria-label={`Delete ${g.title}`}>{t("ui.goalspage.delete")}</button>
       </div>
     </div>
   );

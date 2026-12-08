@@ -57,7 +57,7 @@ function suggestWorkout(ctx = {}) {
   if ((lowSleep && heavyYesterday) || allTired) {
     if (allTired) reasons.push('Every muscle group was trained in the last day or so, so stretching is a good choice.');
     const g = buildGuided('stretch', Math.min(10, Math.max(3, minutes / 2)));
-    return { type: 'stretch', title: 'Easy stretch and breathe', intensity: 'recovery', minutes: g.minutes, who: 'zoro', scene: 'plan', items: [], guided: { kind: 'stretch', minutes: g.minutes }, reasons, walkTip };
+    return { type: 'stretch', title: 'Easy stretch and breathe', intensity: 'recovery', minutes: g.minutes, who: 'moss', scene: 'plan', items: [], guided: { kind: 'stretch', minutes: g.minutes }, reasons, walkTip };
   }
 
   // 2. Today's episode from an active program, trimmed to the time chosen.
@@ -85,7 +85,7 @@ function suggestWorkout(ctx = {}) {
   else reasons.unshift(`${LABEL[best.g]} rested for ${best.days} day${best.days === 1 ? '' : 's'}.`);
   return {
     type: 'strength', title: `${groups.map((g) => LABEL[g]).join(' + ')} day`, intensity: easy ? 'easy' : 'normal', minutes,
-    who: easy ? 'kakashi' : 'goku', scene: easy ? 'health' : 'lift', items, reasons, walkTip,
+    who: easy ? 'sage' : 'blaze', scene: easy ? 'health' : 'lift', items, reasons, walkTip,
   };
 }
 

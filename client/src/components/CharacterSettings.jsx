@@ -1,4 +1,4 @@
-// Profile switches for the anime companions: roaming characters on/off, calm motion on/off.
+// Profile switches for the illustrated companions: roaming characters on/off, calm motion on/off.
 import { useState } from "react";
 import { companionsEnabled, setCompanionsEnabled } from "../motion/Companions";
 

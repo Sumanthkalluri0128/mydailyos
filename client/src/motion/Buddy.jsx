@@ -1,6 +1,6 @@
 // A character acting out each screen — and answering when you tap it. Same API as before:
 //   <Buddy scene="lift" size={80} says="Let's lift!" />,  <BuddyEmpty scene="sad" title="…">…</BuddyEmpty>
-// Which character shows depends on the day of the week (chars.js); pass who="naruto" to pin one.
+// Which character shows depends on the day of the week (chars.js); pass who="sunny" to pin one.
 // Tap: the character hops, switches to a happy sticker and comments on how your day is going.
 import { useEffect, useRef, useState } from "react";
 import "./stickers.css";

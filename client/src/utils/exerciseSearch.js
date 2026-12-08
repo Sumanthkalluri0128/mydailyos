@@ -122,7 +122,7 @@ function scoreOne(ix, qw, qJoined, all) {
  * `list` items: { id, name, cat?, gear?, alias?, muscles? }. `index` (optional) is a cache from buildIndex(list).
  */
 export const buildIndex = (list) => list.map(indexExercise);
-export function searchExercises(list, query, { limit = 200, index } = {}) {
+export function searchExercises(list, query, { limit = 200, index = null } = {}) {
   const qw = tokens(query);
   if (!qw.length) return { hits: list.slice(0, limit), similar: [] };
   const ix = index || buildIndex(list), qJoined = qw.join("");

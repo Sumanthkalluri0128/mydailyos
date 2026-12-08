@@ -31,7 +31,7 @@ test.before(async () => {
   const { createApp } = require('../app');
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  const s = await call('POST', '/api/auth/signup', { body: { name: 'Dup', email: 'dup@test.dev', password: 'password123' } });
+  const s = await call('POST', '/api/auth/signup', { body: { name: 'Dup', email: 'dup@test.dev', password: 'password123', ageConfirmed: true } });
   token = s.token;
 });
 test.after(async () => {

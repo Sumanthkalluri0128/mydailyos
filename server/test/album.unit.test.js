@@ -16,11 +16,11 @@ test('roll: deterministic, never a duplicate, respects the chosen character', ()
   assert.equal(a.id, b.id);
   const owned = new Set([a.id]);
   for (let n = 1; n < 60; n++) { const s = A.rollSticker(owned, { seed: `u:${n}` }); assert.ok(!owned.has(s.id)); owned.add(s.id); }
-  const z = A.rollSticker([], { who: 'zoro', seed: 'u:3' }); assert.equal(z.who, 'zoro');
+  const z = A.rollSticker([], { who: 'moss', seed: 'u:3' }); assert.equal(z.who, 'moss');
 });
 test('roll: finishing a character falls back to others, and a full album returns null', () => {
-  const all = A.allStickers(); const zoro = all.filter((s) => s.who === 'zoro').map((s) => s.id);
-  assert.notEqual(A.rollSticker(zoro, { who: 'zoro', seed: 'x' }).who, 'zoro');
+  const all = A.allStickers(); const moss = all.filter((s) => s.who === 'moss').map((s) => s.id);
+  assert.notEqual(A.rollSticker(moss, { who: 'moss', seed: 'x' }).who, 'moss');
   assert.equal(A.rollSticker(all.map((s) => s.id), { seed: 'x' }), null);
 });
 test('rarity: epics are rare in practice (~6%)', () => {

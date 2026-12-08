@@ -44,7 +44,7 @@ export default function ToastHost() {
           role={toast.type === "error" ? "alert" : "status"}
         >
           {toast.kind === "undo" || toast.kind === "undone" ? (
-            <Buddy scene={toast.kind === "undo" ? "health" : "cheer"} size={46} label="" who="kakashi" talk={false} />
+            <Buddy scene={toast.kind === "undo" ? "health" : "cheer"} size={46} label="" who="sage" talk={false} />
           ) : toast.type === "success" || toast.type === "error" || toast.type === "warning" ? (
             <Buddy scene={sceneForText(toast.message, toast.type)} size={46} label="" />
           ) : (

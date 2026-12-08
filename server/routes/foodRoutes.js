@@ -125,12 +125,14 @@ router.get('/', wrap(async (req, res) => {
     Food.find({ favoriteBy: uid }).select('_id').lean(),
   ]);
   const favIds = new Set(favDocs.map((d) => String(d._id)));
-  const pool = [...mine, ...shared.filter((f) => !f.hidden)].map((f) => {
-    const p = present(f, uid);
-    if (favIds.has(String(p._id))) p.isFavorite = true;
-    return p;
-  }).filter((f) => !favOnly || f.isFavorite);
-  const foods = searchFoods(pool, raw, { limit, extra: (f) => (f.isCustom ? 6 : 0) + (f.isFavorite ? 8 : 0) });
+  // Rank the plain records; build the full client shape (nutrients, glycemic tag, pairing tip...) for the few that are returned only.
+  // (It used to be built for every item of the catalogue on every request.)
+  const mineId = String(uid);
+  const isMine = (f) => !!f.userId && String(f.userId) === mineId;
+  const isFav = (f) => favIds.has(String(f._id)) || (isMine(f) && f.isFavorite === true) || (f.favoriteBy || []).some((x) => String(x) === mineId);
+  const pool = [...mine, ...shared.filter((f) => !f.hidden)].filter((f) => !favOnly || isFav(f));
+  const ranked = searchFoods(pool, raw, { limit, extra: (f) => (isMine(f) ? 6 : 0) + (isFav(f) ? 8 : 0) });
+  const foods = ranked.map((f) => { const p = present(f, uid); if (favIds.has(String(p._id))) p.isFavorite = true; return p; });
   res.json({ success: true, foods });
 }));
 
@@ -341,7 +343,11 @@ router.put('/:id', wrap(async (req, res) => {
   if (!food.userId || String(food.userId) !== String(req.user.id)) {
     throw new HttpError(403, 'Shared catalogue foods can\u2019t be edited — duplicate it to make your own version.');
   }
-  Object.assign(food, parseFood(req.body));
+  // Only the fields the client actually SENT are changed. A client that leaves out the micronutrients or the serving units (an older app, a
+  // quick edit of the name) used to wipe them to empty; now they are left exactly as they were.
+  const parsed = parseFood(req.body);
+  const sent = Object.fromEntries(Object.entries(parsed).filter(([k]) => k === 'name' || Object.prototype.hasOwnProperty.call(req.body || {}, k)));
+  Object.assign(food, sent);
   await food.save();
   res.json({ success: true, food: present(food, req.user.id) });
 }));
@@ -355,15 +361,21 @@ router.post('/:id/report', wrap(async (req, res) => {
   res.status(201).json({ success: true, message: 'Thank you. We will check these values.' });
 }));
 
+// The most people kept on ONE shared food's favourite list. It lives on the food itself, so it must not grow without limit; at the cap the
+// oldest favourite drops off. (5,000 ids is about 60 kB, far below any document limit.)
+const FAVORITE_CAP = 5000;
 router.patch('/:id/favorite', wrap(async (req, res) => {
   const uid = req.user.id;
-  const food = await Food.findOne({ _id: v.objectId(req.params.id), ...visibleTo(uid) }).select('+favoriteBy');
+  const id = v.objectId(req.params.id);
+  const food = await Food.findOne({ _id: id, ...visibleTo(uid) }).select('+favoriteBy');
   if (!food) throw new HttpError(404, 'Food not found');
-  const has = food.favoriteBy.some((id) => String(id) === String(uid)) || (String(food.userId) === String(uid) && food.isFavorite);
-  food.favoriteBy = has ? food.favoriteBy.filter((id) => String(id) !== String(uid)) : [...food.favoriteBy, uid];
-  if (String(food.userId) === String(uid)) food.isFavorite = false; // migrate the legacy flag into favoriteBy
-  await food.save();
-  res.json({ success: true, food: present(food, uid) });
+  const has = food.favoriteBy.some((x) => String(x) === String(uid)) || (String(food.userId) === String(uid) && food.isFavorite);
+  // Atomic add / remove: two taps or two devices at once can no longer overwrite each other's list.
+  const update = has
+    ? { $pull: { favoriteBy: uid }, ...(String(food.userId) === String(uid) ? { $set: { isFavorite: false } } : {}) }
+    : { $push: { favoriteBy: { $each: [uid], $slice: -FAVORITE_CAP } }, ...(String(food.userId) === String(uid) ? { $set: { isFavorite: false } } : {}) };   // the legacy flag migrates into favoriteBy
+  const saved = await Food.findOneAndUpdate({ _id: id }, update, { new: true }).select('+favoriteBy');
+  res.json({ success: true, food: present(saved, uid) });
 }));
 
 router.delete('/:id', wrap(async (req, res) => {

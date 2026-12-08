@@ -7,6 +7,7 @@ import { getLocalDate } from "../utils/date";
 import { stepCalories } from "../utils/energy";
 import GoalBar from "../components/GoalBar";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useT } from "../i18n";
 
 const TABS = [
   { id: "steps", label: "👟 Steps", unit: "steps" }, { id: "sleep", label: "😴 Sleep", unit: "h" },
@@ -24,11 +25,12 @@ async function call(path, options) {
 
 // Simple bar chart: newest on the right, optional dashed target line.
 function Bars({ logs, target }) {
+  const { t } = useT();
   const data = [...logs].reverse().slice(-30);
-  if (!data.length) return <p>No readings yet.</p>;
+  if (!data.length) return <p>{t("ui.healthpage.no-readings-yet")}</p>;
   const max = Math.max(...data.map((d) => d.value), target || 0, 1);
   return (
-    <div className="health-bars" role="img" aria-label="Recent readings">
+    <div className="health-bars" role="img" aria-label={t("ui.healthpage.recent-readings")}>
       {target ? <div className="health-target" style={{ bottom: `${(target / max) * 100}%` }} title={`Target ${target.toLocaleString()}`} /> : null}
       {data.map((d) => <div key={d._id} className="health-bar" style={{ height: `${Math.max(2, (d.value / max) * 100)}%` }} title={`${d.date}: ${d.value}`} />)}
     </div>
@@ -36,6 +38,7 @@ function Bars({ logs, target }) {
 }
 
 export default function HealthPage({ onBack }) {
+  const { t } = useT();
   const [tab, setTab] = usePersistedChoice("health-tab", "steps", ["steps", "sleep", "heartRate", "bloodPressure", "glucose", "waist", "chest", "hips", "arm", "thigh"]);
   const [logs, setLogs] = useState([]);
   const [value, setValue] = useState("");
@@ -79,9 +82,9 @@ export default function HealthPage({ onBack }) {
 
   return (
     <div className="large-card health-page">
-      <button className="back-button" onClick={onBack}>← Back</button>
-      <div className="bd-head"><h1>Health &amp; Steps</h1><Buddy who="zoro" scene="walk" size={76} says="Let's move!" /></div>
-      <p>Steps, sleep, vitals and body measurements. For tracking only — not medical advice.</p>
+      <button className="back-button" onClick={onBack}>{t("ui.healthpage.back")}</button>
+      <div className="bd-head"><h1>Health &amp; Steps</h1><Buddy who="moss" scene="walk" size={76} says="Let's move!" /></div>
+      <p>{t("ui.healthpage.steps-sleep-vitals-and-body")}</p>
 
       <div className="serving-chips">
         {TABS.map((t) => <button key={t.id} type="button" className={tab === t.id ? "chip active" : "chip"} onClick={() => { setTab(t.id); setNotice(""); }}>{t.label}</button>)}
@@ -94,7 +97,7 @@ export default function HealthPage({ onBack }) {
           <p className="balance-sub">
             {stepKcal === null ? "Calculating… add your weight to see the calories your steps burn." : `≈ ${stepKcal.toLocaleString()} kcal burned — added to your calories burned automatically.`}
             {stepsAtLabel ? <> <span className="wp-muted">Steps updated {stepsAtLabel}.</span></> : null}{" "}
-            The mobile app counts steps from your phone; here you can enter or correct today's total.
+            {t("ui.healthpage.the-mobile-app-counts-steps")}
           </p>
         </div>
       )}
@@ -114,13 +117,13 @@ export default function HealthPage({ onBack }) {
 
       <Bars logs={logs} target={tab === "steps" ? stepsTarget : null} />
 
-      <h3>History</h3>
-      {logs.length === 0 ? <p>Nothing logged yet.</p> : (
+      <h3>{t("ui.healthpage.history")}</h3>
+      {logs.length === 0 ? <p>{t("ui.healthpage.nothing-logged-yet")}</p> : (
         <div className="activity-list">
           {logs.slice(0, 30).map((l) => (
             <div className="history-item" key={l._id}>
               <span>{l.date === today ? "Today" : l.date} — {tab === "bloodPressure" ? `${l.value}/${l.value2} mmHg` : `${Number(l.value).toLocaleString()} ${unitLabel}`}{l.source === "device" ? " (phone)" : ""}</span>
-              {tab !== "steps" && <button type="button" className="chip" onClick={() => remove(l._id)}>Delete</button>}
+              {tab !== "steps" && <button type="button" className="chip" onClick={() => remove(l._id)}>{t("ui.healthpage.delete")}</button>}
             </div>
           ))}
         </div>

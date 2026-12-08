@@ -2,7 +2,7 @@
 // clients may play a simple generated tone or stay silent. Pure functions.
 const MIN_MINUTES = 3, MAX_MINUTES = 10;
 const ACTIVITY_NAME = { meditate: 'Cult – Meditation', stretch: 'Cult – Stretching / Mobility' };
-const WHO = { meditate: 'kakashi', stretch: 'zoro' };
+const WHO = { meditate: 'sage', stretch: 'moss' };
 
 // Seconds: inhale, hold, exhale, rest. Slow and easy; nobody is asked to hold their breath for long.
 const BREATH = { inhale: 4, hold: 2, exhale: 6, rest: 0 };
