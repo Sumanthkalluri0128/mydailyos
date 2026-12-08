@@ -6,9 +6,8 @@ const { initMonitoring } = require('./lib/monitoring');
 initMonitoring();
 
 const PORT = Number(process.env.PORT) || 5001;
-// The local dev origin is allowed only outside production, so a deployed server never trusts a page running on someone's own machine.
 const allowedOrigins = [
-  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173']),
+  'http://localhost:5173',
   ...(process.env.CLIENT_URL || '')
     .split(',')
     .map((origin) => origin.trim().replace(/\/$/, ''))
@@ -33,7 +32,7 @@ mongoose.set('bufferTimeoutMS', 30_000);
 
 const { stats } = require('./lib/serverStatsStore');
 const bootStart = Date.now() - Math.round(process.uptime() * 1000);
-const httpServer = app.listen(PORT, '0.0.0.0', () => {
+app.listen(PORT, '0.0.0.0', () => {
   stats.boot({ listenMs: Date.now() - bootStart, dbMs: null });
   console.log(`FlexFit server running on port ${PORT}`);
   console.log(`Allowed CORS origins: ${allowedOrigins.join(', ')}`);
@@ -65,46 +64,21 @@ mongoose
       log: console.log,
       warn: (m) => console.warn(m),
     }).then((r) => console.log(`Boot work: indexes ${r.indexes}, foods ${r.foods}, exercises ${r.activities} (${Date.now() - t0} ms)`))
-      .catch((e) => console.warn('Boot work warning:', e.message))
-      .then(() => require('./lib/migrateCompanions').migrateCompanions())
-      .then((m) => { if (m.collections || m.coaches) console.log(`Companions migrated: ${m.collections} sticker collections, ${m.coaches} coach choices`); })
-      .catch((e) => console.warn('Companion migration warning:', e.message));
-    // Opt-in weekly emails (Monday, UTC) and weekly backup emails (Sunday, UTC): checked hourly, once per person per week. Hosts that sleep can use
-    // `npm run send-weekly` / `npm run send-backups` as cron jobs instead. With more than one server instance every instance runs these timers; a short
-    // shared lease per job (lib/schedulers.js) means only one instance does the work per tick, so nobody is emailed twice.
-    require('./lib/schedulers').startSchedulers({
-      mongoose,
-      jobs: {
-        weekly: () => require('./lib/weeklyDigest').sendWeeklyDigests().then((r) => r.sent && console.log(`Weekly emails sent: ${r.sent}`)),
-        backup: () => require('./lib/backupEmail').sendWeeklyBackups({ exportFiles: require('./routes/accountRoutes').buildExportFiles }).then((r) => r.sent && console.log(`Backup emails sent: ${r.sent}`)),
-      },
-    });
+      .catch((e) => console.warn('Boot work warning:', e.message));
+    // Opt-in weekly emails: checked hourly, sent once per week (Monday, UTC). Hosts that sleep can use `npm run send-weekly` as a cron job instead.
+    if (process.env.WEEKLY_EMAIL_SCHEDULER !== 'false') {
+      const tick = () => { if (new Date().getUTCDay() === 1) require('./lib/weeklyDigest').sendWeeklyDigests().then((r) => r.sent && console.log(`Weekly emails sent: ${r.sent}`)).catch((e) => console.warn('Weekly email warning:', e.message)); };
+      setInterval(tick, 60 * 60_000).unref();
+      setTimeout(tick, 30_000).unref();
+    }
+    // Opt-in weekly backup email (data export attached): Sunday, UTC, once per person per week. Cron alternative: `npm run send-backups`.
+    if (process.env.BACKUP_EMAIL_SCHEDULER !== 'false') {
+      const tickBackup = () => { if (new Date().getUTCDay() === 0) require('./lib/backupEmail').sendWeeklyBackups({ exportFiles: require('./routes/accountRoutes').buildExportFiles }).then((r) => r.sent && console.log(`Backup emails sent: ${r.sent}`)).catch((e) => console.warn('Backup email warning:', e.message)); };
+      setInterval(tickBackup, 60 * 60_000).unref();
+      setTimeout(tickBackup, 45_000).unref();
+    }
   })
   .catch((error) => {
     console.error('MongoDB connection failed:', error);
     process.exit(1);
   });
-
-// ---------------------------------------------------------------- shutting down
-// A deploy sends SIGTERM. Stop taking new connections, let requests already running finish (up to 25 s), save the stats, close the database, then exit,
-// so a deploy no longer cuts people off in the middle of a save. A second signal, or the 25 s limit, ends it at once.
-let shuttingDown = false;
-function shutdown(reason, code = 0) {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`Shutting down (${reason})...`);
-  const force = setTimeout(() => { console.error('Shutdown took too long; exiting now.'); process.exit(code || 1); }, 25_000);
-  force.unref();
-  httpServer.close(async () => {
-    try { await require('./lib/serverStatsStore').save(); } catch { /* stats are best effort */ }
-    try { await mongoose.disconnect(); } catch { /* closing anyway */ }
-    process.exit(code);
-  });
-  if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
-}
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
-// A promise nobody handled is logged (and reported) but does not take the server down; a truly uncaught error leaves the process in an unknown state,
-// so it is logged and the server restarts cleanly through the same orderly shutdown.
-process.on('unhandledRejection', (reason) => { console.error('Unhandled promise rejection:', reason && reason.stack ? reason.stack : reason); try { require('./lib/monitoring').captureError(reason instanceof Error ? reason : new Error(String(reason)), { where: 'unhandledRejection' }); } catch { /* reporting is best effort */ } });
-process.on('uncaughtException', (err) => { console.error('Uncaught exception:', err && err.stack ? err.stack : err); shutdown('uncaughtException', 1); });

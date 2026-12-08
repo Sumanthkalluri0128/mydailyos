@@ -13,7 +13,6 @@ import { useRecordSyncStatus, setRecordSync, syncRecordsNow, syncNoticePending, 
 import { clearGym, gymId, removeBody, removeEntry, replaceGym, saveBody, saveEntry, saveGoal, saveProfile, useGymStore } from "../utils/gymStore";
 import { downloadText, gymFileName, gymMime } from "../utils/gymDownload";
 import { usePersistedChoice } from "../utils/persistedChoice";
-import { useT } from "../i18n";
 
 const KG_PER_LB = 0.45359237;
 const toDisp = (kg, unit) => (unit === "lb" ? Math.round((kg / KG_PER_LB) * 10) / 10 : Math.round(kg * 10) / 10);
@@ -86,14 +85,13 @@ function LineChart({ raw, trend, goal, fmt = (n) => String(Math.round(n * 10) / 
 
 // ------------------------------------------------------------------------------------------------ page
 export default function GymLogPage({ onBack, onOpenWeight }) {
-  const { t } = useT();
   const [tab, setTab] = usePersistedChoice("gymlog-tab", "log", ["log", "body", "progress", "export"]);
   const TABS = [["log", "🏋️ Log"], ["body", "📏 Body"], ["progress", "📈 Progress"], ["export", "⬇️ Export"]];
   return (
     <div className="gl-page">
-      {onBack && <button type="button" className="gl-back" onClick={onBack}>{t("ui.gymlogpage.back")}</button>}
-      <h2 className="gl-title">{t("ui.gymlogpage.gym-log")}</h2>
-      <p className="gl-muted gl-private">{t("ui.gymlogpage.body-measurements-and-goals-stay")}</p>
+      {onBack && <button type="button" className="gl-back" onClick={onBack}>‹ Back</button>}
+      <h2 className="gl-title">Gym log</h2>
+      <p className="gl-muted gl-private">🔒 Body measurements and goals stay in this browser unless you turn on sync (Export tab). Each exercise you log (name, sets, minutes, calories) is also sent so Exercise and Home can count it.</p>
       <div className="gl-tabs" role="tablist">
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gl-tab ${tab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
@@ -108,7 +106,6 @@ export function LogTab() { return <ExerciseLogger />; }
 
 // ------------------------------------------------------------------------------------------------ BODY
 function BodyTab({ onOpenWeight }) {
-  const { t } = useT();
   const { body, profile } = useGymStore();
   const unit = profile.unit;
   const [date, setDate] = useState(getLocalDate());
@@ -142,28 +139,28 @@ function BodyTab({ onOpenWeight }) {
   return (
     <>
       <DateBar date={date} onChange={setDate} />
-      <Card title={t("ui.gymlogpage.measurements")} sub={`Fill in only what you measured. Tape measurements in cm.${dayRec ? " Editing this day’s entry." : ""}`}>
+      <Card title="Measurements" sub={`Fill in only what you measured. Tape measurements in cm.${dayRec ? " Editing this day’s entry." : ""}`}>
         <div className="gl-grid2">
-          <div className="gl-field"><span className="gl-label">{t("ui.gymlogpage.body-weight")}</span><p className="gl-muted" style={{ margin: 0 }}><b>{dayKg ? fmtW(dayKg, unit) : latestW ? `${fmtW(latestW, unit)} (latest)` : "Not logged yet"}</b> · comes from your Weight page (Home).{onOpenWeight ? <> <button type="button" className="gl-link" onClick={onOpenWeight}>{t("ui.gymlogpage.log-weight")}</button></> : null}</p></div>
+          <div className="gl-field"><span className="gl-label">Body weight</span><p className="gl-muted" style={{ margin: 0 }}><b>{dayKg ? fmtW(dayKg, unit) : latestW ? `${fmtW(latestW, unit)} (latest)` : "Not logged yet"}</b> · comes from your Weight page (Home).{onOpenWeight ? <> <button type="button" className="gl-link" onClick={onOpenWeight}>Log weight</button></> : null}</p></div>
           <Field label="Body fat % (optional)" value={bf} onChange={setBf} placeholder={loggedBf ? String(loggedBf) : "%"} />
         </div>
-        <h4 className="gl-h4">{t("ui.gymlogpage.tape-measurements-cm")}</h4>
+        <h4 className="gl-h4">Tape measurements (cm)</h4>
         <div className="gl-grid2">
           {G.SITES.map((s) => <Field key={s.key} label={s.label} value={vals[s.key] || ""} onChange={(t) => setVals((v) => ({ ...v, [s.key]: t }))} placeholder={G.latestOf(body, s.key) ? String(G.latestOf(body, s.key).value) : "cm"} />)}
         </div>
-        <Field label="Note (optional)" value={note} onChange={setNote} placeholder={t("ui.gymlogpage.morning-fasted")} inputMode="text" />
+        <Field label="Note (optional)" value={note} onChange={setNote} placeholder="Morning, fasted…" inputMode="text" />
         <Btn kind="primary" onClick={save}>{dayRec ? "Update this day" : "Save measurements"}</Btn>
       </Card>
-      <Card title={t("ui.gymlogpage.about-you")} sub="Used for BMI and the body-fat estimate. Stays in this browser unless you turn on sync (Export tab).">
-        <span className="gl-label">{t("ui.gymlogpage.weight-unit")}</span>
-        <div className="gl-chips"><Chip active={unit === "kg"} onClick={() => saveProfile({ unit: "kg" })}>{t("ui.gymlogpage.kilograms-kg")}</Chip><Chip active={unit === "lb"} onClick={() => saveProfile({ unit: "lb" })}>{t("ui.gymlogpage.pounds-lb")}</Chip></div>
-        <span className="gl-label">{t("ui.gymlogpage.sex-for-the-body-fat")}</span>
-        <div className="gl-chips"><Chip active={profile.sex === "male"} onClick={() => saveProfile({ sex: "male" })}>{t("ui.gymlogpage.male")}</Chip><Chip active={profile.sex === "female"} onClick={() => saveProfile({ sex: "female" })}>{t("ui.gymlogpage.female")}</Chip></div>
+      <Card title="About you" sub="Used for BMI and the body-fat estimate. Stays in this browser unless you turn on sync (Export tab).">
+        <span className="gl-label">Weight unit</span>
+        <div className="gl-chips"><Chip active={unit === "kg"} onClick={() => saveProfile({ unit: "kg" })}>Kilograms (kg)</Chip><Chip active={unit === "lb"} onClick={() => saveProfile({ unit: "lb" })}>Pounds (lb)</Chip></div>
+        <span className="gl-label">Sex (for the body-fat estimate)</span>
+        <div className="gl-chips"><Chip active={profile.sex === "male"} onClick={() => saveProfile({ sex: "male" })}>Male</Chip><Chip active={profile.sex === "female"} onClick={() => saveProfile({ sex: "female" })}>Female</Chip></div>
         <Field label="Height (cm)" value={height} onChange={setHeight} placeholder="170" />
-        <Btn onClick={() => { const h = G.parseNum(height, 80, 250); if (h) saveProfile({ heightCm: h }); else if (!height.trim()) saveProfile({ heightCm: undefined }); }}>{t("ui.gymlogpage.save-height")}</Btn>
+        <Btn onClick={() => { const h = G.parseNum(height, 80, 250); if (h) saveProfile({ heightCm: h }); else if (!height.trim()) saveProfile({ heightCm: undefined }); }}>Save height</Btn>
       </Card>
       {body.length > 0 && (
-        <Card title={t("ui.gymlogpage.where-you-are-now")} sub="From your latest readings.">
+        <Card title="Where you are now" sub="From your latest readings.">
           <div className="gl-stats">
             {latestW !== undefined && <Stat l="Body weight" v={fmtW(latestW, unit)} sub={wc.sinceStart !== null ? `${wc.sinceStart > 0 ? "+" : ""}${toDisp(wc.sinceStart, unit)} ${unit} since first entry` : undefined} />}
             {bmiV !== null && <Stat l="BMI" v={String(bmiV)} sub="Rough guide only" />}
@@ -178,7 +175,7 @@ function BodyTab({ onOpenWeight }) {
         </Card>
       )}
       {sorted.length > 0 && (
-        <Card title={t("ui.gymlogpage.history")}>
+        <Card title="History">
           {sorted.slice(0, 40).map((b) => (
             <div className="gl-li" key={b.id}>
               <button type="button" className="gl-li-main" onClick={() => setDate(b.date)}><b>{prettyDate(b.date)}</b><span className="gl-muted">{[b.weightKg ? fmtW(b.weightKg, unit) : "", b.bodyFat ? `${b.bodyFat}% fat` : "", Object.keys(b.sites).length ? `${Object.keys(b.sites).length} tape` : ""].filter(Boolean).join(" · ")}</span></button>
@@ -305,7 +302,6 @@ function ProgressTab() {
 
 // ------------------------------------------------------------------------------------------------ EXPORT
 function ExportTab() {
-  const { t } = useT();
   const gym = useGymStore();
   const [paste, setPaste] = useState("");
   const sets = gym.entries.reduce((n, e) => n + G.entrySetCount(e), 0);
@@ -321,42 +317,42 @@ function ExportTab() {
   const none = !gym.entries.length && !gym.body.length;
   return (
     <>
-      <Card title={t("ui.gymlogpage.download-your-data")} sub={`${gym.entries.length} exercises (${sets} sets) · ${gym.body.length} body entries`}>
-        <p className="gl-muted">{t("ui.gymlogpage.files-are-made-in-your")}</p>
+      <Card title="Download your data" sub={`${gym.entries.length} exercises (${sets} sets) · ${gym.body.length} body entries`}>
+        <p className="gl-muted">Files are made in your browser and saved to your Downloads folder.</p>
         <div className="gl-col">
-          <Btn kind="primary" disabled={!gym.entries.length} onClick={() => go("workouts-csv", workoutsCsv(gym.entries, gym.body), "Your workout log")}>{t("ui.gymlogpage.workouts-csv-one-row-per")}</Btn>
+          <Btn kind="primary" disabled={!gym.entries.length} onClick={() => go("workouts-csv", workoutsCsv(gym.entries, gym.body), "Your workout log")}>Workouts (CSV, one row per set)</Btn>
           <Btn kind="primary" disabled={!gym.body.length} onClick={() => go("body-csv", bodyCsv(gym.body, gym.profile), "Your body log")}>Body weight &amp; measurements (CSV)</Btn>
-          <Btn kind="primary" disabled={none} onClick={() => go("backup-json", backupJson(gym), "Your backup")}>{t("ui.gymlogpage.full-backup-json")}</Btn>
+          <Btn kind="primary" disabled={none} onClick={() => go("backup-json", backupJson(gym), "Your backup")}>Full backup (JSON)</Btn>
         </div>
-        <p className="gl-muted">{t("ui.gymlogpage.calories-are-estimates-met-based")}</p>
+        <p className="gl-muted">Calories are estimates (MET-based, from your sets and body weight). CSV opens in Excel or Google Sheets. The JSON backup holds everything, including your goal, so you can restore it later.</p>
       </Card>
-      <Card title={t("ui.gymlogpage.restore-from-a-backup")} sub="Open your backup file, copy all of its text, paste it here.">
-        <textarea className="gl-paste" aria-label={t("ui.gymlogpage.backup-text")} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"app":"flexfit-gymlog", …}' rows={5} />
-        <Btn kind="primary" disabled={!paste.trim()} onClick={restore}>{t("ui.gymlogpage.restore")}</Btn>
+      <Card title="Restore from a backup" sub="Open your backup file, copy all of its text, paste it here.">
+        <textarea className="gl-paste" aria-label="Backup text" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"app":"flexfit-gymlog", …}' rows={5} />
+        <Btn kind="primary" disabled={!paste.trim()} onClick={restore}>Restore</Btn>
       </Card>
       {sync.on && syncNoticePending() ? (
-        <Card title={t("ui.gymlogpage.your-gym-log-now-syncs")} sub="New: on by default for your account">
-          <p className="gl-muted">{t("ui.gymlogpage.your-exercises-body-measurements-and")}</p>
-          <div className="gl-col"><Btn kind="primary" onClick={dismissSyncNotice}>{t("ui.gymlogpage.got-it")}</Btn><Btn onClick={() => setRecordSync(false)}>{t("ui.gymlogpage.turn-off-sync")}</Btn></div>
+        <Card title="Your gym log now syncs" sub="New: on by default for your account">
+          <p className="gl-muted">Your exercises, body measurements and goal are now saved to your FlexFit account, so clearing this browser no longer loses them and the phone shows the same log. Nothing is deleted when this starts: what is on each device is combined. Not synced yet: Workout-tab plans and sessions stay on the device they were made on. You can turn this off below at any time.</p>
+          <div className="gl-col"><Btn kind="primary" onClick={dismissSyncNotice}>Got it</Btn><Btn onClick={() => setRecordSync(false)}>Turn off sync</Btn></div>
         </Card>
       ) : null}
-      <Card title={t("ui.gymlogpage.sync-across-my-devices")} sub={sync.on ? "On for this account" : "Off: your gym log stays in this browser only"}>
+      <Card title="Sync across my devices" sub={sync.on ? "On for this account" : "Off: your gym log stays in this browser only"}>
         {sync.on ? (
           <>
             <p className="gl-muted">{sync.state === "syncing" ? "Syncing…" : sync.state === "error" ? sync.message : sync.last ? `Up to date · last synced ${new Date(sync.last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Waiting for the first sync…"}{sync.state === "ok" && sync.message ? ` ${sync.message}` : ""}</p>
-            <p className="gl-muted">{t("ui.gymlogpage.your-exercises-body-measurements-and-2")}</p>
-            <div className="gl-col"><Btn kind="primary" onClick={syncRecordsNow}>{t("ui.gymlogpage.sync-now")}</Btn><Btn onClick={() => setRecordSync(false)}>{t("ui.gymlogpage.turn-off-sync")}</Btn></div>
+            <p className="gl-muted">Your exercises, body measurements and goal are saved to your FlexFit account, so the phone and other browsers show the same log. Deleting something on one device deletes it everywhere. Not synced: Workout-tab plans and sessions.</p>
+            <div className="gl-col"><Btn kind="primary" onClick={syncRecordsNow}>Sync now</Btn><Btn onClick={() => setRecordSync(false)}>Turn off sync</Btn></div>
           </>
         ) : (
           <>
-            <p className="gl-muted">{t("ui.gymlogpage.sync-is-off-for-this")}</p>
-            <Btn kind="primary" onClick={() => setRecordSync(true)}>{t("ui.gymlogpage.turn-on-sync")}</Btn>
+            <p className="gl-muted">Sync is off for this account. Turn it on to keep the same gym log on this browser and on your phone. Your exercises, body measurements and goal are then saved to your FlexFit account (and included in your account export). Nothing is deleted when you turn it on: what is on each device is combined. Turn it on in the phone app too.</p>
+            <Btn kind="primary" onClick={() => setRecordSync(true)}>Turn on sync</Btn>
           </>
         )}
       </Card>
-      <Card title={t("ui.gymlogpage.privacy")}>
+      <Card title="Privacy">
         <p className="gl-muted">{sync.on ? "With sync on, your gym log is kept in this browser and in your FlexFit account (it is in your account export). Clearing the site’s data here no longer loses it: the next sync brings it back." : "Your gym log is stored only in this browser. It isn’t sent to the FlexFit server, isn’t in your account export and isn’t in server backups, so download a backup now and then. Clearing the site’s data erases it. Turn on sync above if you want it on your phone too."} It is kept separately for each account that signs in here.</p>
-        <Btn kind="danger" onClick={wipe}>{t("ui.gymlogpage.delete-all-gym-log-data")}</Btn>
+        <Btn kind="danger" onClick={wipe}>Delete all gym log data</Btn>
       </Card>
     </>
   );

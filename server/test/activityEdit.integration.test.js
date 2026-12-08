@@ -20,8 +20,8 @@ test.before(async () => {
   const { createApp } = require('../app');
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  alice = (await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-edit@test.dev', password: 'password123', ageConfirmed: true })).token;
-  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-edit@test.dev', password: 'password123', ageConfirmed: true })).token;
+  alice = (await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-edit@test.dev', password: 'password123' })).token;
+  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-edit@test.dev', password: 'password123' })).token;
   const Activity = require('../models/Activity');
   await Activity.create({ name: 'Strength Training', category: 'Strength', met: 5 });
   await Activity.create({ name: 'Other workout', category: 'General', met: 4 });

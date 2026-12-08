@@ -15,10 +15,8 @@ import Training from "../components/Training";
 // What you log here lands in the Gym log and is counted once in Exercise and Home (utils/gymSyncRunner.js), so nothing is entered twice.
 import ExerciseLogger from "../components/exercise/ExerciseLogger";
 import ExerciseMuscles from "../components/exercise/ExerciseMuscles";
-import { useT } from "../i18n";
 
 function ExercisePage({ onBack }) {
-  const { t } = useT();
   const [activities, setActivities] = useState([]);
   const [logs, setLogs] = useState([]);
 
@@ -309,7 +307,7 @@ function ExercisePage({ onBack }) {
 
   const timeForm = (
     <div className="xl-timeform">
-      <p className="xl-muted">{t("ui.exercisepage.pick-the-activity-and-how")}</p>
+      <p className="xl-muted">Pick the activity and how long you did it. Calories are estimated from the activity, your weight and the time, or type your own number.</p>
 <form
           className="exercise-form"
           onSubmit={handleAddActivity}
@@ -320,7 +318,7 @@ function ExercisePage({ onBack }) {
           <div className="form-group">
 
             <label>
-              {t("ui.exercisepage.activity")}
+              Activity
             </label>
 
             <select
@@ -333,7 +331,7 @@ function ExercisePage({ onBack }) {
             >
 
               <option value="">
-                {t("ui.exercisepage.select-an-activity")}
+                Select an activity
               </option>
 
               {groupedActivities.map(([category, list]) => (
@@ -354,7 +352,7 @@ function ExercisePage({ onBack }) {
           <div className="form-group">
 
             <label>
-              {t("ui.exercisepage.duration")}
+              Duration
             </label>
 
             <div className="input-with-unit">
@@ -372,7 +370,7 @@ function ExercisePage({ onBack }) {
               />
 
               <span>
-                {t("ui.exercisepage.minutes")}
+                minutes
               </span>
 
             </div>
@@ -383,7 +381,7 @@ function ExercisePage({ onBack }) {
           {/* Weight: read from the main Weight page, not typed here */}
 
           <div className="form-group">
-            <label>{t("ui.exercisepage.weight")}</label>
+            <label>Weight</label>
             <p className="xl-muted" style={{ margin: 0 }}>{weight ? `${weight} kg` : "Not logged yet"} · taken from your Weight page (Home)</p>
           </div>
 
@@ -393,7 +391,7 @@ function ExercisePage({ onBack }) {
           <div className="form-group">
 
             <label>
-              {t("ui.exercisepage.calories-burned-optional")}
+              Calories burned (optional)
             </label>
 
             <div className="input-with-unit">
@@ -414,7 +412,7 @@ function ExercisePage({ onBack }) {
                 }
               />
 
-              <span>{t("ui.exercisepage.kcal")}</span>
+              <span>kcal</span>
 
             </div>
 
@@ -433,11 +431,11 @@ function ExercisePage({ onBack }) {
           <div className="form-group">
 
             <label>
-              {t("ui.exercisepage.notes")}
+              Notes
             </label>
 
             <textarea
-              placeholder={t("ui.exercisepage.optional-notes")}
+              placeholder="Optional notes"
               value={notes}
               onChange={(event) =>
                 setNotes(
@@ -474,10 +472,10 @@ function ExercisePage({ onBack }) {
       <div className="page-header">
 
         <div>
-          <div className="bd-head"><h1>{t("ui.exercisepage.exercise")}</h1><Buddy who="blaze" scene="lift" size={76} says="Let's lift!" /></div>
+          <div className="bd-head"><h1>Exercise</h1><Buddy who="goku" scene="lift" size={76} says="Let's lift!" /></div>
 
           <p>
-            {t("ui.exercisepage.track-your-activities-and-calories")}
+            Track your activities and calories burned.
           </p>
         </div>
 
@@ -485,7 +483,7 @@ function ExercisePage({ onBack }) {
           className="secondary-button"
           onClick={onBack}
         >
-          {t("ui.exercisepage.dashboard")}
+          ← Dashboard
         </button>
 
       </div>
@@ -503,11 +501,11 @@ function ExercisePage({ onBack }) {
             🔥
           </span>
 
-          <p>{t("ui.exercisepage.calories-burned")}</p>
+          <p>Calories Burned</p>
 
           <h3>
             {Math.round(totalCalories)}
-            <small> {t("ui.exercisepage.kcal")}</small>
+            <small> kcal</small>
           </h3>
         </div>
 
@@ -517,11 +515,11 @@ function ExercisePage({ onBack }) {
             ⏱️
           </span>
 
-          <p>{t("ui.exercisepage.exercise-time")}</p>
+          <p>Exercise Time</p>
 
           <h3>
             {totalMinutes}
-            <small> {t("ui.exercisepage.min")}</small>
+            <small> min</small>
           </h3>
         </div>
 
@@ -531,7 +529,7 @@ function ExercisePage({ onBack }) {
             🏃
           </span>
 
-          <p>{t("ui.exercisepage.activities")}</p>
+          <p>Activities</p>
 
           <h3>
             {logs.length}
@@ -548,8 +546,8 @@ function ExercisePage({ onBack }) {
       <div className="large-card">
         <div className="section-header">
           <div>
-            <h2>{t("ui.exercisepage.log-an-exercise")}</h2>
-            <p>{t("ui.exercisepage.search-tap-fill-the-sets")}</p>
+            <h2>Log an exercise</h2>
+            <p>Search, tap, fill the sets, save. Yoga, sports and anything without sets go under “By time”.</p>
           </div>
         </div>
         <ExerciseLogger timeForm={timeForm} />
@@ -571,7 +569,7 @@ function ExercisePage({ onBack }) {
 
           <div>
             <h2>
-              {t("ui.exercisepage.today-s-activities")}
+              Today's Activities
             </h2>
 
             <p>
@@ -584,13 +582,13 @@ function ExercisePage({ onBack }) {
 
         {logs.length === 0 ? (
 
-          <BuddyEmpty scene="sad" title={t("ui.exercisepage.no-exercise-yet-today")}>
-            {t("ui.exercisepage.even-10-minutes-counts-add")}
+          <BuddyEmpty scene="sad" title="No exercise yet today">
+            Even 10 minutes counts. Add your first activity above and I will cheer you on!
           </BuddyEmpty>
 
         ) : otherLogs.length === 0 ? (
 
-          <p className="md-sub">{t("ui.exercisepage.nothing-else-today-your-logged")}</p>
+          <p className="md-sub">Nothing else today. Your logged exercises are in the logger above.</p>
 
         ) : (
 
@@ -632,12 +630,12 @@ function ExercisePage({ onBack }) {
                   </strong>
 
                   {log.source !== "gymlog" && (
-                    <button className="delete-button" aria-label={t("ui.exercisepage.edit-workout-log")} title={t("ui.exercisepage.fix-minutes-calories-day-or")} onClick={() => startEdit(log)}>✏️</button>
+                    <button className="delete-button" aria-label="Edit workout log" title="Fix minutes, calories, day or note" onClick={() => startEdit(log)}>✏️</button>
                   )}
 
                   <button
                     className="delete-button"
-                    aria-label={t("ui.exercisepage.delete-workout-log")}
+                    aria-label="Delete workout log"
                     onClick={() =>
                       handleDelete(
                         log._id
@@ -656,7 +654,7 @@ function ExercisePage({ onBack }) {
                       <small>{editLog.kcalTouched ? "Your number is kept." : "Leave it and the calories follow the new minutes."}</small></label>
                     <label>Day <input type="date" max={today} value={editLog.date} onChange={(ev) => setEditLog({ ...editLog, date: ev.target.value })} /></label>
                     <label>Note <input value={editLog.notes} maxLength={300} onChange={(ev) => setEditLog({ ...editLog, notes: ev.target.value })} /></label>
-                    <div style={{ display: "flex", gap: 8 }}><button type="button" className="primary-button" onClick={saveEdit}>{t("ui.exercisepage.save-changes")}</button><button type="button" className="secondary-button" onClick={() => setEditLog(null)}>{t("ui.exercisepage.cancel")}</button></div>
+                    <div style={{ display: "flex", gap: 8 }}><button type="button" className="primary-button" onClick={saveEdit}>Save changes</button><button type="button" className="secondary-button" onClick={() => setEditLog(null)}>Cancel</button></div>
                   </div>
                 )}
 
@@ -674,7 +672,7 @@ function ExercisePage({ onBack }) {
 
         <div className="section-header history-header">
           <div>
-            <h2>{t("ui.exercisepage.exercise-history")}</h2>
+            <h2>Exercise History</h2>
             <p>
               {Math.round(historyCalories).toLocaleString()} kcal burned in the last {historyDays} days.
             </p>
@@ -695,7 +693,7 @@ function ExercisePage({ onBack }) {
         </div>
 
         {historyDates.length === 0 ? (
-          <p>{t("ui.exercisepage.no-workouts-in-this-period")}</p>
+          <p>No workouts in this period.</p>
         ) : (
           <div className="activity-list">
             {historyDates.map((d) => {

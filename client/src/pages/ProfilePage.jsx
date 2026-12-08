@@ -16,10 +16,8 @@ import { PersonalInfoCard } from "../components/profile/PersonalInfoCard";
 import { BodyProfileCard } from "../components/profile/BodyProfileCard";
 import { DailyGoalsCard } from "../components/profile/DailyGoalsCard";
 import { WeightGoalCard } from "../components/profile/WeightGoalCard";
-import { useT } from "../i18n";
 
 function ProfilePage({ onBack }) {
-  const { t } = useT();
   const [form, setForm] = useState({
     name: "",
     age: "",
@@ -315,7 +313,7 @@ function ProfilePage({ onBack }) {
   if (loadingProfile) {
     return (
       <div className="card">
-        <p>{t("ui.profilepage.loading-profile")}</p>
+        <p>Loading profile...</p>
       </div>
     );
   }
@@ -339,13 +337,14 @@ function ProfilePage({ onBack }) {
             className="secondary-button"
             onClick={onBack}
           >
-            {t("ui.profilepage.back")}
+            ← Back
           </button>
 
           <div className="bd-head"><h1>Profile & Goals</h1><Buddy scene="wave" size={76} says="Hi there!" /></div>
 
           <p>
-            {t("ui.profilepage.manage-your-body-information-and")}
+            Manage your body information
+            and daily targets.
           </p>
 
         </div>
@@ -381,17 +380,18 @@ function ProfilePage({ onBack }) {
 
         <div className="profile-section">
 
-          <h2>{t("ui.profilepage.energy-needs")}</h2>
+          <h2>Energy Needs</h2>
 
           <p className="section-description">
-            {t("ui.profilepage.estimated-daily-energy-requirements-")}
+            Estimated daily energy requirements
+            based on your body profile.
           </p>
 
           <div className="energy-grid">
 
             <div className="energy-card">
 
-              <span>{t("ui.profilepage.bmr")}</span>
+              <span>BMR</span>
 
               <strong>
                 {bmr !== null
@@ -400,14 +400,14 @@ function ProfilePage({ onBack }) {
               </strong>
 
               <small>
-                {t("ui.profilepage.kcal-day")}
+                kcal/day
               </small>
 
             </div>
 
             <div className="energy-card">
 
-              <span>{t("ui.profilepage.tdee")}</span>
+              <span>TDEE</span>
 
               <strong>
                 {tdee !== null
@@ -416,21 +416,21 @@ function ProfilePage({ onBack }) {
               </strong>
 
               <small>
-                {t("ui.profilepage.kcal-day")}
+                kcal/day
               </small>
 
             </div>
 
             <div className="energy-card">
 
-              <span>{t("ui.profilepage.current-target")}</span>
+              <span>Current Target</span>
 
               <strong>
                 {(plan ? plan.calorieTarget : Number(form.calorieTarget || 0)).toLocaleString()}
               </strong>
 
               <small>
-                {t("ui.profilepage.kcal-day")}
+                kcal/day
               </small>
 
             </div>

@@ -2,9 +2,6 @@ import { clearPhotos } from "../utils/photoStore";
 import { useState } from "react";
 import { apiFetch, signOutCompletely } from "../config/api";
 import { confirmAction } from "../utils/confirm";
-import EmailVerifyCard from "./EmailVerifyCard";
-import SetPasswordCard from "./SetPasswordCard";
-import { startSession } from "../auth/session";
 import { notify } from "../utils/notify";
 import CsvImport from "./CsvImport";
 import "../auth/account.css";
@@ -26,7 +23,6 @@ async function download(format) {
 // "Your data": CSV/JSON export, change password, delete account.
 export default function DataControls() {
   const [busy, setBusy] = useState(false);
-  const [deletePw, setDeletePw] = useState("");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
 
@@ -41,7 +37,6 @@ export default function DataControls() {
       const res = await apiFetch("/api/account/change-password", { method: "POST", body: JSON.stringify({ currentPassword: current, newPassword: next }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
-      startSession(data.token);   // the server signed every older session out, including this one: keep the fresh token it sent back
       setCurrent(""); setNext("");
       notify("Password updated", "success");
     });
@@ -58,8 +53,7 @@ export default function DataControls() {
     run(async () => {
       const ok = await confirmAction("Permanently delete your FlexFit account and all your data? This cannot be undone.", { title: "Delete account?", confirmText: "Delete account" });
       if (!ok) return;
-      if (!deletePw) throw new Error("Please type your password in the box next to the button, then press Delete account again.");
-      const res = await apiFetch("/api/account/me", { method: "DELETE", body: JSON.stringify({ password: deletePw }) });
+      const res = await apiFetch("/api/account/me", { method: "DELETE" });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || "Delete failed");
       await clearPhotos(); // progress photos only ever lived in this browser
       await signOutCompletely();
@@ -68,8 +62,6 @@ export default function DataControls() {
 
   return (
     <div className="account-form data-controls">
-      <EmailVerifyCard />
-      <SetPasswordCard />
       <h2>Your data</h2>
       <p className="card-description">Download everything you've logged, or remove your account completely.</p>
       <div className="data-actions">
@@ -94,7 +86,6 @@ export default function DataControls() {
       <div className="danger-box">
         <h3>Danger zone</h3>
         <p>Delete this account and all personal logs permanently.</p>
-        <input type="password" autoComplete="current-password" placeholder="Your password (needed to delete)" value={deletePw} onChange={(e) => setDeletePw(e.target.value)} aria-label="Your password, needed to delete the account" />
         <button className="danger-button" disabled={busy} onClick={deleteAccount}>Delete account</button>
       </div>
     </div>

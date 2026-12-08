@@ -2,8 +2,6 @@
 
 ## API address
 
-`npm run dev` with no `.env` talks to a server on this computer (http://localhost:5001), never the live site; set `API_URL` to point it elsewhere. Only `VITE_*` variables (plus `API_URL`) reach the browser bundle.
-
 One value, two ways to use it. Code always imports `API_URL` from `src/config.js` and builds requests as `${API_URL}/api/...`.
 
 | | Classic mode (default) | Cookie mode (`VITE_COOKIE_AUTH=1`) |

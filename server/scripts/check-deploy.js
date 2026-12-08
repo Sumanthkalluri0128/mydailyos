@@ -16,8 +16,7 @@ async function runChecks(api, web, { fetchImpl = globalThis.fetch } = {}) {
 
   // 1. server up + version
   const t0 = Date.now();
-  // The mail / Google detail is only in the answer when the request carries HEALTH_DETAIL_KEY (set it in the server's environment and in your shell when you run this check).
-  const h = await get(`${api}/api/health`, process.env.HEALTH_DETAIL_KEY ? { headers: { 'x-health-key': process.env.HEALTH_DETAIL_KEY } } : undefined);
+  const h = await get(`${api}/api/health`);
   if (h.err || !h.r.ok) { add(false, 'Server reachable', h.err || `HTTP ${h.r.status}`, 'Open the Render dashboard -> Logs. The service may still be deploying/crashed (look for "MongoDB connection failed").'); return out; }
   add(true, 'Server reachable', `${Date.now() - t0} ms${Date.now() - t0 > 8000 ? ' (it was asleep — free tier wakes slowly)' : ''}`);
   const v = h.j?.version;
@@ -35,7 +34,7 @@ async function runChecks(api, web, { fetchImpl = globalThis.fetch } = {}) {
   const gc = await get(`${api}/api/google/config`);
   add(gc.j?.available === true, 'Google sign-in enabled', gc.err || JSON.stringify(gc.j), 'Same fix as above. (If this says 404, the old build is still live.)');
   if (web) {
-    const s = await get(`${api}/api/google/start?returnTo=${encodeURIComponent(web + '/')}&challenge=${'A'.repeat(43)}`);
+    const s = await get(`${api}/api/google/start?returnTo=${encodeURIComponent(web + '/')}`);
     const loc = s.r?.headers?.get('location') || '';
     if (loc.startsWith('https://accounts.google.com/')) {
       const ru = new URL(loc).searchParams.get('redirect_uri');

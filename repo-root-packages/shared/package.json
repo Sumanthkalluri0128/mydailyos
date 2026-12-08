@@ -1,6 +1,6 @@
 {
   "name": "@mydailyos/shared",
-  "version": "88.1.0",
+  "version": "87.0.0",
   "private": true,
   "description": "Code and data used by BOTH the website and the phone. Edit it here, then run: node tools/syncShared.mjs",
   "type": "module"

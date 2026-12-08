@@ -13,48 +13,48 @@ function isValidDate(value) {
 }
 
 function date(value, field = 'date') {
-  if (!isValidDate(value)) throw new HttpError(400, `${field} must be a valid YYYY-MM-DD date`, 'INVALID_DATE', { field });
+  if (!isValidDate(value)) throw new HttpError(400, `${field} must be a valid YYYY-MM-DD date`);
   return value;
 }
 
 function time(value, { optional = true } = {}) {
   if (value === undefined || value === null || value === '') {
     if (optional) return '';
-    throw new HttpError(400, 'time is required', 'FIELD_REQUIRED', { field: 'time' });
+    throw new HttpError(400, 'time is required');
   }
-  if (typeof value !== 'string' || !TIME_RE.test(value)) throw new HttpError(400, 'time must be HH:mm (24h)', 'INVALID_TIME', { field: 'time' });
+  if (typeof value !== 'string' || !TIME_RE.test(value)) throw new HttpError(400, 'time must be HH:mm (24h)');
   return value;
 }
 
 function number(value, field, { min = -Infinity, max = Infinity, required = true, def } = {}) {
   if (value === undefined || value === null || value === '') {
-    if (required && def === undefined) throw new HttpError(400, `${field} is required`, 'FIELD_REQUIRED', { field });
+    if (required && def === undefined) throw new HttpError(400, `${field} is required`);
     return def;
   }
   const n = Number(value);
-  if (!Number.isFinite(n)) throw new HttpError(400, `${field} must be a number`, 'MUST_BE_NUMBER', { field });
-  if (n < min || n > max) throw new HttpError(400, `${field} must be between ${min} and ${max}`, 'OUT_OF_RANGE', { field, min, max });
+  if (!Number.isFinite(n)) throw new HttpError(400, `${field} must be a number`);
+  if (n < min || n > max) throw new HttpError(400, `${field} must be between ${min} and ${max}`);
   return n;
 }
 
 function string(value, field, { max = 200, required = false, def = '' } = {}) {
   if (value === undefined || value === null) {
-    if (required) throw new HttpError(400, `${field} is required`, 'FIELD_REQUIRED', { field });
+    if (required) throw new HttpError(400, `${field} is required`);
     return def;
   }
-  if (typeof value !== 'string') throw new HttpError(400, `${field} must be text`, 'MUST_BE_TEXT', { field });
+  if (typeof value !== 'string') throw new HttpError(400, `${field} must be text`);
   const s = value.trim();
-  if (required && !s) throw new HttpError(400, `${field} is required`, 'FIELD_REQUIRED', { field });
-  if (s.length > max) throw new HttpError(400, `${field} must be at most ${max} characters`, 'TOO_LONG', { field, max });
+  if (required && !s) throw new HttpError(400, `${field} is required`);
+  if (s.length > max) throw new HttpError(400, `${field} must be at most ${max} characters`);
   return s;
 }
 
 function oneOf(value, field, allowed, def) {
   if (value === undefined || value === null || value === '') {
     if (def !== undefined) return def;
-    throw new HttpError(400, `${field} is required`, 'FIELD_REQUIRED', { field });
+    throw new HttpError(400, `${field} is required`);
   }
-  if (!allowed.includes(value)) throw new HttpError(400, `${field} must be one of: ${allowed.join(', ')}`, 'NOT_ALLOWED_VALUE', { field, allowed });
+  if (!allowed.includes(value)) throw new HttpError(400, `${field} must be one of: ${allowed.join(', ')}`);
   return value;
 }
 
@@ -65,7 +65,7 @@ function nullableNumber(value, field, opts = {}) {
 }
 
 function bool(value, field) {
-  if (typeof value !== 'boolean') throw new HttpError(400, `${field} must be true or false`, 'MUST_BE_BOOLEAN', { field });
+  if (typeof value !== 'boolean') throw new HttpError(400, `${field} must be true or false`);
   return value;
 }
 
@@ -73,7 +73,7 @@ function bool(value, field) {
 function clientId(value) {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value !== 'string' || value.length > 80 || !/^[\w.:-]+$/.test(value)) {
-    throw new HttpError(400, 'clientId is invalid', 'INVALID_ID', { field: 'clientId' });
+    throw new HttpError(400, 'clientId is invalid');
   }
   return value;
 }
@@ -84,7 +84,7 @@ function escapeRegex(s) {
 }
 
 function objectId(value, field = 'id') {
-  if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw new HttpError(400, `${field} is invalid`, 'INVALID_ID', { field });
+  if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw new HttpError(400, `${field} is invalid`);
   return value;
 }
 

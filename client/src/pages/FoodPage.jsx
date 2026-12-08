@@ -5,10 +5,8 @@ import { notify } from "../utils/notify";
 import { apiFetch } from "../config/api";
 import { useEffect, useState } from "react";
 import { API_URL } from "../config";
-import { useT } from "../i18n";
 
 function FoodPage() {
-  const { t } = useT();
   const [foods, setFoods] = useState([]);
 const [showForm, setShowForm] = useState(false);
 const [loading, setLoading] = useState(true);
@@ -162,9 +160,10 @@ const [editingFood, setEditingFood] = useState(null);
     <div className="food-page">
       <div className="food-header">
         <div>
-          <h1>{t("ui.foodpage.my-foods")}</h1>
+          <h1>My Foods</h1>
           <p>
-            {t("ui.foodpage.your-personal-food-database-these")}
+            Your personal food database. These values are used
+            for your calorie tracking.
           </p>
         </div>
 
@@ -172,7 +171,7 @@ const [editingFood, setEditingFood] = useState(null);
           className="primary-button"
           onClick={() => setShowForm(true)}
         >
-          {t("ui.foodpage.add-food")}
+          + Add Food
         </button>
       </div>
 
@@ -191,7 +190,7 @@ const [editingFood, setEditingFood] = useState(null);
 
             <button
               className="close-button"
-              aria-label={t("ui.foodpage.close")}
+              aria-label="Close"
               onClick={() => setShowForm(false)}
             >
               ×
@@ -201,28 +200,28 @@ const [editingFood, setEditingFood] = useState(null);
           <form onSubmit={handleSubmit}>
             <div className="form-grid">
               <div className="form-field full">
-                <label>{t("ui.foodpage.food-name")}</label>
+                <label>Food name *</label>
                 <input
                   name="name"
                   value={form.name}
                   onChange={handleChange}
-                  placeholder={t("ui.foodpage.e-g-cooked-rice")}
+                  placeholder="e.g. Cooked Rice"
                   required
                 />
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.brand")}</label>
+                <label>Brand</label>
                 <input
                   name="brand"
                   value={form.brand}
                   onChange={handleChange}
-                  placeholder={t("ui.foodpage.optional")}
+                  placeholder="Optional"
                 />
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.serving-size")}</label>
+                <label>Serving size *</label>
                 <div className="serving-input">
                   <input
                     type="number"
@@ -241,15 +240,15 @@ const [editingFood, setEditingFood] = useState(null);
                     onChange={handleChange}
                   >
                     <option value="g">g</option>
-                    <option value="ml">{t("ui.foodpage.ml")}</option>
-                    <option value="piece">{t("ui.foodpage.piece")}</option>
-                    <option value="serving">{t("ui.foodpage.serving")}</option>
+                    <option value="ml">ml</option>
+                    <option value="piece">piece</option>
+                    <option value="serving">serving</option>
                   </select>
                 </div>
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.calories")}</label>
+                <label>Calories *</label>
                 <input
                   type="number"
                   name="calories"
@@ -263,7 +262,7 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.protein-g")}</label>
+                <label>Protein (g)</label>
                 <input
                   type="number"
                   name="protein"
@@ -276,7 +275,7 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.carbohydrates-g")}</label>
+                <label>Carbohydrates (g)</label>
                 <input
                   type="number"
                   name="carbohydrates"
@@ -289,7 +288,7 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.fat-g")}</label>
+                <label>Fat (g)</label>
                 <input
                   type="number"
                   name="fat"
@@ -302,7 +301,7 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.fiber-g")}</label>
+                <label>Fiber (g)</label>
                 <input
                   type="number"
                   name="fiber"
@@ -315,7 +314,7 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field">
-                <label>{t("ui.foodpage.sugar-g")}</label>
+                <label>Sugar (g)</label>
                 <input
                   type="number"
                   name="sugar"
@@ -328,12 +327,12 @@ const [editingFood, setEditingFood] = useState(null);
               </div>
 
               <div className="form-field full">
-                <label>{t("ui.foodpage.notes")}</label>
+                <label>Notes</label>
                 <textarea
                   name="notes"
                   value={form.notes}
                   onChange={handleChange}
-                  placeholder={t("ui.foodpage.optional-notes-about-this-food")}
+                  placeholder="Optional notes about this food"
                   rows="3"
                 />
               </div>
@@ -345,7 +344,7 @@ const [editingFood, setEditingFood] = useState(null);
                 className="secondary-button"
                 onClick={() => setShowForm(false)}
               >
-                {t("ui.foodpage.cancel")}
+                Cancel
               </button>
 
               <button
@@ -362,7 +361,7 @@ const [editingFood, setEditingFood] = useState(null);
       <div className="food-list-card">
         <div className="section-header">
   <div>
-    <h2>{t("ui.foodpage.saved-foods")}</h2>
+    <h2>Saved Foods</h2>
     <p>{foods.length} food(s) shown</p>
   </div>
 </div>
@@ -371,7 +370,7 @@ const [editingFood, setEditingFood] = useState(null);
   <input
     type="text"
     data-tour="food-search"
-    placeholder={t("ui.foodpage.search-foods")}
+    placeholder="🔍 Search foods..."
     value={search}
     onChange={(event) => {
       const value = event.target.value;
@@ -390,39 +389,40 @@ const [editingFood, setEditingFood] = useState(null);
       fetchFoods(search, newValue);
     }}
   >
-    {t("ui.foodpage.favorites")}
+    ⭐ Favorites
   </button>
 </div>
 
         {loading ? (
-          <p>{t("ui.foodpage.loading-foods")}</p>
+          <p>Loading foods...</p>
         ) : foods.length === 0 ? (
           <div className="empty-state">
             <Buddy scene="eat" size={96} />
-            <h3>{t("ui.foodpage.no-foods-yet")}</h3>
+            <h3>No foods yet</h3>
             <p>
-              {t("ui.foodpage.add-your-first-food-to")}
+              Add your first food to start building your
+              personal nutrition database.
             </p>
 
             <button
               className="primary-button"
               onClick={() => setShowForm(true)}
             >
-              {t("ui.foodpage.add-your-first-food")}
+              + Add Your First Food
             </button>
           </div>
         ) : (
           <div className="food-table">
             <div className="food-table-header">
-  <span>{t("ui.foodpage.food")}</span>
-  <span>{t("ui.foodpage.serving-2")}</span>
-  <span>{t("ui.foodpage.calories-2")}</span>
-  <span>{t("ui.foodpage.protein")}</span>
-  <span>{t("ui.foodpage.carbs")}</span>
-  <span>{t("ui.foodpage.fat")}</span>
-  <span>{t("ui.foodpage.favorite")}</span>
-  <span>{t("ui.foodpage.edit")}</span>
-  <span>{t("ui.foodpage.delete")}</span>
+  <span>Food</span>
+  <span>Serving</span>
+  <span>Calories</span>
+  <span>Protein</span>
+  <span>Carbs</span>
+  <span>Fat</span>
+  <span>Favorite</span>
+  <span>Edit</span>
+  <span>Delete</span>
 </div>
             {foods.map((food) => (
   <div className="food-row" key={food._id}>
@@ -466,7 +466,7 @@ const [editingFood, setEditingFood] = useState(null);
           console.error("Failed to update favorite:", error);
         }
       }}
-      title={t("ui.foodpage.favorite")}
+      title="Favorite"
       aria-label={food.isFavorite ? "Remove from favorites" : "Add to favorites"}
     >
       {food.isFavorite ? "⭐" : "☆"}
@@ -475,15 +475,15 @@ const [editingFood, setEditingFood] = useState(null);
     <button
       className="food-action-button"
       onClick={() => handleEdit(food)}
-      title={t("ui.foodpage.edit-food")}
-      aria-label={t("ui.foodpage.edit-food")}
+      title="Edit food"
+      aria-label="Edit food"
     >
       ✏️
     </button>
 
     <button
       className="food-action-button delete-button"
-      aria-label={t("ui.foodpage.delete-food")}
+      aria-label="Delete food"
       onClick={async () => {
         const go = await undoGate({ what: food.name, hide: () => setFoods((cur) => cur.filter((x) => x._id !== food._id)), restore: () => fetchFoods() });
     if (!go) return;
@@ -509,7 +509,7 @@ const [editingFood, setEditingFood] = useState(null);
           notify("Could not connect to the backend.", "error");
         }
       }}
-      title={t("ui.foodpage.delete-food")}
+      title="Delete food"
     >
       🗑️
     </button>

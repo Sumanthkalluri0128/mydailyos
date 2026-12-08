@@ -7,7 +7,7 @@ const RARE = new Set(['party', 'love', 'lift', 'cool', 'game', 'sleep', 'sport']
 const WEIGHT = { common: 70, rare: 24, epic: 6 };
 const rarityOf = (cat) => (EPIC.has(cat) ? 'epic' : RARE.has(cat) ? 'rare' : 'common');
 
-/** Every sticker in the game: [{ id: 'sunny/hype-0', who, cat, name, rarity }]. */
+/** Every sticker in the game: [{ id: 'naruto/hype-0', who, cat, name, rarity }]. */
 function allStickers(catalog = CATALOG) {
   const out = [];
   for (const who of Object.keys(catalog).sort()) for (const cat of Object.keys(catalog[who]).sort()) for (const name of catalog[who][cat]) out.push({ id: `${who}/${name}`, who, cat, name, rarity: rarityOf(cat) });

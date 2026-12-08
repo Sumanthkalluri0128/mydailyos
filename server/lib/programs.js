@@ -47,7 +47,7 @@ function sessionFor(def, week, dayIdx) {
   return {
     day: dayIdx + 1,
     kind: rest ? 'rest' : heavy ? 'heavy' : 'technique',
-    who: rest ? 'sage' : heavy ? ['blaze', 'spark', 'chomp'][dayIdx % 3] : 'moss',
+    who: rest ? 'kakashi' : heavy ? ['goku', 'vegeta', 'bakugo'][dayIdx % 3] : 'zoro',
     scene: rest ? 'health' : heavy ? 'lift' : 'plan',
     minutes: Math.max(10, Math.round(exercises.reduce((m, e) => m + e.sets * 1.5, 0)) + 5),
     exercises,

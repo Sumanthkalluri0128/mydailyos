@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../config";
 import "../auth/auth.css";
-import { useT } from "../i18n";
 
 async function post(path, body) {
   const response = await fetch(`${API_URL}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -12,7 +11,6 @@ async function post(path, body) {
 
 // Two steps: ask for an emailed one-time code, then enter it with a new password.
 export default function ForgotPassword({ onBack }) {
-  const { t } = useT();
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -45,8 +43,8 @@ export default function ForgotPassword({ onBack }) {
   return (
     <div className="auth-shell">
       <div className="auth-card">
-        <div className="auth-brand"><div className="auth-logo">F</div><div><h1>{t("ui.forgotpassword.flexfit")}</h1><p>{t("ui.forgotpassword.your-daily-operating-system")}</p></div></div>
-        <div className="auth-heading"><h2>{t("ui.forgotpassword.reset-password")}</h2><p>{step === "email" ? "We'll email you a one-time code." : step === "code" ? `Enter the code sent to ${email}.` : "All done."}</p></div>
+        <div className="auth-brand"><div className="auth-logo">F</div><div><h1>FlexFit</h1><p>Your daily operating system</p></div></div>
+        <div className="auth-heading"><h2>Reset password</h2><p>{step === "email" ? "We'll email you a one-time code." : step === "code" ? `Enter the code sent to ${email}.` : "All done."}</p></div>
 
         {message && <p className="auth-success" role="status">{message}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
@@ -59,7 +57,7 @@ export default function ForgotPassword({ onBack }) {
         )}
         {step === "code" && (
           <form onSubmit={reset}>
-            <label>Code<input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="one-time-code" placeholder={t("ui.forgotpassword.abcd2345")} required /></label>
+            <label>Code<input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoComplete="one-time-code" placeholder="ABCD2345" required /></label>
             <label>New password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} required /></label>
             <button type="submit" disabled={busy}>{busy ? "Please wait…" : "Update password"}</button>
           </form>

@@ -1,8 +1,8 @@
 // Run BEFORE publishing the phone app: is the deployed server new enough?
-//   node tools/checkServerReady.mjs https://your-server.example.com [62]
+//   node tools/checkServerReady.mjs https://your-server.example.com [60]
 // Exit 0 = ready (deploy the phone app), exit 1 = deploy the server first.
 const base = (process.argv[2] || process.env.API_URL || '').replace(/\/+$/, '');
-const need = Number(process.argv[3] || 62);
+const need = Number(process.argv[3] || 60);
 if (!base) { console.error('Usage: node tools/checkServerReady.mjs <server url> [required apiLevel]'); process.exit(2); }
 try {
   const r = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(60000) });   // a free host can take a minute to wake up

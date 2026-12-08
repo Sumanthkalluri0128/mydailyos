@@ -9,10 +9,10 @@ const TODAY = '2026-10-21';
 
 test('tone copy: three tones, every character covered, nothing shaming, calorie-floor wording absent', () => {
   assert.deepEqual(T.TONES, ['gentle', 'strict', 'funny']);
-  const chars = ['spark', 'chomp', 'sunny', 'nova', 'blaze', 'sage', 'moss', 'frost', 'wave', 'spark', 'chomp', 'frost', 'blaze'];
+  const chars = ['asta', 'luffy', 'naruto', 'jinwoo', 'goku', 'kakashi', 'zoro', 'gojo', 'tanjiro', 'killua', 'vegeta', 'zenitsu', 'bakugo'];
   for (const tone of ['gentle', 'strict']) for (const c of chars) assert.ok(T.VOICE[tone][c].length >= 2, `${tone} ${c}`);
   const lines = [...JSON.stringify([T.MOOD, T.VOICE, T.NOTIFY, T.REVIEW, T.SUPPORT_NOTE]).matchAll(/"([^"]{6,})"/g)].map((m) => m[1]);
-  assert.ok(lines.length > 100);   // nine companions x two tones x two lines, plus the shared copy
+  assert.ok(lines.length > 150);
   for (const l of lines) assert.equal(toneCheck(l).ok, true, l);
   assert.equal(T.toneBundle('nonsense').tone, 'funny');
   assert.equal(T.toneBundle('gentle').notify.meal.title, 'A gentle reminder');

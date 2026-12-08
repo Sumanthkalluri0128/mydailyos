@@ -29,18 +29,14 @@ const hasFig = (e) => { try { return !!figureFor(picEx(e)); } catch { return fal
 export function FigThumb({ ex, size = 56, className = "" }) {
   const theme = useTheme();
   const photo = imageFor(ex);
-  // Every hook runs on EVERY render, before any early return: a hook after "if (photo) return" is skipped when a photo is there, and React throws
-  // "rendered more hooks than during the previous render" the moment a photo appears or goes away for the same exercise.
-  const hasPhoto = !!photo;
+  if (photo) return <img className={`wp-thumb wp-photo ${className}`} src={photo.thumb} alt="" width={size} height={Math.round(size * 0.83)} loading="lazy" decoding="async" />;
   const src = useMemo(() => {
-    if (hasPhoto) return "";
     try {
       const fig = figureFor(picEx(ex));
       if (!fig) return "";
       return `data:image/svg+xml;utf8,${encodeURIComponent(figureToSvg(fig, 0, theme, false))}`;
     } catch { return ""; }
-  }, [hasPhoto, ex.fig, ex.slot, ex.kind, (ex.targets || []).join(","), theme]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (photo) return <img className={`wp-thumb wp-photo ${className}`} src={photo.thumb} alt="" width={size} height={Math.round(size * 0.83)} loading="lazy" decoding="async" />;
+  }, [ex.fig, ex.slot, ex.kind, (ex.targets || []).join(","), theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const icon = MUSCLE_ICON[(ex.targets || [])[0]] || "🏋️";
   return src
     ? <img className={`wp-thumb ${className}`} src={src} alt="" width={size} height={size * 0.83} loading="lazy" />

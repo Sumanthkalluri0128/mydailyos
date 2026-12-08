@@ -1,6 +1,6 @@
+const jwt = require('jsonwebtoken');
 const session = require('../lib/session');
 const guard = require('../lib/sessionGuard');
-const tokens = require('../lib/tokens');
 
 /** Who is asking? An Authorization header (phone, scripts) wins; otherwise the httpOnly session cookie (website). */
 function requireAuth(req, res, next) {
@@ -17,29 +17,24 @@ function requireAuth(req, res, next) {
   if (cookieToken && !session.csrfOk(req, (req.app && req.app.locals && req.app.locals.allowedOrigins) || [])) {
     return res.status(403).json({ success: false, message: 'Request blocked (missing or wrong security token). Reload the page and try again.' });
   }
-  // Pinned algorithm, and only a genuine SESSION token: an unsubscribe / download / Google hand-over token never signs anyone in.
   let payload;
-  try { payload = tokens.verifySession(token); } catch (e) { return res.status(401).json({ success: false, message: 'Invalid or expired session' }); }
+  try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch (e) { return res.status(401).json({ success: false, message: 'Invalid or expired session' }); }
   const reject = () => res.status(401).json({ success: false, message: 'Invalid or expired session' });
   const accept = () => {
-    req.user = { id: payload.sub, email: payload.email, jti: payload.jti, exp: payload.exp };
-    // Sliding session: use the app after a day and the token is renewed, so an active person is never signed out, an idle one is after the lifetime
-    // (14 days on the website, 30 on the phone). The website gets a fresh cookie; the phone gets the new token in X-Refreshed-Token.
-    if (payload.iat && Math.floor(Date.now() / 1000) - payload.iat > session.RENEW_AFTER_S) {
-      if (cookieToken) session.issue(res, tokens.renewSession(payload, { days: tokens.COOKIE_DAYS }));
-      else if (bearer) res.setHeader('X-Refreshed-Token', tokens.renewSession(payload, { days: tokens.SESSION_DAYS }));
+    req.user = { id: payload.sub, email: payload.email };
+    // Sliding session: use the app after a day and the cookie is renewed, so an active person is never signed out, an idle one is after 14 days.
+    if (cookieToken && payload.iat && Math.floor(Date.now() / 1000) - payload.iat > session.RENEW_AFTER_S) {
+      session.issue(res, jwt.sign({ sub: payload.sub, email: payload.email }, process.env.JWT_SECRET, { expiresIn: '14d' }));
     }
     next();
   };
-  // A token signed before the last password change / reset, signed out on purpose, or belonging to a deleted account is dead.
-  // Answered from a short cache when possible (no wait at all).
-  const verdictOf = (entry) => guard.verdict(entry, payload);
-  const cached = guard.peekEntry(String(payload.sub));
-  if (cached !== undefined) return verdictOf(cached) === 'ok' ? accept() : reject();
+  // A token signed before the last password change / reset is dead. Answered from a short cache when possible (no wait at all).
+  const cached = guard.peek(String(payload.sub));
+  if (cached !== undefined) return guard.staleToken(payload.iat, cached) ? reject() : accept();
   if (!guard.dbReady()) return accept();
-  guard.entryOf(String(payload.sub), guard.loadFromDb).then((entry) => {
-    if (entry === undefined) return accept();   // the database cannot be read right now: the route's own query will report that
-    return verdictOf(entry) === 'ok' ? accept() : reject();
+  guard.changedAtOf(String(payload.sub), guard.loadFromDb).then((at) => {
+    if (at === undefined) return accept();   // the database cannot be read right now: the route's own query will report that
+    return guard.staleToken(payload.iat, at) ? reject() : accept();
   }, () => accept());
 }
 

@@ -47,7 +47,7 @@ function RestTimer({ autoSec, tick }) {
 }
 
 // ---------- workout mode: step through exercises, log each set, save as one workout ----------
-function WorkoutMode({ title, who = "blaze", scene = "lift", exercises, onFinish, onClose, intro }) {
+function WorkoutMode({ title, who = "goku", scene = "lift", exercises, onFinish, onClose, intro }) {
   const [state, setState] = useState(() => exercises.map((e) => ({ ...e, sets: planSets(e, null), hint: null, recentBestKg: 0 })));
   const [idx, setIdx] = useState(0);
   const [tick, setTick] = useState(0);
@@ -85,7 +85,7 @@ function WorkoutMode({ title, who = "blaze", scene = "lift", exercises, onFinish
     return (
       <div className="tr-modal" role="dialog" aria-modal="true" aria-label="Workout saved">
         <div className="tr-sheet tr-center">
-          <Buddy who={recs.length ? "blaze" : who} scene={recs.length ? "powerup" : "victory"} size={120} />
+          <Buddy who={recs.length ? "goku" : who} scene={recs.length ? "powerup" : "victory"} size={120} />
           <h3>{recs.length ? "Power up!" : "Workout saved"}</h3>
           {recs.map((r) => <p key={r.activityName} className="tr-power"><strong>{r.activityName}</strong>: {r.kind === "1rm" ? `estimated 1RM ${r.value} kg` : `heaviest set ${r.value} kg`} (was {r.previous} kg)</p>)}
           <p className="md-sub">{done.minutes ? `${done.minutes} min · ${done.kcal} kcal logged.` : "Logged in your exercise history."}</p>
@@ -192,7 +192,7 @@ function Routines({ activities, onStart, onLogged }) {
     try { await post(`/api/templates/${t._id}/log`, { date: getLocalDate(), clientId: newId("tpl") }); notify(`"${t.name}" logged.`, "success"); onLogged(); } catch (e) { notify(e.message, "error"); }
   };
   const start = (t) => onStart({
-    title: t.name, who: "blaze", scene: "lift",
+    title: t.name, who: "goku", scene: "lift",
     exercises: t.items.map((i) => ({ name: i.activityName, sets: i.targetSets || 3, reps: i.targetReps || "", weightKg: i.targetWeightKg ?? 0, restSec: i.restSec, type: /plank|hold/i.test(i.activityName) ? "hold" : "reps" })),
     template: t,
   });
@@ -291,7 +291,7 @@ function Progress({ onStartTarget }) {
   return (
     <>
       <div className="card tr-card">
-        <div className="md-head"><div><h3>Power level</h3><p className="tr-bigpower">{o.powerLevel || "–"}</p><small className="md-sub">Sum of your best estimated 1RMs (kg). Your own sets, nothing more.</small></div><Buddy who="blaze" scene={o.powerLevel ? "powerup" : "lift"} size={84} /></div>
+        <div className="md-head"><div><h3>Power level</h3><p className="tr-bigpower">{o.powerLevel || "–"}</p><small className="md-sub">Sum of your best estimated 1RMs (kg). Your own sets, nothing more.</small></div><Buddy who="goku" scene={o.powerLevel ? "powerup" : "lift"} size={84} /></div>
         {stalled.length > 0 && <p className="tr-hint" role="status">🌿 {stalled[0].activityName} has been level for 3 weeks. A lighter "rest arc" week (about 60% of your usual weight, half the sets) often helps. You can ignore this any time.</p>}
         <p className="tr-formula">Estimated 1RM, Epley: {FORMULAS.epley}. Brzycki: {FORMULAS.brzycki} (up to 10 reps).</p>
         {!o.lifts.length ? <BuddyEmpty scene="chart" size={84} title="No lifts yet">Log sets with weights and your power level appears here.</BuddyEmpty> : (
@@ -348,7 +348,7 @@ function Arcs({ onStart }) {
     <>
       {active && (
         <div className="card tr-card">
-          <div className="md-head"><div><h3>{active.title}</h3><small className="md-sub">{active.finished ? "Arc complete. Well done." : active.notStarted ? "Starts soon" : `Week ${active.week} of ${active.weeksCount} · ${active.episode}`}</small></div><Buddy who={active.rest ? "sage" : "blaze"} scene={active.rest ? "health" : "lift"} size={72} /></div>
+          <div className="md-head"><div><h3>{active.title}</h3><small className="md-sub">{active.finished ? "Arc complete. Well done." : active.notStarted ? "Starts soon" : `Week ${active.week} of ${active.weeksCount} · ${active.episode}`}</small></div><Buddy who={active.rest ? "kakashi" : "goku"} scene={active.rest ? "health" : "lift"} size={72} /></div>
           {!active.finished && step}
           {active.rest && <p className="tr-hint">🌿 Rest arc: lighter sessions on purpose, so you come back stronger.</p>}
           {active.next ? (
@@ -428,7 +428,7 @@ function Guided({ kind: k0, minutes: m0, onClose, onLogged }) {
         </div>
       )}
       <div className="tr-breath-wrap">
-        <div className="tr-breath" style={{ transform: `scale(${run || sec ? scale : 0.8})` }} aria-hidden="true"><Buddy who={session?.who || "sage"} scene={session?.scene || "health"} size={96} talk={false} /></div>
+        <div className="tr-breath" style={{ transform: `scale(${run || sec ? scale : 0.8})` }} aria-hidden="true"><Buddy who={session?.who || "kakashi"} scene={session?.scene || "health"} size={96} talk={false} /></div>
         <p className="tr-phase" role="status" aria-live="polite">{finished ? "All done. Lovely." : run ? { inhale: "Breathe in", hold: "Hold gently", exhale: "Breathe out", rest: "Rest" }[bp.phase] : "Ready when you are"}</p>
       </div>
       {cue && <p className="tr-cue">{cue.title && <strong>{cue.title}. </strong>}{cue.text}</p>}

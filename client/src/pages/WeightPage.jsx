@@ -10,14 +10,12 @@ import { API_URL } from "../config";
 import WeightReveal, { useWeightRevealed } from "../components/WeightReveal";
 import { WeightInsights } from "../components/CoachCards";
 import WeightScales from "../components/WeightScales";
-import { useT } from "../i18n";
 
 const LAST_SCALE_KEY = "ff:lastWeightScale";
 const readLast = () => { try { return localStorage.getItem(LAST_SCALE_KEY) || ""; } catch { return ""; } };
 const writeLast = (v) => { try { localStorage.setItem(LAST_SCALE_KEY, v); } catch { /* private mode */ } };
 
 function WeightPage({ onBack }) {
-  const { t } = useT();
   const today = getLocalDate();
 
   const [weight, setWeight] = useState("");
@@ -304,24 +302,24 @@ function WeightPage({ onBack }) {
   return (
     <div className="weight-page wt">
       <div className="wt-top">
-        <button className="secondary-button" onClick={onBack}>{t("ui.weightpage.back")}</button>
+        <button className="secondary-button" onClick={onBack}>← Back</button>
         <Buddy scene="scale" size={64} says="Hop on!" />
       </div>
 
       <section className="wt-hero">
         <div className="wt-now">
-          {latestWeight !== null ? (<><strong><WeightReveal text={latestWeight.toFixed(1)} /></strong><span>{t("ui.weightpage.kg-now")}</span></>) : (<BuddyEmpty scene="scale" size={84} title={t("ui.weightpage.no-weight-yet")}>{t("ui.weightpage.step-on-the-scale-and")}</BuddyEmpty>)}
+          {latestWeight !== null ? (<><strong><WeightReveal text={latestWeight.toFixed(1)} /></strong><span>kg now</span></>) : (<BuddyEmpty scene="scale" size={84} title="No weight yet">Step on the scale and log it below.</BuddyEmpty>)}
           {weightChange !== null && weightChange !== 0 && (
             <em className={`wt-chip ${good ? "up" : "down"}`}><WeightReveal compact reaction={false} text={`${weightChange < 0 ? "−" : "+"}${Math.abs(weightChange).toFixed(1)} kg since start`} /></em>
           )}
         </div>
         {latestWeight !== null && (
           <div className="wt-stats">
-            <div><small>{t("ui.weightpage.start")}</small><b><WeightReveal compact reaction={false} text={startingWeight.toFixed(1)} /></b></div>
+            <div><small>Start</small><b><WeightReveal compact reaction={false} text={startingWeight.toFixed(1)} /></b></div>
             {hasTargetWeight ? (<>
-              <div><small>{t("ui.weightpage.target")}</small><b><WeightReveal compact reaction={false} text={targetWeight.toFixed(1)} /></b></div>
+              <div><small>Target</small><b><WeightReveal compact reaction={false} text={targetWeight.toFixed(1)} /></b></div>
               <div><small>{direction === "Maintain" ? "Goal" : "To go"}</small><b>{direction === "Maintain" ? "Hold" : <WeightReveal compact reaction={false} text={remainingWeight.toFixed(1)} />}</b></div>
-            </>) : (<div className="wt-hint">{t("ui.weightpage.set-a-target-weight-in")}</div>)}
+            </>) : (<div className="wt-hint">Set a target weight in Profile to see goal progress.</div>)}
           </div>
         )}
         {latestWeight !== null && hasTargetWeight && (
@@ -332,31 +330,31 @@ function WeightPage({ onBack }) {
       <WeightInsights refreshKey={logs.length} />
 
       <form className="wt-log" onSubmit={handleSubmit}>
-        <div className="wt-log-head"><h2>{t("ui.weightpage.log-today")}</h2><span className="wt-date">{today}</span></div>
+        <div className="wt-log-head"><h2>Log today</h2><span className="wt-date">{today}</span></div>
         <div className="wt-stepper">
-          <button type="button" onClick={() => nudge(-0.1)} aria-label={t("ui.weightpage.down-0-1-kg")}>−</button>
-          <label><input type="number" inputMode="decimal" min="1" step="0.1" placeholder="0.0" value={weight} onChange={(e) => setWeight(e.target.value)} /><span>{t("ui.weightpage.kg")}</span></label>
-          <button type="button" onClick={() => nudge(0.1)} aria-label={t("ui.weightpage.up-0-1-kg")}>+</button>
+          <button type="button" onClick={() => nudge(-0.1)} aria-label="Down 0.1 kg">−</button>
+          <label><input type="number" inputMode="decimal" min="1" step="0.1" placeholder="0.0" value={weight} onChange={(e) => setWeight(e.target.value)} /><span>kg</span></label>
+          <button type="button" onClick={() => nudge(0.1)} aria-label="Up 0.1 kg">+</button>
         </div>
         {scales.length > 1 && (
-          <label className="wt-scale-pick"><span>{t("ui.weightpage.scale")}</span>
-            <select value={activeScale.id} onChange={(e) => { setScaleId(e.target.value); writeLast(e.target.value); }} aria-label={t("ui.weightpage.which-scale")}>
+          <label className="wt-scale-pick"><span>Scale</span>
+            <select value={activeScale.id} onChange={(e) => { setScaleId(e.target.value); writeLast(e.target.value); }} aria-label="Which scale">
               {scales.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === referenceId ? " (main)" : ""}</option>)}
             </select>
           </label>
         )}
         {calibratedPreview !== null && <small className="wt-calib">{activeScale.name} reads {Number(activeScale.offsetKg) >= 0 ? "+" : "−"}{Math.abs(Number(activeScale.offsetKg || 0)).toFixed(1)} kg vs {refScale.name}, so this counts as <b>{calibratedPreview.toFixed(1)} kg</b> in your trend.</small>}
         <button type="button" className="wt-scales-link" onClick={() => setShowScales((v) => !v)}>{showScales ? "Hide scales" : scales.length > 1 ? "Manage scales" : "Using a different scale? Add it"}</button>
-        <input className="wt-note" type="text" placeholder={t("ui.weightpage.note-optional-morning-after-gym")} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <input className="wt-note" type="text" placeholder="Note (optional): morning, after gym…" value={notes} onChange={(e) => setNotes(e.target.value)} />
         <button type="submit" data-tour="weight-add" className="primary-button wt-save" disabled={loading || weight === ""}>{loading ? "Saving…" : "Save weight"}</button>
       </form>
 
       {showScales && <WeightScales scales={scales} referenceId={referenceId} onChanged={async () => { await fetchWeights(); await fetchProfile(); }} onPick={(id) => { setScaleId(id); writeLast(id); }} />}
 
       <section className="wt-history">
-        <h2>{t("ui.weightpage.history")}</h2>
+        <h2>History</h2>
         {logs.length === 0 ? (
-          <BuddyEmpty scene="sad" size={96} title={t("ui.weightpage.no-weight-entries-yet")} />
+          <BuddyEmpty scene="sad" size={96} title="No weight entries yet" />
         ) : (
           <ul>
             {shown.map((log, i) => {
@@ -365,7 +363,7 @@ function WeightPage({ onBack }) {
                 <li key={log._id}>
                   <div><b><WeightReveal compact reaction={false} text={`${Number(log.rawKg ?? log.weightKg).toFixed(1)} kg`} /></b><small>{log.date}{scales.length > 1 ? ` · ${log.scaleName || "Scale"}` : ""}{scales.length > 1 && log.rawKg != null && Math.abs(log.rawKg - log.weightKg) >= 0.05 ? ` · counts as ${Number(log.weightKg).toFixed(1)}` : ""}{log.notes ? ` · ${log.notes}` : ""}</small></div>
                   {diff !== null && diff !== 0 && <em className={diff < 0 ? "d-down" : "d-up"}>{diff < 0 ? "▼" : "▲"} {Math.abs(diff).toFixed(1)}</em>}
-                  <button className="delete-log-button" onClick={() => deleteWeight(log._id)} aria-label={t("ui.weightpage.delete-entry")}>✕</button>
+                  <button className="delete-log-button" onClick={() => deleteWeight(log._id)} aria-label="Delete entry">✕</button>
                 </li>
               );
             })}

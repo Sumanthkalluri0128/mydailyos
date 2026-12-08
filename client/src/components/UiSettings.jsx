@@ -17,7 +17,7 @@ export default function UiSettings() {
   const NAME = { recipes: "nav.recipes", health: "nav.health", goals: "nav.goals", habit: "nav.habit", achievements: "nav.goals", weekly: "nav.progress", northstar: "nav.goals" };
   return (
     <section className="large-card cc-tone" aria-label={t("mode.title")}>
-      <div className="cc-sensei"><Buddy scene="health" size={64} who="sage" talk={false} label="" /><h3>{t("mode.title")}</h3></div>
+      <div className="cc-sensei"><Buddy scene="health" size={64} who="kakashi" talk={false} label="" /><h3>{t("mode.title")}</h3></div>
       <label className="cc-switch"><input type="checkbox" checked={!!f.showAll} disabled={busy} onChange={(e) => toggle(e.target.checked)} /> <span>{f.showAll ? t("mode.all") : t("mode.simple")}</span></label>
       <small>{t("mode.hint")}</small>
       {locked.length > 0 && <ul className="cc-locked">{locked.map((x) => <li key={x.id}><b>{t(NAME[x.id] || "nav.more")}</b> · {t("mode.locked", { hint: x.hint })}</li>)}</ul>}

@@ -151,12 +151,12 @@ export function dayBarText(b) {
 // The chef speaks in the voice of the person's own character of the day (the same character Home shows). The facts never change:
 // "<Meal> is open: 420 kcal and 25 g protein to go". Only a short original tail is added in the character's style.
 const TAIL = {
-  nova: { open: 'Fill the slot.', partial: 'Close the gap.', done: 'Slot complete.', over: 'Hold steady.' },
-  sunny: { open: 'Let\u2019s fill it up!', partial: 'Almost there!', done: 'Nailed it!', over: 'Steady now.' },
-  chomp: { open: 'Time to eat!', partial: 'Just a bit more!', done: 'Chomp chomp, full!', over: 'Enough for now!' },
-  moss: { open: 'No skipping.', partial: 'Finish it properly.', done: 'Good.', over: 'Trim the extras.' },
-  blaze: { open: 'Fuel up!', partial: 'A little more fuel!', done: 'Great meal!', over: 'That\u2019s plenty!' },
-  frost: { open: 'Easy, you\u2019ve got room~', partial: 'One small tweak~', done: 'Perfect~', over: 'Relax, tomorrow\u2019s fresh.' },
+    jinwoo: { open: 'Fill the slot.', partial: 'Close the gap.', done: 'Quest cleared.', over: 'Hold the line.' },
+    naruto: { open: 'Believe it!', partial: 'Almost, dattebayo!', done: 'Nailed it!', over: 'Steady now.' },
+    luffy: { open: 'Meat time!', partial: 'Just a bit more!', done: 'Shishishi, full!', over: 'Enough for now!' },
+    zoro: { open: 'No skipping.', partial: 'Finish it properly.', done: 'Good.', over: 'Cut the extras.' },
+    goku: { open: 'I\u2019m hungry!', partial: 'A little more fuel!', done: 'Great meal!', over: 'That\u2019s plenty!' },
+    gojo: { open: 'Easy, you\u2019ve got room~', partial: 'One small tweak~', done: 'Perfect~', over: 'Relax, tomorrow\u2019s fresh.' },
 };
 const DEFAULT_TAIL = { open: 'Let\u2019s fill it.', partial: 'Nearly there.', done: 'Nicely done.', over: 'That\u2019s enough for today.' };
 export function chefLine(hint, who = '') {

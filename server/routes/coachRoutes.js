@@ -414,8 +414,8 @@ async function applyChange({ uid, st, today, dec, auto = false, keepDecision = f
   const planOn = !!(profile && profile.plan && profile.plan.active);
   let set = null;
   if (a.type === 'steps') set = { 'goals.stepsTarget': Math.min(12000, Math.round(Number(a.stepsTarget))) };
-  else if (a.type === 'pace') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum', 'BELOW_SAFE_MINIMUM', { floor }); set = { 'goals.weeklyPaceKg': Number(a.weeklyPaceKg) }; }
-  else if (a.type === 'calorie') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum', 'BELOW_SAFE_MINIMUM', { floor }); set = { 'goals.calorieMode': 'manual', 'goals.calorieTarget': Math.round(Number(a.calorieTarget)) }; }
+  else if (a.type === 'pace') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum'); set = { 'goals.weeklyPaceKg': Number(a.weeklyPaceKg) }; }
+  else if (a.type === 'calorie') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum'); set = { 'goals.calorieMode': 'manual', 'goals.calorieTarget': Math.round(Number(a.calorieTarget)) }; }
   else if (a.type === 'dietBreak') { st.dietBreak = { kind: 'weekly-coach', from: today, to: addDays(today, Math.min(14, Math.max(1, Number(a.days) || 7)) - 1) }; set = { 'plan.breakUntil': st.dietBreak.to }; }
   else if (a.type === 'targetDate') {
     if (!planOn) throw new HttpError(409, 'Set a goal plan first, then the coach can move its date');

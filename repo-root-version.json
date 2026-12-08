@@ -1,1 +1,1 @@
-{ "version": "88.1.0", "note": "One version for web, server and phone. Change it here, then run: node tools/syncVersion.mjs" }
+{ "version": "87.0.0", "note": "One version for web, server and phone. Change it here, then run: node tools/syncVersion.mjs" }

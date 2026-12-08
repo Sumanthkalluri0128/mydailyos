@@ -14,7 +14,7 @@ async function withServer(env, fn) {
   try { return await fn(`http://127.0.0.1:${server.address().port}`); }
   finally { server.close(); for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } }
 }
-const base = { HEALTH_DETAIL_KEY: 'operator-key-123', NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(32), GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, GMAIL_REFRESH_TOKEN: undefined, BREVO_API_KEY: undefined, RESEND_API_KEY: undefined, SMTP_URL: undefined };
+const base = { NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(32), GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, GMAIL_REFRESH_TOKEN: undefined, BREVO_API_KEY: undefined, RESEND_API_KEY: undefined, SMTP_URL: undefined };
 
 test('checker: an unconfigured server fails on mail and Google, with fixes that name the exact variables', async () => {
   await withServer(base, async (api) => {

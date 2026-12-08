@@ -206,7 +206,7 @@ function weeklyScoreSimple(days, t, today, sleep = {}) {
 // ------------------------------------------------------------------------------------------------ 5. BADGES: 4 shelves, one line each
 const SHELVES = [{ id: 'consistency', label: 'Consistency' }, { id: 'nutrition', label: 'Nutrition' }, { id: 'training', label: 'Training' }, { id: 'milestones', label: 'Milestones' }];
 const RARITY = ['common', 'rare', 'epic', 'legendary'];
-const GUARD = { 'log-streak': 'blaze', 'water-streak': 'wave', 'workout-streak': 'moss' }; // optional "guardian" character ids; unknown ids simply show none
+const GUARD = { 'log-streak': 'goku', 'water-streak': 'tanjiro', 'workout-streak': 'zoro' }; // optional "guardian" character ids; unknown ids simply show none
 
 // Each family: one badge with tiers. `value(inputs)` is the number compared to `tiers`; `alt` unlocks a tier on a second measure.
 const FAMILIES = [

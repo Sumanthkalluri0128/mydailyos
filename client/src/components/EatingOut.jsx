@@ -30,7 +30,7 @@ export default function EatingOut({ date, defaultMeal = "dinner", onLogged }) {
     }, 350);
     return () => clearTimeout(t);
   }, [name]);
-  const applyRange = (v) => { setLow(String(Math.round(v * 0.9))); setHigh(String(Math.round(v * 1.1))); };
+  const useRange = (v) => { setLow(String(Math.round(v * 0.9))); setHigh(String(Math.round(v * 1.1))); };
 
   const save = async () => {
     setBusy(true);
@@ -65,9 +65,9 @@ export default function EatingOut({ date, defaultMeal = "dinner", onLogged }) {
           {dishes.slice(0, 3).map((d) => (
             <div key={d.name}><strong>{d.name}</strong>
               <span className="serving-chips">
-                <button type="button" className="chip" onClick={() => applyRange(d.small)}>Small ~{d.small}</button>
-                <button type="button" className="chip" onClick={() => applyRange(d.regular)}>Regular ~{d.regular}</button>
-                <button type="button" className="chip" onClick={() => applyRange(d.large)}>Large ~{d.large}</button>
+                <button type="button" className="chip" onClick={() => useRange(d.small)}>Small ~{d.small}</button>
+                <button type="button" className="chip" onClick={() => useRange(d.regular)}>Regular ~{d.regular}</button>
+                <button type="button" className="chip" onClick={() => useRange(d.large)}>Large ~{d.large}</button>
               </span>
             </div>
           ))}

@@ -23,7 +23,6 @@ const { norm } = require('../lib/foodSafety');
 const Q = require('../lib/planQuestions');
 const L = require('../lib/senseiLines');
 
-const { canonWho } = require('../lib/companions');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -60,7 +59,7 @@ function publicState(prefs, profile, ctx = {}) {
     safety: safetyOf(profile, prefs),
     setupDone: Q.isSetupDone(prefs),
     sensei: { sticker: !!(prefs.sensei && prefs.sensei.stickerAt), stickerAt: prefs.sensei?.stickerAt || null, sessions: prefs.sensei?.sessions || 0 },
-    coach: prefs.coach ? { ...prefs.coach, who: canonWho(prefs.coach.who) } : { who: '', tone: '' },
+    coach: prefs.coach || { who: '', tone: '' },
   };
 }
 
@@ -150,7 +149,7 @@ router.post('/complete', wrap(async (req, res) => {
 
 router.put('/coach', wrap(async (req, res) => {
   const uid = req.user.id;
-  const who = canonWho(String(req.body?.who || '').slice(0, 20));
+  const who = String(req.body?.who || '').slice(0, 20);
   const tone = ['', 'cheer', 'calm', 'strict'].includes(req.body?.tone) ? req.body.tone : '';
   if (who && !Object.keys(L.COACH).includes(who)) throw new HttpError(400, 'Unknown coach');
   const doc = await FoodPreference.findOneAndUpdate({ userId: uid }, { $set: { coach: { who, tone } }, $setOnInsert: { userId: uid } }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
@@ -169,7 +168,7 @@ router.post('/feedback', wrap(async (req, res) => {
   if (!field) throw new HttpError(400, 'Choose loved, too_heavy, too_long or not_available');
   let name = String(req.body?.name || '').trim();
   if (req.body?.planId) { const it = await MealPlan.findOne({ _id: v.objectId(String(req.body.planId), 'planId'), userId: uid }).select('foodName').lean(); if (it) name = it.foodName; }
-  else if (req.body?.foodId) { const f = await Food.findOne({ _id: v.objectId(String(req.body.foodId), 'foodId'), $or: [{ userId: null }, { userId: { $exists: false } }, { userId: uid }] }).select('name').lean(); if (f) name = f.name; }   // only shared foods and the person's own: another person's custom food name is never read back
+  else if (req.body?.foodId) { const f = await Food.findOne({ _id: v.objectId(String(req.body.foodId), 'foodId') }).select('name').lean(); if (f) name = f.name; }
   if (!name) throw new HttpError(400, 'Which food?');
   const key = norm(name);
   let doc = await FoodPreference.findOne({ userId: uid });

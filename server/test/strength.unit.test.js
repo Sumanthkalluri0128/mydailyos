@@ -139,7 +139,7 @@ test('program ramp: gentle weekly growth, one extra set at most, rest arc lighte
 test('program text is calm and character names exist', () => {
   for (const prog of P.PROGRAMS) {
     assert.ok(toneCheck(`${prog.title} ${prog.summary}`).ok);
-    for (const w of prog.weeks) { assert.ok(toneCheck(w.episode).ok); for (const s of w.sessions) assert.ok(['blaze', 'spark', 'chomp', 'moss', 'sage'].includes(s.who)); }
+    for (const w of prog.weeks) { assert.ok(toneCheck(w.episode).ok); for (const s of w.sessions) assert.ok(['goku', 'vegeta', 'bakugo', 'zoro', 'kakashi'].includes(s.who)); }
   }
 });
 

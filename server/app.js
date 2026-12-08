@@ -64,10 +64,9 @@ function createApp({ allowedOrigins = [] } = {}) {
         return callback(new Error(`CORS blocked for origin: ${origin}`));
       },
       credentials: true,                                  // lets the website send its httpOnly session cookie (only to the allowed origins above)
-      exposedHeaders: ['Content-Disposition', 'RateLimit-Remaining', 'Retry-After', 'X-Refreshed-Token'],
+      exposedHeaders: ['Content-Disposition', 'RateLimit-Remaining', 'Retry-After'],
     })
   );
-  app.use(require('./lib/dates').localDateMiddleware);   // "today" = the caller's own date when the app sends X-Local-Date
   app.use(compression());
   app.use('/api/import', express.json({ limit: '4mb' })); // CSV files are bigger than normal requests
   app.use('/api/sync', express.json({ limit: '2mb' }));   // up to 500 records at a time
@@ -75,11 +74,7 @@ function createApp({ allowedOrigins = [] } = {}) {
 
   app.get('/api/health', (req, res) => {
     stats.ping(pingSource(req.headers));
-    // Which mail / Google setup is active is for the operator, not the public: it is only included when the request carries the HEALTH_DETAIL_KEY (see scripts/check-deploy.js).
-    const key = String(process.env.HEALTH_DETAIL_KEY || ''); const sent = String(req.headers['x-health-key'] || '');
-    const detail = key && sent.length === key.length && require('node:crypto').timingSafeEqual(Buffer.from(sent), Buffer.from(key))
-      ? { mail: require('./lib/mailer').mailStatus().provider || 'not-configured', google: require('./lib/googleClient').configured() ? 'configured' : 'not-configured' } : {};
-    return res.status(200).json({ success: true, status: 'healthy', service: 'FlexFit API', version: require('./package.json').version, apiLevel: require('./lib/apiLevel').API_LEVEL, features: require('./lib/apiLevel').FEATURES, db: require('mongoose').connection.readyState === 1 ? 'connected' : 'connecting', uptimeSec: Math.round(process.uptime()), timestamp: new Date().toISOString() , ...detail });
+    return res.status(200).json({ success: true, status: 'healthy', service: 'FlexFit API', version: require('./package.json').version, apiLevel: require('./lib/apiLevel').API_LEVEL, features: require('./lib/apiLevel').FEATURES, db: require('mongoose').connection.readyState === 1 ? 'connected' : 'connecting', uptimeSec: Math.round(process.uptime()), timestamp: new Date().toISOString(), mail: require('./lib/mailer').mailStatus().provider || 'not-configured', google: require('./lib/googleClient').configured() ? 'configured' : 'not-configured' });
   });
   app.get('/api/version', (req, res) => res.status(200).json({ success: true, version: pkg.version, service: 'FlexFit API' }));
 

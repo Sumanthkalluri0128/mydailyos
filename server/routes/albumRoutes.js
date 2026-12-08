@@ -10,13 +10,11 @@ const { todayUtc } = require('../lib/dates');
 
 const router = express.Router();
 router.use(requireAuth);
-const { canonWho, canonStickerList } = require('../lib/companions');
-const CATALOG = require('../data/stickerCatalog.json');
 const WHO = new Set(allStickers().map((s) => s.who));
 
 async function state(uid, today) {
   const [j, col] = await Promise.all([loadJourney(uid, today), Collection.findOne({ userId: uid }).lean()]);
-  const owned = canonStickerList(col?.owned || [], CATALOG), opened = col?.packsOpened || 0;
+  const owned = col?.owned || [], opened = col?.packsOpened || 0;
   const earned = packsEarned(j.level.xp, j.chests);
   return { j, owned, opened, earned, available: Math.max(0, earned - opened), recent: col?.recent || [] };
 }
@@ -36,7 +34,7 @@ router.get('/', wrap(async (req, res) => {
 router.post('/open', wrap(async (req, res) => {
   const uid = req.user.id;
   const today = req.body?.today ? v.date(req.body.today, 'today') : todayUtc();
-  const who = req.body?.who ? canonWho(String(req.body.who)) : null;
+  const who = req.body?.who ? String(req.body.who) : null;
   if (who && !WHO.has(who)) throw new HttpError(400, 'Unknown character');
   const st = await state(uid, today);
   if (st.available <= 0) throw new HttpError(400, `No packs ready — the next one comes at ${(Math.floor(st.j.level.xp / 50) + 1) * 50} XP. Log meals, water or a workout to earn it.`);

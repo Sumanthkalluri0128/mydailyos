@@ -60,7 +60,7 @@ test("past days cannot take a new plan", () => {
 test("chef: exact facts for an open meal, a hungry day line, and the victory line when the day is complete", () => {
   const open = { kind: "open", mealType: "dinner", kcal: 420, protein: 25 };
   assert.match(chefLine(open), /^Dinner is open: 420 kcal and 25 g protein to go\./);
-  assert.match(chefLine(open, "chomp"), /^Dinner is open: 420 kcal and 25 g protein to go\. \S/);
+  assert.match(chefLine(open, "luffy"), /^Dinner is open: 420 kcal and 25 g protein to go\. \S/);
   const d = day({ breakfast: [item("a", "logged", "breakfast", "Poha", 300, 8)] }, { dinner: open });
   assert.match(chefDayLine(d), /^Dinner is open/);
   const full = applyPlanLog(view(day({ breakfast: [item("a", "logged", "breakfast", "P", 300, 8)], lunch: [item("b", "logged", "lunch", "D", 500, 20)], dinner: [item("c", "planned", "dinner", "K", 350, 12)] })), { planId: "c", clientId: "z" }).days[0];

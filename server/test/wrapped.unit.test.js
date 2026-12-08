@@ -15,10 +15,10 @@ test('favourite foods ranked by count then name', () => {
   assert.deepEqual(W.topFoods(['b', 'a', 'a', 'b', 'c', ' ']).map((x) => x.name), ['a', 'b', 'c']);
 });
 test('favourite character = most stickers owned', () => {
-  assert.deepEqual(W.favouriteCharacter(['moss/a', 'moss/b', 'blaze/a']), { who: 'moss', stickers: 2 });
+  assert.deepEqual(W.favouriteCharacter(['zoro/a', 'zoro/b', 'goku/a']), { who: 'zoro', stickers: 2 });
   assert.equal(W.favouriteCharacter([]), null);
-  const r = W.buildWrapped({ month: '2026-10', owned: ['moss/a', 'blaze/a', 'blaze/b'], ownedBefore: 1 });
-  assert.equal(r.character.who, 'blaze'); assert.equal(r.charactersUnlocked, 2); assert.equal(r.stickersThisMonth, 2);
+  const r = W.buildWrapped({ month: '2026-10', owned: ['zoro/a', 'goku/a', 'goku/b'], ownedBefore: 1 });
+  assert.equal(r.character.who, 'goku'); assert.equal(r.charactersUnlocked, 2); assert.equal(r.stickersThisMonth, 2);
 });
 test('health numbers only appear when switched on', () => {
   const base = { month: '2026-10', foodLogs: logs, activityDates: ['2026-10-02', '2026-10-02', '2026-10-09'], weights: [{ date: '2026-10-01', weightKg: 80 }, { date: '2026-10-28', weightKg: 79.2 }] };

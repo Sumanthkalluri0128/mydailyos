@@ -28,13 +28,8 @@ function safetyReport({ profile = {}, trendRate = null, avgIntake7 = null, logge
 
   if (direction === 'gain' && Number(goals.weeklyPaceKg) > maxSafeWeeklyGainKg(w)) flags.push({ id: 'gain-pace-high', severity: 'notice', title: 'Your chosen gaining pace is above the recommended rate', detail: `Gaining faster than about ${maxSafeWeeklyGainKg(w)} kg a week (0.5% of body weight) is mostly fat, so your calorie target is worked out at that pace.` });
 
-  // Growing bodies need enough food: this app's deficit targets are for adults. Under 18 the plan is maintenance (lib/energy.js never works out a deficit),
-  // and this flag says why. A flag, never a number to chase.
-  const energy = require('./energy');
-  if (energy.isMinor(profile) && direction === 'lose') flags.push({ id: 'minor', severity: 'alert', title: 'Weight-loss targets are meant for adults', detail: 'Growing bodies need enough food, so your calorie target is set to maintenance, not a deficit. Please talk with a parent or a doctor before changing how you eat. The app will not push you to eat less.' });
-  // A calorie number typed by hand is raised to the safe minimum; say so instead of quietly changing it.
-  const plan = energy.expectedEnergy(profile);
-  if (plan && plan.manualBelowFloor) flags.push({ id: 'manual-below-floor', severity: 'alert', title: 'Your own calorie target is below the safe minimum', detail: `You asked for ${plan.manualAsked} kcal a day. The app uses ${plan.floor} kcal, the lowest it will plan for you. If a doctor or dietitian has set a lower number for you, follow their advice, and please keep them involved.` });
+  // Growing bodies need enough food: this app's deficit targets are for adults. A flag, never a number to chase.
+  if (Number(profile.age) > 0 && Number(profile.age) < 18 && direction === 'lose') flags.push({ id: 'minor', severity: 'alert', title: 'Weight-loss targets are meant for adults', detail: 'Growing bodies need enough food. Please talk with a parent or a doctor before changing how you eat. The app will not push you to eat less.' });
   // Very low days, or very low days followed by very big ones: tiring, hard to keep up, and worth a kind word. Never a diagnosis.
   if (restriction && restriction.flagged) flags.push({ id: 'restriction-pattern', severity: 'notice', title: 'Eating very little on some days?', detail: 'Very low days, or very low days followed by very big ones, are tiring and hard to keep up. Steady, enough food usually works better. If food feels stressful or out of your control, talking with someone you trust or a doctor can help.' });
   const level = flags.some((f) => f.severity === 'alert') ? 'alert' : flags.length ? 'notice' : 'ok';

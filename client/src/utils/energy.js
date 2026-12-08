@@ -96,25 +96,13 @@ function autoMultiplierOf(p) {
   return p && p.activityMode === 'auto' && Number.isFinite(m) && m >= 1.2 && m <= 1.9 ? m : null;
 }
 
-/** Under this age the app never works out a weight-loss deficit (growing bodies need enough food). */
-const ADULT_AGE = 18;
-/** The lowest daily calories the app will plan for anyone under ADULT_AGE, whatever floor was typed. */
-const MINOR_FLOOR_KCAL = 1600;
-/** True when the saved age says the person is under 18. An unknown age is not treated as a minor (the sign-up age gate is what keeps children out). */
-function isMinor(p) {
-  const a = ageNow(p);
-  return a > 0 && a < ADULT_AGE;
-}
-
 /**
  * The safe minimum calories. Your own number (Profile > goals.calorieFloor, 1,000-3,000) wins; otherwise 1,500 for men and 1,200 for
- * everyone else. Under 18 it is never below MINOR_FLOOR_KCAL. EVERY screen and engine reads this one function, so none of them can
- * suggest less than the floor.
+ * everyone else. EVERY screen and engine reads this one function, so none of them can suggest less than the floor you set.
  */
 function calorieFloorOf(p) {
   const f = Number(p && p.goals && p.goals.calorieFloor);
-  const adult = Number.isFinite(f) && f >= 1000 ? Math.round(f) : (p && p.sex === 'male' ? 1500 : 1200);
-  return isMinor(p) ? Math.max(adult, MINOR_FLOOR_KCAL) : adult;
+  return Number.isFinite(f) && f >= 1000 ? Math.round(f) : (p && p.sex === 'male' ? 1500 : 1200);
 }
 
 /**
@@ -150,9 +138,7 @@ function expectedEnergy(p) {
   // (The coach's "taper" offer is a different thing: it asks to ease the planned PACE for the last kilos. It is optional and does not cover the cliff at the line.)
   const away = Math.abs(dirKg - n(goals.targetWeightKg));
   const ramp = direction === 'maintain' ? 0 : Math.min(1, Math.max(0, (away - GOAL_EDGE_KG) / (GOAL_BAND_KG - GOAL_EDGE_KG)));
-  // Under 18 there is never a deficit: a loss goal gives maintenance calories (and the safety report says why).
-  const minorNoDeficit = direction === 'lose' && isMinor(p);
-  const gap = direction === 'maintain' || minorNoDeficit ? 0 : Math.round((pace * KCAL_PER_KG * ramp) / 7);
+  const gap = direction === 'maintain' ? 0 : Math.round((pace * KCAL_PER_KG * ramp) / 7);
   const floor = calorieFloorOf(p); // never a crash diet
   const raw = direction === 'lose' ? tdee - gap : direction === 'gain' ? tdee + gap : tdee;
   // Never below the safety floor — and when the goal is to lose, never above maintenance (the floor could otherwise push a small,
@@ -160,10 +146,6 @@ function expectedEnergy(p) {
   const autoTarget = Math.round((direction === 'lose' ? Math.min(Math.max(floor, raw), tdee) : Math.max(floor, raw)) / 10) * 10;
 
   const manual = goals.calorieMode === 'manual' && n(goals.calorieTarget) > 0;
-  // A typed target is the person's choice, but never below the safe floor: the floor is applied here, in the one place every screen reads,
-  // and `manualBelowFloor` lets the screens and the safety report say so plainly instead of staying silent.
-  const manualAsked = manual ? Math.round(n(goals.calorieTarget)) : null;
-  const manualBelowFloor = manual && manualAsked < floor;
   return {
     weightKg,
     bmr: Math.round(b),
@@ -179,11 +161,7 @@ function expectedEnergy(p) {
     atFloor: direction === 'lose' && raw < floor,
     autoTarget,
     mode: manual ? 'manual' : 'auto',
-    calorieTarget: manual ? Math.max(manualAsked, floor) : autoTarget,
-    manualAsked,
-    manualBelowFloor,
-    floor,
-    minorNoDeficit,
+    calorieTarget: manual ? Math.round(n(goals.calorieTarget)) : autoTarget,
     baselineActivityKcal: Math.max(0, tdee - Math.round(b * SEDENTARY)),
   };
 }
@@ -192,8 +170,7 @@ function expectedEnergy(p) {
 function dailyTarget(p) {
   const e = expectedEnergy(p);
   if (e) return e.calorieTarget;
-  const saved = Math.round(n(p?.goals?.calorieTarget));
-  return saved > 0 ? Math.max(saved, calorieFloorOf(p)) : DEFAULT_TARGET;   // a saved number below the safe floor is raised to it, as in the plan above
+  return Math.round(n(p?.goals?.calorieTarget)) || DEFAULT_TARGET;
 }
 
 /** Share of the activity ABOVE the plan's baseline that is added to the day's food budget (wearables and step formulas over-count by 15-40%). */
@@ -660,7 +637,7 @@ function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
 
 export {
   proteinRangeAt, maxSafeWeeklyLossKg, maxSafeWeeklyGainKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
-  activityLevelOf, autoMultiplierOf, calorieFloorOf, isMinor, ADULT_AGE, MINOR_FLOOR_KCAL,
+  activityLevelOf, autoMultiplierOf, calorieFloorOf,
   EXERCISE_CREDIT, ACTIVITY_MULTIPLIER, KCAL_PER_KG, KCAL_PER_STEP_PER_KG, DEFAULT_TARGET,
   bmr, goalDirection, expectedEnergy, dailyTarget, dayBalance,
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,

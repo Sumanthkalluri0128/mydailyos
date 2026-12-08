@@ -63,31 +63,11 @@ export const subscribeOffline = (l) => { listeners.add(l); return () => listener
 // ---------------------------------------------------------------- read cache
 const cacheKey = (owner, url) => `${CACHE_PREFIX}${owner}|${url}`;
 
-// The saved copies of what was read are for showing the last-seen screen offline. Searches (every typed word is a different URL) are never saved,
-// and each person keeps at most MAX_CACHED copies: when there are more, the oldest are removed (checked every few saves, so it costs nothing per call).
-const MAX_CACHED = 150, KEEP_CACHED = 100;
-const SEARCHY = /[?&](q|search|query|term)=/i;
-let saves = 0;
-export const isSearchUrl = (url) => SEARCHY.test(String(url));
-async function pruneCache(owner) {
-  const prefix = `${CACHE_PREFIX}${owner}|`;
-  const keys = (await kvKeys(CACHE_PREFIX)).filter((k) => String(k).startsWith(prefix));
-  if (keys.length <= MAX_CACHED) return 0;
-  const rows = [];
-  for (const k of keys) { const v = await kvGet(k); rows.push({ k, at: (v && v.at) || 0 }); }
-  rows.sort((a, b) => a.at - b.at);
-  const drop = rows.slice(0, rows.length - KEEP_CACHED);
-  for (const r of drop) await kvDel(r.k);
-  return drop.length;
-}
 export async function saveGet(url, data) {
   const owner = currentOwner();
-  if (!owner || isSearchUrl(url)) return;
+  if (!owner) return;
   await kvSet(cacheKey(owner, url), { at: Date.now(), data });
-  if (++saves % 10 === 0) { try { await pruneCache(owner); } catch { /* the cache is a convenience: never let tidying break a save */ } }
 }
-/** Tidy now (exported for tests and for a sign-out). */
-export const pruneSavedCopies = pruneCache;
 
 export async function savedGet(url) {
   const owner = currentOwner();
@@ -98,28 +78,6 @@ export async function savedGet(url) {
 // ---------------------------------------------------------------- write queue
 async function readQueue() { return (await kvGet(QUEUE_KEY)) || []; }
 async function writeQueue(q) { await kvSet(QUEUE_KEY, q); set({ pending: q.filter((x) => x.owner === currentOwner()).length }); }
-
-// The queue is ONE stored array, so every change to it is read -> change -> write. Two of those at once (a replay finishing while the person logs
-// something, a second tab, a double tap) used to overwrite each other and silently lose the later write. Now every change goes through
-// mutateQueue, which runs one at a time: across tabs with the Web Locks API, and within a tab with a promise chain where that API is missing.
-// The lock is NEVER held while waiting for the network: a replay reads a snapshot, sends, and then removes only the entries it settled.
-let lockChain = Promise.resolve();
-function withQueueLock(fn) {
-  const nav = typeof navigator !== "undefined" ? navigator : null;
-  if (nav && nav.locks && typeof nav.locks.request === "function") return nav.locks.request("flexfit-write-queue", fn);
-  const run = lockChain.then(fn, fn);
-  lockChain = run.catch(() => {});
-  return run;
-}
-/** Runs fn(currentQueue) alone. fn returns { next, result }: `next` (an array) is saved, `result` is handed back. Never call another queue function from inside fn. */
-function mutateQueue(fn) {
-  return withQueueLock(async () => {
-    const q = await readQueue();
-    const out = (await fn(q)) || {};
-    if (Array.isArray(out.next)) await writeQueue(out.next);
-    return out.result;
-  });
-}
 
 const describe = (op) => (op.meta && op.meta.label) || `${op.method} ${pathOf(op.url).replace(/^\/api\//, "")}`;
 
@@ -143,29 +101,30 @@ export async function enqueue({ method, url, body, meta }) {
   const owner = currentOwner();
   if (!owner) return false;
   const m = String(method).toUpperCase();
+  const q = await readQueue();
+  if (q.length >= MAX_QUEUE) return false;
   let parsed = {};
   try { parsed = body ? JSON.parse(body) : {}; } catch { return false; }
   if (m === "POST" && !parsed.clientId) parsed.clientId = newId();
-  return mutateQueue((q) => {
-    if (q.length >= MAX_QUEUE) return { result: false };
-    // An edit / delete of something that was created offline and has not been sent yet.
-    const lid = m !== "POST" ? localIdOf(url) : null;
-    if (lid) {
-      const idx = q.findIndex((x) => x.owner === owner && x.method === "POST" && clientIdOf(x) === lid);
-      if (idx >= 0) {
-        if (m === "DELETE") {   // it never reached the server: just cancel the create and anything waiting that touches it
-          return { next: q.filter((x, i) => i !== idx && !(x.owner === owner && localIdOf(x.url) === lid)), result: true };
-        }
-        if ((m === "PATCH" || m === "PUT") && !/\/toggle$/.test(pathOf(url))) {   // fold the edit into the waiting create
-          // `v` counts folds: if the create is being sent right now, the replay sees the count changed and sends the edit as a follow-up instead of losing it.
-          const create = q[idx]; const next = q.slice();
-          next[idx] = { ...create, body: JSON.stringify({ ...JSON.parse(create.body), ...parsed, clientId: lid }), v: (create.v || 0) + 1, editMethod: m };
-          return { next, result: true };
-        }
+
+  // An edit / delete of something that was created offline and has not been sent yet.
+  const lid = m !== "POST" ? localIdOf(url) : null;
+  if (lid) {
+    const idx = q.findIndex((x) => x.owner === owner && x.method === "POST" && clientIdOf(x) === lid);
+    if (idx >= 0) {
+      if (m === "DELETE") {   // it never reached the server: just cancel the create and anything waiting that touches it
+        const keep = q.filter((x, i) => i !== idx && !(x.owner === owner && localIdOf(x.url) === lid));
+        await writeQueue(keep); return true;
+      }
+      if ((m === "PATCH" || m === "PUT") && !/\/toggle$/.test(pathOf(url))) {   // fold the edit into the waiting create
+        const create = q[idx]; q[idx] = { ...create, body: JSON.stringify({ ...JSON.parse(create.body), ...parsed, clientId: lid }) };
+        await writeQueue(q); return true;
       }
     }
-    return { next: [...q, { id: newId(), owner, method: m, url, body: m === "DELETE" || body === undefined ? undefined : JSON.stringify(parsed), meta: meta || null, at: Date.now() }], result: true };
-  });
+  }
+  q.push({ id: newId(), owner, method: m, url, body: m === "DELETE" || body === undefined ? undefined : JSON.stringify(parsed), meta: meta || null, at: Date.now() });
+  await writeQueue(q);
+  return true;
 }
 
 async function rememberId(clientId, realId) {
@@ -184,14 +143,8 @@ const learnId = async (op, data) => {
   if (doc && doc._id) await rememberId(cid, String(doc._id));
 };
 
-// A change to the coach (its "apply" taps). A regular expression, not a string, so the API-parity checker does not mistake it for a call.
-const COACH_PATH = /^\/api\/coach(\/|$)/;
 let flushing = null;
-/**
- * Sends everything that is waiting, oldest first. Stops at the first network failure; drops entries the server rejects for good.
- * It works from a SNAPSHOT taken under the queue lock, sends without holding it, and afterwards removes only the entries it settled (by id) from the
- * queue as it is NOW, so anything added while it was on the network is kept.
- */
+/** Sends everything that is waiting, oldest first. Stops at the first network failure; drops entries the server rejects for good. */
 export function flushQueue(sender) {
   if (flushing) return flushing;
   flushing = (async () => {
@@ -200,49 +153,32 @@ export function flushQueue(sender) {
     set({ syncing: true, lastError: "" });
     let sent = 0, dropped = 0;
     try {
-      const snapshot = await mutateQueue((q) => ({ result: q }));
+      let q = await readQueue();
       const gone = [];   // changes that will never be sent: kept in the "could not be saved" list, never discarded silently
-      const settled = new Map();   // op id -> the fold count it had when it was sent / given up (it is removed only if that is still its count)
-      const rewrites = new Map();  // op id -> the real-id url to keep for an op that stays queued
-      const live = [];
-      for (const x of snapshot) {
-        if (Date.now() - x.at < MAX_AGE_MS || x.owner !== owner) live.push(x);
-        else { gone.push({ op: x, why: "it waited more than a week and could be out of date" }); settled.set(x.id, x.v || 0); }
-      }
+      q = q.filter((x) => { if (Date.now() - x.at < MAX_AGE_MS) return true; if (x.owner === owner) gone.push({ op: x, why: "it waited more than a week and could be out of date" }); else return true; return false; });
       const aged = gone.length;
+      const keep = [];
       let stop = false, staleCoach = 0;
-      for (let op of live) {
-        if (stop || op.owner !== owner) continue; // another person's changes wait for them to sign in
-        const orig = op;
+      for (let op of q) {
+        if (stop || op.owner !== owner) { keep.push(op); continue; } // another person's changes wait for them to sign in
         // an edit / delete of something created offline: use the real id once the create has been accepted
         const lid = op.method !== "POST" ? localIdOf(op.url) : null;
         if (lid) {
           const real = await realIdOf(lid);
-          if (real) { op = { ...op, url: op.url.replace(`local:${lid}`, real) }; rewrites.set(orig.id, op.url); }
-          else if (live.some((x) => x.owner === owner && x.method === "POST" && clientIdOf(x) === lid)) continue;   // its create is still ahead of it (it was kept after a failure)
-          else { gone.push({ op, why: "the item it belongs to was never saved" }); settled.set(orig.id, orig.v || 0); dropped++; continue; }
+          if (real) op = { ...op, url: op.url.replace(`local:${lid}`, real) };
+          else if (q.some((x) => x.owner === owner && x.method === "POST" && clientIdOf(x) === lid)) { keep.push(op); continue; }   // its create is still ahead of it (it was kept after a failure)
+          else { gone.push({ op, why: "the item it belongs to was never saved" }); dropped++; continue; }
         }
         let res;
-        try { res = await sender(op); } catch { stop = true; telemetry({ syncFailed: 1 }); continue; }
-        if (res.ok) { sent++; settled.set(orig.id, orig.v || 0); if (res.data) await learnId(op, res.data); }
-        else if (res.status === 401 || res.status === 429 || res.status >= 500) { stop = true; if (res.status >= 500) telemetry({ syncFailed: 1 }); }
-        else if (op.method === "DELETE" && res.status === 404) { sent++; settled.set(orig.id, orig.v || 0); }   // already gone (deleted on another device): the wanted result
-        else { dropped++; settled.set(orig.id, orig.v || 0); gone.push({ op, why: res.message || (res.status === 404 ? "it no longer exists" : res.status === 409 ? "it changed somewhere else" : "the server did not accept it") }); if (res.status === 409 && COACH_PATH.test(pathOf(op.url))) staleCoach++; }
+        try { res = await sender(op); } catch { stop = true; keep.push(op); telemetry({ syncFailed: 1 }); continue; }
+        if (res.ok) { sent++; if (res.data) await learnId(op, res.data); }
+        else if (res.status === 401 || res.status === 429 || res.status >= 500) { stop = true; keep.push(op); if (res.status >= 500) telemetry({ syncFailed: 1 }); }
+        else if (op.method === "DELETE" && res.status === 404) { sent++; }   // already gone (deleted on another device): the wanted result
+        else { dropped++; gone.push({ op, why: res.message || (res.status === 404 ? "it no longer exists" : res.status === 409 ? "it changed somewhere else" : "the server did not accept it") }); if (res.status === 409 && pathOf(op.url) === "/api/coach/weekly/apply") staleCoach++; } // 400/404/409...: the server will never accept it, replaying would loop forever
       }
       await recordDropped(owner, gone);
       if (aged && !dropped) set({ lastError: `${aged} offline change${aged > 1 ? "s" : ""} waited more than a week and could not be saved.` });
-      // Now take the queue as it is at this moment and remove only what was settled.
-      await mutateQueue((q) => {
-        const next = [];
-        for (const x of q) {
-          if (!settled.has(x.id)) { next.push(rewrites.has(x.id) ? { ...x, url: rewrites.get(x.id) } : x); continue; }
-          if ((x.v || 0) === settled.get(x.id)) continue;   // sent exactly as it was queued: remove it
-          // An edit was folded into this create AFTER the snapshot, so the create went out without it. Keep the edit, as a follow-up
-          // on the item's local id (the replay turns that into the real id once the create was accepted).
-          if (x.method === "POST" && x.editMethod && clientIdOf(x)) next.push({ id: newId(), owner: x.owner, method: x.editMethod, url: `${pathOf(x.url)}/local:${clientIdOf(x)}`, body: x.body, meta: x.meta || null, at: Date.now() });
-        }
-        return { next };
-      });
+      await writeQueue(keep);
       if (dropped) telemetry({ writesDropped: dropped });
       if (dropped) {
         // Say WHY when we know: a coach tap that waited offline is refused when the coach has a newer suggestion by then (never applied blindly).
@@ -272,11 +208,10 @@ export async function dropQueued(match) {
   const guard = (async () => {
     const owner = currentOwner();
     if (!owner) return { sent: 0, dropped: 0 };
-    await mutateQueue((q) => {
-      const keep = q.filter((op) => !(op.owner === owner && match(op)));
-      removed = q.length - keep.length;
-      return removed ? { next: keep } : {};
-    });
+    const q = await readQueue();
+    const keep = q.filter((op) => !(op.owner === owner && match(op)));
+    removed = q.length - keep.length;
+    if (removed) await writeQueue(keep);
     return { sent: 0, dropped: 0 };
   })().finally(() => { if (flushing === guard) flushing = null; });
   flushing = guard;   // a replay that starts now simply joins this, and sends nothing; the next tick sends
@@ -287,7 +222,7 @@ export async function dropQueued(match) {
 /** Changes of the signed-in person that are still waiting to be sent (oldest first), for showing them before they sync. */
 export async function pendingOps() {
   const owner = currentOwner();
-  return (await mutateQueue((q) => ({ result: q }))).filter((x) => x.owner === owner);
+  return (await readQueue()).filter((x) => x.owner === owner);
 }
 
 export async function refreshPending() {
@@ -300,16 +235,13 @@ export async function purgeOthers() {
   const owner = currentOwner();
   if (!owner) return; // unknown person: delete nothing
   for (const k of await kvKeys(CACHE_PREFIX)) if (!String(k).startsWith(`${CACHE_PREFIX}${owner}|`)) await kvDel(k);
-  await mutateQueue((q) => ({ next: q.filter((x) => x.owner === owner) }));
+  const q = await readQueue();
+  await writeQueue(q.filter((x) => x.owner === owner));
 }
-
-/** Removes the saved read copies (the last-seen screens), keeping the queued changes and the could-not-save list. Used when a session ends, so health data does not sit on a shared device. */
-export async function dropSavedCopies() { for (const k of await kvKeys(CACHE_PREFIX)) await kvDel(k); }
 
 export async function wipeAll() {
   for (const k of await kvKeys(CACHE_PREFIX)) await kvDel(k);
-  await withQueueLock(async () => { await kvDel(QUEUE_KEY); });
-  await kvDel(IDMAP_KEY); await kvDel(DROPPED_KEY);
+  await kvDel(QUEUE_KEY); await kvDel(IDMAP_KEY); await kvDel(DROPPED_KEY);
   set({ pending: 0, dropped: 0 });
 }
 

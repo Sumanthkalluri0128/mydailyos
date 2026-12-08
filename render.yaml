@@ -39,7 +39,7 @@ services:
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       # ---------------------------------------------------------------------------------------------------------------
-      # DOCUMENTATION ONLY. The variables below are read by the server but are deliberately NOT listed as live
+      # DOCUMENTATION ONLY. The four variables below are read by the server but are deliberately NOT listed as live
       # entries, so a Blueprint sync does not prompt for them, create them or change them. Add one in the Render
       # dashboard (Environment) only when you want to change its default. Full list: server/.env.example.
       #
@@ -52,20 +52,6 @@ services:
       # - key: SEED_FOODS          # default: on. "false" skips filling the shared food catalogue at boot.
       #                            # (lib/bootSeed.js already skips it when nothing changed since the last good run.)
       # - key: SEED_ACTIVITIES     # default: on. "false" skips filling the exercise list at boot.
-      # - key: RATE_LIMIT_STORE    # default: memory. Set to "mongo" BEFORE running more than one instance: sign-in and API
-      #                            # limits are then counted in MongoDB (collection `ratelimits`, TTL-cleaned) and shared by
-      #                            # every instance. With "memory", N instances allow N times the limit. If a database call
-      #                            # fails, that request is counted in memory (fail open).
-      # - key: HEALTH_DETAIL_KEY   # default: unset. A long random string. When set, GET /api/health adds mail/Google setup
-      #                            # detail only for requests sending header x-health-key with this value (the deploy check
-      #                            # scripts/check-deploy.js does it when the variable is also in your shell).
-      #
-      # ADMIN_EMAILS (listed above) needs a VERIFIED email: the admin account must have entered its emailed code, or the
-      # admin routes answer 403 even though the address is listed.
-      #
-      # Not Render variables, but easy to miss: the WEB build (Vercel) takes API_URL, optional VITE_SENTRY_DSN and optional
-      # VITE_COOKIE_AUTH; the PHONE build (EAS) takes EXPO_PUBLIC_API_URL and EXPO_PUBLIC_APP_ENV. A "preview" phone
-      # build has NO default server, so give it a staging URL with `eas env`. See README.md, section Configuration.
       #
       # Related, not listed above: BOOT_FORCE=true ignores the boot markers for ONE boot (re-seed and re-index after
       # catalogue rows or an Atlas index were removed by hand). Remove it again afterwards.

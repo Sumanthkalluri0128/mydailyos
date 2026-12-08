@@ -147,7 +147,7 @@ router.get('/date/:date', wrap(async (req, res) => {
 router.post('/', wrap(async (req, res) => {
   const uid = req.user.id;
   const date = v.date(req.body?.date);
-  const weightKg = Math.round(v.number(req.body?.weightKg, 'weightKg', { min: 20, max: 700 }) * 100) / 100;
+  const weightKg = Math.round(v.number(req.body?.weightKg, 'weightKg', { min: 1, max: 700 }) * 100) / 100;
   const notes = v.string(req.body?.notes, 'notes', { max: 300 });
   const clientId = v.clientId(req.body?.clientId);
   const cur = await scalesOf(uid);
@@ -184,7 +184,7 @@ router.patch('/:id', wrap(async (req, res) => {
   const log = await WeightLog.findOne({ _id: v.objectId(req.params.id), userId: uid });
   if (!log) throw new HttpError(404, 'Weight log not found');
   const cur = await scalesOf(uid);
-  if (req.body?.weightKg !== undefined) log.weightKg = Math.round(v.number(req.body.weightKg, 'weightKg', { min: 20, max: 700 }) * 100) / 100;
+  if (req.body?.weightKg !== undefined) log.weightKg = Math.round(v.number(req.body.weightKg, 'weightKg', { min: 1, max: 700 }) * 100) / 100;
   if (req.body?.notes !== undefined) log.notes = v.string(req.body.notes, 'notes', { max: 300 });
   if (req.body?.scaleId !== undefined) {
     const sid = String(req.body.scaleId);

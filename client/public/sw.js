@@ -5,17 +5,15 @@
  *  - Page loads go to the network first (always the newest version) and fall back to the saved shell when offline.
  *  - API calls are NOT handled here: the app saves and replays them itself, per signed-in person (see src/offline).
  */
-const VERSION = "ff-shell-v4";
-const ASSETS = "ff-assets-v1";         // hashed build files (/assets/...): capped, so the files of old releases are dropped instead of piling up forever
-const ASSETS_MAX = 80;
+const VERSION = "ff-shell-v3";
 const IMG = "ff-img-v1";            // exercise photos, stickers, scenes, muscle pictures: kept at run time, capped (see trim)
 const IMG_MAX = 160;               // most images kept; the oldest go first
 const IMG_PATHS = ["/exercises/", "/stickers/", "/scenes/", "/muscles/"];
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
-async function trim(cache, max = IMG_MAX) {
+async function trim(cache) {
   const keys = await cache.keys();
-  for (let i = 0; i < keys.length - max; i += 1) await cache.delete(keys[i]);   // keys come oldest first
+  for (let i = 0; i < keys.length - IMG_MAX; i += 1) await cache.delete(keys[i]);   // keys come oldest first
 }
 
 self.addEventListener("install", (e) => {
@@ -24,7 +22,7 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== IMG && k !== ASSETS).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== IMG).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 
@@ -50,10 +48,10 @@ self.addEventListener("fetch", (e) => {
   // Build files: cache first (their names change whenever their content does).
   if (url.pathname.startsWith("/assets/")) {
     e.respondWith(
-      caches.open(ASSETS).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { c.put(req, res.clone()).then(() => trim(c, ASSETS_MAX)).catch(() => {}); }
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
         return res;
-      })))
+      }))
     );
     return;
   }

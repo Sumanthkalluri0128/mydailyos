@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const tokens = require('../lib/tokens');
+const jwt = require('jsonwebtoken');
 const session = require('../lib/session');
 const sessionGuard = require('../lib/sessionGuard');
 const User = require('../models/User');
@@ -15,9 +15,6 @@ const FoodLog = require('../models/FoodLog');
 const { buildHistory } = require('../lib/progress');
 const { buildReportLines } = require('../lib/reportBuilder');
 const buildPdf = (...a) => require('../lib/pdfReport').buildPdf(...a); // loaded on first PDF export
-const { makeCode, hashCode } = require('../lib/resetCode');
-const sendMail = (...a) => require('../lib/mailer').sendMail(...a); // loaded on first use, like authRoutes
-const mailStatus = (...a) => require('../lib/mailer').mailStatus(...a);
 const { dailyTarget, expectedEnergy, resolveTargets } = require('../lib/energy');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 
@@ -26,7 +23,7 @@ router.use(requireAuth);
 
 const PERSONAL_MODELS = [
   'Profile', 'WeightLog', 'WaterLog', 'Task', 'Habit', 'HabitLog', 'FoodLog', 'ActivityLog', 'WorkoutTemplate',
-  'HealthLog', 'Fast', 'SavedMeal', 'MealPlan', 'Recipe', 'Goal', 'Collection', 'FoodPreference', 'PlanTemplate', 'FoodReport', 'CoachLock', 'CoachState', 'Medicine', 'MedLog', 'ShareLink', 'TrainingProgram', 'BodyPlanSession', 'LiftEntry', 'CustomPlanSet', 'Readiness', 'SyncRecord', 'SyncCounter', 'WorkoutPlanItem',
+  'HealthLog', 'Fast', 'SavedMeal', 'MealPlan', 'Recipe', 'Goal', 'Collection', 'FoodPreference', 'PlanTemplate', 'FoodReport', 'CoachState', 'Medicine', 'MedLog', 'ShareLink', 'TrainingProgram', 'BodyPlanSession', 'LiftEntry', 'CustomPlanSet', 'Readiness', 'SyncRecord', 'SyncCounter', 'WorkoutPlanItem',
 ];
 
 const passwordLimiter = rateLimit({
@@ -39,10 +36,9 @@ const exportLimiter = rateLimit({
 });
 
 router.get('/me', wrap(async (req, res) => {
-  const u = await User.findById(req.user.id).select('_id name email emailVerified createdAt googleId passwordIsPlaceholder').lean();
+  const u = await User.findById(req.user.id).select('_id name email createdAt');
   if (!u) throw new HttpError(404, 'Account not found');
-  // hasPassword is false only when we KNOW the password is a placeholder. googleLinked lets the app offer "Set a password" to older Google accounts too.
-  res.json({ success: true, user: { _id: u._id, name: u.name, email: u.email, emailVerified: u.emailVerified, createdAt: u.createdAt, hasPassword: u.passwordIsPlaceholder !== true, googleLinked: typeof u.googleId === 'string' && u.googleId.length > 0 } });
+  res.json({ success: true, user: u });
 }));
 
 router.post('/change-password', passwordLimiter, wrap(async (req, res) => {
@@ -53,68 +49,18 @@ router.post('/change-password', passwordLimiter, wrap(async (req, res) => {
 
   const user = await User.findById(req.user.id);
   if (!user) throw new HttpError(404, 'Account not found');
-  if (user.passwordIsPlaceholder === true) throw new HttpError(400, 'This account has no password yet. Use "Set a password" instead.', 'PASSWORD_NOT_SET');
-  if (!(await bcrypt.compare(current, user.passwordHash))) throw new HttpError(400, 'Current password is incorrect', 'CURRENT_PASSWORD_WRONG');
+  if (!(await bcrypt.compare(current, user.passwordHash))) throw new HttpError(400, 'Current password is incorrect');
   if (current === next) throw new HttpError(400, 'Choose a password different from the current one');
 
   user.passwordHash = await bcrypt.hash(next, 12);
   user.passwordChangedAt = new Date();
-  user.passwordIsPlaceholder = false;
   await user.save();
   sessionGuard.forget(user._id);   // every older sign-in stops working now, not after the cache expires
   // A fresh sign-in for THIS device (the phone reads the token; the website's cookie is renewed so this browser stays signed in). Every other device is signed out.
+  const token = jwt.sign({ sub: user._id.toString(), email: user.email }, process.env.JWT_SECRET, { expiresIn: '30d' });
   const viaCookie = !(req.headers.authorization || '').startsWith('Bearer ') && session.enabled() && session.parseCookies(req.headers.cookie)[session.SESSION];
-  const token = tokens.signSession(user, { days: viaCookie ? tokens.COOKIE_DAYS : tokens.SESSION_DAYS });
   if (viaCookie) session.issue(res, token);
   res.json({ success: true, message: 'Password updated', token });
-}));
-
-// ---------------------------------------------------------------- set a first password (Google accounts)
-// An account made with Google has no password of its own, and deleting the account asks for one. Setting one needs proof beyond the session
-// (a stolen session must not be able to add a password and then delete the account), so a code is emailed to the account's address, exactly
-// as "Forgot password" does, but without leaving the app. Only accounts linked to Google can use it; everyone else uses Change password.
-const setPwRequestLimiter = rateLimit({ windowMs: 60 * 60_000, max: 3, keyFn: (req) => `setpw-send|${req.user?.id || req.ip}`, message: 'A code was sent recently. Please check your email, or wait before asking again.' });
-const setPwLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, keyFn: (req) => `setpw|${req.user?.id || req.ip}`, message: 'Too many attempts. Please wait a few minutes.' });
-const linkedToGoogle = (u) => typeof u?.googleId === 'string' && u.googleId.length > 0;
-
-router.post('/set-password/request', setPwRequestLimiter, wrap(async (req, res) => {
-  const user = await User.findById(req.user.id).select('+resetCodeHash +resetExpires +resetAttempts');
-  if (!user) throw new HttpError(404, 'Account not found');
-  if (!linkedToGoogle(user)) throw new HttpError(400, 'This account already has a password. Use "Change password".', 'NOT_A_GOOGLE_ACCOUNT');
-  if (process.env.NODE_ENV === 'production' && !mailStatus().ready) throw new HttpError(503, 'Email is not set up on the server yet. Ask the app owner to finish the email setup.', 'MAIL_NOT_SET_UP');
-  const code = makeCode();
-  user.resetCodeHash = hashCode(code); user.resetExpires = new Date(Date.now() + 30 * 60_000); user.resetAttempts = 0;
-  await user.save();
-  Promise.resolve().then(() => sendMail({ to: user.email, subject: 'Your FlexFit code to set a password', text: `Your FlexFit code is ${code}\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email and nothing changes.` }))
-    .catch((e) => console.error('mail error (set password):', e && e.message));
-  res.json({ success: true, message: 'A code was sent to your email.' });
-}));
-
-router.post('/set-password', setPwLimiter, wrap(async (req, res) => {
-  const code = v.string(req.body?.code, 'code', { max: 20, required: true }).toUpperCase().replace(/\s|-/g, '');
-  const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-  if (next.length < 8) throw new HttpError(400, 'New password must be at least 8 characters', 'PASSWORD_TOO_SHORT');
-  if (next.length > 128) throw new HttpError(400, 'New password must be at most 128 characters', 'PASSWORD_TOO_LONG');
-  const bad = new HttpError(400, 'That code is invalid or has expired. Ask for a new one.', 'CODE_INVALID');
-  const user = await User.findById(req.user.id).select('+resetCodeHash +resetExpires +resetAttempts');
-  if (!user) throw new HttpError(404, 'Account not found');
-  if (!linkedToGoogle(user)) throw new HttpError(400, 'This account already has a password. Use "Change password".', 'NOT_A_GOOGLE_ACCOUNT');
-  if (!user.resetCodeHash || !user.resetExpires || user.resetExpires < new Date()) throw bad;
-  if (user.resetAttempts >= 5) { user.resetCodeHash = null; user.resetExpires = null; await user.save(); throw bad; }
-  const a = Buffer.from(hashCode(code)); const b = Buffer.from(user.resetCodeHash);
-  if (a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) { user.resetAttempts += 1; await user.save(); throw bad; }
-
-  user.passwordHash = await bcrypt.hash(next, 12);
-  user.passwordChangedAt = new Date();
-  user.passwordIsPlaceholder = false;
-  user.resetCodeHash = null; user.resetExpires = null; user.resetAttempts = 0;
-  user.emailVerified = true;   // the code was read from that mailbox
-  await user.save();
-  sessionGuard.forget(user._id);   // every older sign-in stops working; this device gets a fresh one below
-  const viaCookie = !(req.headers.authorization || '').startsWith('Bearer ') && session.enabled() && session.parseCookies(req.headers.cookie)[session.SESSION];
-  const token = tokens.signSession(user, { days: viaCookie ? tokens.COOKIE_DAYS : tokens.SESSION_DAYS });
-  if (viaCookie) session.issue(res, token);
-  res.json({ success: true, message: 'Password set', token });
 }));
 
 // ---------------------------------------------------------------- export
@@ -135,12 +81,10 @@ async function collectExport(userId) {
     load('Recipe', { createdAt: 1 }), load('SavedMeal', { createdAt: 1 }), load('MealPlan', { createdAt: 1 }),   // were missing from backups before v62
   ]);
   const readiness = await load('Readiness');
-  const collections = await load('Collection', { createdAt: 1 });      // were missing from the export before
-  const foodReports = await load('FoodReport', { createdAt: 1 });
   const customPlanSet = (await load('CustomPlanSet', {}))[0] || null;   // the person's own workout plans and which one is in use
   const workoutPlan = (await load('WorkoutPlanItem', { date: 1 })).map(({ date, kind, title, minutes, exercises, note, status, movedFrom }) => ({ date, kind, title, minutes, exercises, note, status, movedFrom }));   // planned workouts
   const syncRecords = (await load('SyncRecord', { seq: 1 })).map(({ space, kind, rid, data, changedAt, deleted }) => ({ space, kind, rid, data, updatedAt: changedAt, deleted }));   // Gym log synced from the person's devices
-  return { user, collections, foodReports, profile: profile[0] || null, foodLogs, activityLogs, waterLogs, weightLogs, tasks, habits, habitLogs, templates, customFoods, healthLogs, fasts, goals, foodPreferences: foodPrefs[0] || null, planTemplates, coachState: coachState[0] || null, medicines, medLogs, shareLink: shareLinks[0] || null, trainingProgram: trainingPrograms[0] || null, bodyPlanSessions, liftEntries, recipes, savedMeals, mealPlans, readiness, customPlans: customPlanSet, syncRecords, workoutPlan };
+  return { user, profile: profile[0] || null, foodLogs, activityLogs, waterLogs, weightLogs, tasks, habits, habitLogs, templates, customFoods, healthLogs, fasts, goals, foodPreferences: foodPrefs[0] || null, planTemplates, coachState: coachState[0] || null, medicines, medLogs, shareLink: shareLinks[0] || null, trainingProgram: trainingPrograms[0] || null, bodyPlanSessions, liftEntries, recipes, savedMeals, mealPlans, readiness, customPlans: customPlanSet, syncRecords, workoutPlan };
 }
 
 const CSV_HEADERS = ['type', 'date', 'name', 'quantity', 'unit', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'details', 'notes'];
@@ -193,13 +137,6 @@ router.get('/export', exportLimiter, wrap(async (req, res) => {
 // ---------------------------------------------------------------- delete account
 router.delete('/me', rateLimit({ windowMs: 60 * 60_000, max: 5, keyFn: (req) => `del|${req.user?.id || req.ip}` }), wrap(async (req, res) => {
   const id = req.user.id;
-  // Deleting is permanent, so a stolen or unattended session is not enough: the account password is asked for again.
-  // (An account made with Google has no password of its own: it uses "Set a password" in the app first, see /set-password below.)
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const owner = await User.findById(id).select('passwordHash passwordIsPlaceholder');
-  if (!owner) throw new HttpError(404, 'Account was not found or was already deleted');
-  if (owner.passwordIsPlaceholder === true) throw new HttpError(403, 'This account signs in with Google and has no password yet. Choose "Set a password" first, then delete.', 'PASSWORD_NOT_SET');
-  if (!password || !(await bcrypt.compare(password, owner.passwordHash))) throw new HttpError(403, 'Please enter your password to delete your account.', 'PASSWORD_REQUIRED');
 
   // Delete everything this person owns before the user record itself. The shared food/activity
   // catalogues are intentionally kept (reference data), but the person's own custom foods go.
@@ -222,7 +159,6 @@ router.delete('/me', rateLimit({ windowMs: 60 * 60_000, max: 5, keyFn: (req) => 
     }
   }
 
-  sessionGuard.markGone(id);   // its tokens stop working at once, so nothing can write orphan data after this
   console.log(`Account ${id} deleted permanently`, deleted);
   res.json({ success: true, message: 'Account and all personal data deleted permanently' });
 }));
@@ -244,7 +180,7 @@ router.get('/report.pdf', exportLimiter, wrap(async (req, res) => {
   targets.carbs = targets.carbs;
   const weighIns = days.filter((d) => d.weighIn);
   const weight = weighIns.length > 1 ? { start: weighIns[0].weightKg, end: weighIns[weighIns.length - 1].weightKg, change: Math.round((weighIns[weighIns.length - 1].weightKg - weighIns[0].weightKg) * 10) / 10 } : null;
-  const pdf = await buildPdf(buildReportLines({ user, profile, targets, days, foodLogs, from, to, weight }), { title: `FlexFit report ${from} to ${to}` });
+  const pdf = buildPdf(buildReportLines({ user, profile, targets, days, foodLogs, from, to, weight }), { title: `FlexFit report ${from} to ${to}` });
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="flexfit-report-${from}_${to}.pdf"`, 'Cache-Control': 'no-store' }).send(pdf);
 }));
 

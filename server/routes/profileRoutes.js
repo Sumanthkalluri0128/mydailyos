@@ -21,25 +21,22 @@ const recentWeights = (uid) => weightPoints(uid, { date: { $gte: addDays(todayUt
 const router = express.Router();
 router.use(requireAuth);
 
-// Believable body numbers. An age of 1 or a weight of 1 kg is a typo or an attack, not a person, and the energy maths is meaningless there.
-// The lower age bound matches the privacy policy (nobody under 13) and the sign-up age gate; under 18 the plan is maintenance only (lib/energy.js).
-const BOUNDS = { age: { min: 13, max: 120 }, heightCm: { min: 100, max: 250 }, weightKg: { min: 20, max: 700 }, calorieTarget: { min: 1000, max: 20000 } };
 const ACTIVITY = ['sedentary', 'light', 'moderate', 'very_active', 'extra_active'];
 
 function parseUpdate(body = {}) {
   const set = {};
   if (body.name !== undefined) set.name = v.string(body.name, 'name', { max: 100 });
-  if (body.age !== undefined) set.age = v.nullableNumber(body.age, 'age', BOUNDS.age);
+  if (body.age !== undefined) set.age = v.nullableNumber(body.age, 'age', { min: 1, max: 120 });
   if (body.sex !== undefined) set.sex = v.oneOf(body.sex, 'sex', ['male', 'female', 'other', ''], '');
-  if (body.heightCm !== undefined) set.heightCm = v.nullableNumber(body.heightCm, 'heightCm', BOUNDS.heightCm);
-  if (body.currentWeightKg !== undefined) set.currentWeightKg = v.nullableNumber(body.currentWeightKg, 'currentWeightKg', BOUNDS.weightKg);
+  if (body.heightCm !== undefined) set.heightCm = v.nullableNumber(body.heightCm, 'heightCm', { min: 50, max: 250 });
+  if (body.currentWeightKg !== undefined) set.currentWeightKg = v.nullableNumber(body.currentWeightKg, 'currentWeightKg', { min: 1, max: 700 });
   if (body.activityLevel !== undefined) set.activityLevel = v.oneOf(body.activityLevel, 'activityLevel', ACTIVITY);
   if (body.activityMode !== undefined) set.activityMode = v.oneOf(body.activityMode, 'activityMode', ['auto', 'manual']);
   if (body.onboarded !== undefined) set.onboarded = v.bool(body.onboarded, 'onboarded');
 
   const g = body.goals;
   if (g && typeof g === 'object') {
-    if (g.calorieTarget !== undefined) set['goals.calorieTarget'] = v.number(g.calorieTarget, 'calorieTarget', BOUNDS.calorieTarget);
+    if (g.calorieTarget !== undefined) set['goals.calorieTarget'] = v.number(g.calorieTarget, 'calorieTarget', { min: 500, max: 20000 });
     if (g.calorieMode !== undefined) set['goals.calorieMode'] = v.oneOf(g.calorieMode, 'calorieMode', ['auto', 'manual']);
     if (g.calorieFloor !== undefined) set['goals.calorieFloor'] = v.nullableNumber(g.calorieFloor, 'calorieFloor', { min: 1000, max: 3000 }); // empty = the default floor
     if (g.proteinTarget !== undefined) set['goals.proteinTarget'] = v.nullableNumber(g.proteinTarget, 'proteinTarget', { min: 1, max: 1000 }); // empty = automatic from your weight and body goal
@@ -49,7 +46,7 @@ function parseUpdate(body = {}) {
     if (g.bodyType !== undefined) set['goals.bodyType'] = v.oneOf(g.bodyType, 'bodyType', ['', 'lean', 'athletic', 'muscular', 'balanced'], '');
     if (g.coachAuto !== undefined) { set['goals.coachAuto'] = v.oneOf(g.coachAuto, 'coachAuto', ['off', 'safe'], 'safe'); set['goals.coachAutoChosen'] = true; } // the switch was touched: from now on it means what it says
     if (g.weeklyPaceKg !== undefined) set['goals.weeklyPaceKg'] = v.number(g.weeklyPaceKg, 'weeklyPaceKg', { min: 0.1, max: 1 });
-    if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', BOUNDS.weightKg);
+    if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', { min: 1, max: 700 });
   }
   const u = body.units;
   if (u && typeof u === 'object') {
@@ -101,4 +98,3 @@ router.patch('/', wrap(async (req, res) => {
 
 module.exports = router;
 module.exports.parseUpdate = parseUpdate;
-module.exports.BOUNDS = BOUNDS;

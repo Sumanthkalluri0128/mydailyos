@@ -51,22 +51,22 @@ test.after(async () => {
 const ctx = {};
 
 test('auth: signup validation, signup, duplicate, login, bad password', { skip }, async () => {
-  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'A', email: 'nope', password: 'longenough', ageConfirmed: true } })).status, 400);
-  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'A', email: 'a@test.dev', password: 'short', ageConfirmed: true } })).status, 400);
+  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'A', email: 'nope', password: 'longenough' } })).status, 400);
+  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'A', email: 'a@test.dev', password: 'short' } })).status, 400);
 
-  const a = await call('POST', '/api/auth/signup', { body: { name: 'Alice', email: 'Alice@Test.dev', password: 'password123', ageConfirmed: true } });
+  const a = await call('POST', '/api/auth/signup', { body: { name: 'Alice', email: 'Alice@Test.dev', password: 'password123' } });
   assert.equal(a.status, 201);
   assert.ok(a.token);
   assert.equal(a.user.email, 'alice@test.dev');
   ctx.alice = a.token;
 
-  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'Alice2', email: 'alice@test.dev', password: 'password123', ageConfirmed: true } })).status, 409);
+  assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'Alice2', email: 'alice@test.dev', password: 'password123' } })).status, 409);
   assert.equal((await call('POST', '/api/auth/login', { body: { email: 'alice@test.dev', password: 'wrongpass1' } })).status, 401);
   assert.equal((await call('POST', '/api/auth/login', { body: { email: 'ghost@test.dev', password: 'wrongpass1' } })).status, 401);
   const ok = await call('POST', '/api/auth/login', { body: { email: 'alice@test.dev', password: 'password123' } });
   assert.equal(ok.status, 200);
 
-  const b = await call('POST', '/api/auth/signup', { body: { name: 'Bob', email: 'bob@test.dev', password: 'password123', ageConfirmed: true } });
+  const b = await call('POST', '/api/auth/signup', { body: { name: 'Bob', email: 'bob@test.dev', password: 'password123' } });
   ctx.bob = b.token;
 });
 
@@ -544,9 +544,30 @@ test('password reset: generic response, wrong code rejected, correct code change
   assert.equal((await call('POST', '/api/auth/login', { body: { email, password: 'brand-new-pass' } })).status, 200);
 });
 
+test('account deletion removes everything the person owns (and only theirs)', { skip }, async () => {
+  const Food = require('../models/Food');
+  const Task = require('../models/Task');
+  const del = await call('DELETE', '/api/account/me', { token: ctx.alice });
+  assert.equal(del.status, 200);
+  assert.equal(await Food.countDocuments({ name: 'Protein Shake' }), 0, 'custom foods deleted');
+  assert.equal(await Food.countDocuments({ name: 'Shared Rice' }), 1, 'shared catalogue kept');
+  const User = require('../models/User');
+  const alice = await User.findOne({ email: 'alice@test.dev' });
+  assert.equal(alice, null);
+  for (const name of ['FoodLog', 'WaterLog', 'WeightLog', 'Task', 'Habit', 'HabitLog', 'ActivityLog', 'WorkoutTemplate', 'Profile', 'Goal']) {
+    const M = require(`../models/${name}`);
+    const rows = await M.find({}).lean();
+    assert.ok(rows.every((r) => String(r.userId) !== String(ctx.aliceId || '')), name);
+  }
+  assert.equal(await Task.countDocuments({ title: 'Read chapter' }), 0);
+  assert.equal((await call('GET', '/api/profile', { token: ctx.alice })).status, 200, 'token still verifies, but data is gone');
+  const bobFoods = await call('GET', '/api/foods', { token: ctx.bob });
+  assert.equal(bobFoods.status, 200);
+});
+
 test('goals: create, validate, progress from logs, patch, delete, isolation', { skip }, async () => {
-  const a = await call('POST', '/api/auth/signup', { body: { name: 'Gina', email: 'gina@test.dev', password: 'password123', ageConfirmed: true } });
-  const b = await call('POST', '/api/auth/signup', { body: { name: 'Gus', email: 'gus@test.dev', password: 'password123', ageConfirmed: true } });
+  const a = await call('POST', '/api/auth/signup', { body: { name: 'Gina', email: 'gina@test.dev', password: 'password123' } });
+  const b = await call('POST', '/api/auth/signup', { body: { name: 'Gus', email: 'gus@test.dev', password: 'password123' } });
   assert.equal((await call('POST', '/api/goals', { token: a.token, body: { title: '', metric: 'workouts', target: 5 } })).status, 400);
   assert.equal((await call('POST', '/api/goals', { token: a.token, body: { title: 'Bad', metric: 'workouts', target: 5, startDate: plus(0), deadline: plus(-3) } })).status, 400);
   const g = await call('POST', '/api/goals', { token: a.token, body: { title: 'Work out 3 times', kind: 'short', metric: 'workouts', target: 3, startDate: plus(-1), deadline: plus(20), today: today() } });
@@ -564,7 +585,7 @@ test('goals: create, validate, progress from logs, patch, delete, isolation', { 
 });
 
 test('food search: any word order, typos and partial words', { skip }, async () => {
-  const c = await call('POST', '/api/auth/signup', { body: { name: 'Sam', email: 'sam@test.dev', password: 'password123', ageConfirmed: true } });
+  const c = await call('POST', '/api/auth/signup', { body: { name: 'Sam', email: 'sam@test.dev', password: 'password123' } });
   const made = await call('POST', '/api/foods', { token: c.token, body: { name: 'Masala Dosa', servingSize: 1, servingUnit: 'piece', calories: 330, protein: 6, carbohydrates: 50, fat: 10 } });
   assert.equal(made.status, 201);
   const names = async (q) => (await call('GET', `/api/foods?search=${encodeURIComponent(q)}`, { token: c.token })).foods.map((f) => f.name);
@@ -573,13 +594,13 @@ test('food search: any word order, typos and partial words', { skip }, async () 
 });
 
 test('album: packs are earned, opening gives a new sticker each time, no double-open, isolated per user', { skip }, async () => {
-  const a = await call('POST', '/api/auth/signup', { body: { name: 'Al', email: 'al@test.dev', password: 'password123', ageConfirmed: true } });
-  const b = await call('POST', '/api/auth/signup', { body: { name: 'Bo', email: 'bo@test.dev', password: 'password123', ageConfirmed: true } });
+  const a = await call('POST', '/api/auth/signup', { body: { name: 'Al', email: 'al@test.dev', password: 'password123' } });
+  const b = await call('POST', '/api/auth/signup', { body: { name: 'Bo', email: 'bo@test.dev', password: 'password123' } });
   const s0 = await call('GET', `/api/album?today=${today()}`, { token: a.token });
   assert.equal(s0.status, 200); assert.equal(s0.packs.available, 1); assert.equal(s0.owned.length, 0);
   assert.equal((await call('POST', '/api/album/open', { token: a.token, body: { who: 'nobody' } })).status, 400);
-  const open = await call('POST', '/api/album/open', { token: a.token, body: { who: 'moss', today: today() } });
-  assert.equal(open.status, 200); assert.equal(open.sticker.who, 'moss'); assert.equal(open.owned.length, 1); assert.equal(open.packs.available, 0);
+  const open = await call('POST', '/api/album/open', { token: a.token, body: { who: 'zoro', today: today() } });
+  assert.equal(open.status, 200); assert.equal(open.sticker.who, 'zoro'); assert.equal(open.owned.length, 1); assert.equal(open.packs.available, 0);
   assert.equal((await call('POST', '/api/album/open', { token: a.token, body: { today: today() } })).status, 400, 'no pack left');
   assert.equal((await call('GET', `/api/album?today=${today()}`, { token: b.token })).owned.length, 0, 'other users are unaffected');
 });
@@ -615,32 +636,4 @@ test('paging and caching: cursor pages cover every row exactly once; summaries r
   await call('POST', '/api/water', { token: ctx.alice, body: { date: today(), amountMl: 250 } });       // any write
   const third = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.alice, raw: true });
   assert.equal(third.headers.get('x-cache'), 'miss');
-});
-
-test('account deletion removes everything the person owns (and only theirs)', { skip }, async () => {
-  const Food = require('../models/Food');
-  const Task = require('../models/Task');
-  // Deleting is permanent: a stolen or unattended session is not enough, the password is asked for again (review item 7).
-  assert.equal((await call('DELETE', '/api/account/me', { token: ctx.alice })).status, 403, 'no password: refused');
-  assert.equal((await call('DELETE', '/api/account/me', { token: ctx.alice, body: { password: 'wrong-password' } })).status, 403, 'wrong password: refused');
-  assert.ok(await require('../models/User').findOne({ email: 'alice@test.dev' }), 'the account is still there after the refused attempts');
-  const del = await call('DELETE', '/api/account/me', { token: ctx.alice, body: { password: 'newpassword1' } });
-  assert.equal(del.status, 200);
-  assert.equal(await Food.countDocuments({ name: 'Protein Shake' }), 0, 'custom foods deleted');
-  assert.equal(await Food.countDocuments({ name: 'Shared Rice' }), 1, 'shared catalogue kept');
-  const User = require('../models/User');
-  const alice = await User.findOne({ email: 'alice@test.dev' });
-  assert.equal(alice, null);
-  for (const name of ['FoodLog', 'WaterLog', 'WeightLog', 'Task', 'Habit', 'HabitLog', 'ActivityLog', 'WorkoutTemplate', 'Profile', 'Goal']) {
-    const M = require(`../models/${name}`);
-    const rows = await M.find({}).lean();
-    assert.ok(rows.every((r) => String(r.userId) !== String(ctx.aliceId || '')), name);
-  }
-  assert.equal(await Task.countDocuments({ title: 'Read chapter' }), 0);
-  assert.equal((await call('GET', '/api/profile', { token: ctx.alice })).status, 401, 'the token of a deleted account is dead, so nothing can write orphan data');
-  assert.equal((await call('POST', '/api/water', { token: ctx.alice, body: { amountMl: 250 } })).status, 401);
-  // Bob's password was reset by an earlier test, so his old token is (rightly) dead: he signs in again.
-  const bobIn = await call('POST', '/api/auth/login', { body: { email: 'bob@test.dev', password: 'brand-new-pass' } });
-  const bobFoods = await call('GET', '/api/foods', { token: bobIn.token });
-  assert.equal(bobFoods.status, 200);
 });

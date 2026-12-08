@@ -10,12 +10,10 @@ import { resolveTargets } from "../utils/energy";
 import { useWaterBoost } from "../utils/weatherStore";
 import WeatherWaterCard from "../components/WeatherWaterCard";
 import GoalBar from "../components/GoalBar";
-import { useT } from "../i18n";
 
 const DEFAULT_WATER_GOAL = 3000;
 
 function WaterPage({ onBack }) {
-  const { t } = useT();
   const today = getLocalDate();
 
   const [logs, setLogs] = useState([]);
@@ -172,13 +170,13 @@ function WaterPage({ onBack }) {
             className="secondary-button"
             onClick={onBack}
           >
-            {t("ui.waterpage.back")}
+            ← Back
           </button>
 
-          <div className="bd-head"><h1>{t("ui.waterpage.water")}</h1><Buddy who="sunny" scene="drink" size={76} says="Sip time!" /></div>
+          <div className="bd-head"><h1>Water</h1><Buddy who="naruto" scene="drink" size={76} says="Sip time!" /></div>
 
           <p>
-            {t("ui.waterpage.stay-hydrated-throughout-the-day")}
+            Stay hydrated throughout the day.
           </p>
 
         </div>
@@ -192,7 +190,7 @@ function WaterPage({ onBack }) {
 
       <div className="card">
 
-        <h2>{t("ui.waterpage.today-s-water")}</h2>
+        <h2>Today's Water</h2>
 
         <div className="water-total">
 
@@ -230,7 +228,7 @@ function WaterPage({ onBack }) {
 
       <div className="card">
 
-        <h2>{t("ui.waterpage.quick-add")}</h2>
+        <h2>Quick Add</h2>
 
         <div className="water-buttons">
 
@@ -240,7 +238,7 @@ function WaterPage({ onBack }) {
             }
             disabled={loading}
           >
-            {t("ui.waterpage.250-ml")}
+            +250 ml
           </button>
 
           <button
@@ -249,7 +247,7 @@ function WaterPage({ onBack }) {
             }
             disabled={loading}
           >
-            {t("ui.waterpage.500-ml")}
+            +500 ml
           </button>
 
           <button
@@ -258,7 +256,7 @@ function WaterPage({ onBack }) {
             }
             disabled={loading}
           >
-            {t("ui.waterpage.750-ml")}
+            +750 ml
           </button>
 
           <button
@@ -286,7 +284,7 @@ function WaterPage({ onBack }) {
             }
           />
 
-          <span>{t("ui.waterpage.ml")}</span>
+          <span>ml</span>
 
           <button
             className="primary-button"
@@ -295,7 +293,7 @@ function WaterPage({ onBack }) {
             }
             disabled={loading}
           >
-            {t("ui.waterpage.add-water")}
+            Add Water
           </button>
 
         </div>
@@ -309,11 +307,11 @@ function WaterPage({ onBack }) {
 
       <div className="card">
 
-        <h2>{t("ui.waterpage.today-s-entries")}</h2>
+        <h2>Today's Entries</h2>
 
         {logs.length === 0 ? (
 
-          <BuddyEmpty scene="sad" size={96} title={t("ui.waterpage.no-water-yet")}>{t("ui.waterpage.grab-a-glass-and-log")}</BuddyEmpty>
+          <BuddyEmpty scene="sad" size={96} title="No water yet">Grab a glass and log it.</BuddyEmpty>
 
         ) : (
 
@@ -350,7 +348,7 @@ function WaterPage({ onBack }) {
 
                 <button
                   className="delete-log-button"
-                  aria-label={t("ui.waterpage.delete-water-entry")}
+                  aria-label="Delete water entry"
                   disabled={!!log.pending}
                   onClick={() =>
                     deleteWater(log._id)

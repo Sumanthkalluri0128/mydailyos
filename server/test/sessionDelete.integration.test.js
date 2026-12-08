@@ -22,11 +22,9 @@ test.before(async () => {
   const { createApp } = require('../app');
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
-  const a = await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-sdel@test.dev', password: 'password123', ageConfirmed: true });
+  const a = await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-sdel@test.dev', password: 'password123' });
   alice = a.token; aliceId = a.user?.id || a.user?._id;
-  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-sdel@test.dev', password: 'password123', ageConfirmed: true })).token;
-  // A real weight on the profile: without one the route deliberately makes no calorie entry ("no silent 70 kg"), which these tests rely on.
-  await call(alice, 'PATCH', '/api/profile', { currentWeightKg: 80, heightCm: 175, age: 30, sex: 'male' });
+  bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-sdel@test.dev', password: 'password123' })).token;
   const Activity = require('../models/Activity');
   await Activity.create({ name: 'Strength Training', category: 'Strength', met: 5 });
   await Activity.create({ name: 'Bodyweight circuit', category: 'General', met: 6 });
@@ -48,7 +46,7 @@ test('smart plan: deleting by the app id removes the session AND its calorie ent
   assert.equal(await BodyPlanSession.countDocuments({ clientId: 'wp-ws-s1' }), 1);
   assert.equal(await ActivityLog.countDocuments({ clientId: 'bp-wp-ws-s1' }), 1, 'the session also counted in the day\'s exercise totals');
   const inflated = await burn(day);
-  assert.ok(inflated > 0, `the entry burns something (${inflated})`);
+  assert.ok(inflated > 100, `the entry burns something (${inflated})`);
 
   const del = await call(alice, 'DELETE', '/api/body-plan/session?clientId=wp-ws-s1');
   assert.equal(del.status, 200); assert.equal(del.deleted, 1);

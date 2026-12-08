@@ -41,7 +41,6 @@ import { ActiveDays, Progress, Safety } from "./TrainingSections";
 import { mainKgNow, useMainWeight } from "../utils/mainWeight";
 import "../components/workout/workoutplan.css";
 import { usePersistedChoice } from "../utils/persistedChoice";
-import { useT } from "../i18n";
 
 const VIEWS = [["today", "Today", "🏠"], ["plan", "My plan", "📋"], ["body", "Body", "💪"], ["library", "Library", "📚"], ["history", "History", "🕘"]];
 const KCAL_ACTIVITY = { strength: "Strength Training", conditioning: "Bodyweight circuit", recovery: "Walking - Moderate" };
@@ -83,7 +82,6 @@ async function sendSmart(rec, today, phase) {
 }
 
 export default function WorkoutPlanPage({ startView, profile }) {
-  const { t } = useT();
   const owner = useMemo(() => currentOwner(), []);
   const [today, setToday] = useState(getLocalDate());
   const [st, setSt] = useState(() => { const s = loadState(owner); return s.startDate ? s : { ...s, startDate: getLocalDate() }; });
@@ -446,7 +444,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
         </div>
       </header>
 
-      <nav className="wp-tabs" aria-label={t("ui.workoutplanpage.workout-sections")} ref={tabsRef}>
+      <nav className="wp-tabs" aria-label="Workout sections" ref={tabsRef}>
         {VIEWS.map(([id, label, ic]) => <button key={id} type="button" className={view === id ? "on" : ""} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}><span aria-hidden="true">{ic}</span>{label}</button>)}
       </nav>
 
@@ -473,12 +471,11 @@ export default function WorkoutPlanPage({ startView, profile }) {
 // ================================================================================================================ small shared pieces
 /** Gym / Home / Quick: the same day done another way. Only smart strength days have it. */
 function WayChips({ day, onWay }) {
-  const { t } = useT();
   if (!day.wayList || day.wayList.length < 2) return null;
   const note = day.ways && day.ways[day.way] && day.ways[day.way].note;
   return (
     <>
-      <div className="wp-ways" role="radiogroup" aria-label={t("ui.workoutplanpage.where-are-you-training-today")}>
+      <div className="wp-ways" role="radiogroup" aria-label="Where are you training today?">
         {day.wayList.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={day.way === id} className={day.way === id ? "on" : ""} onClick={() => onWay(id)}>{label}</button>)}
       </div>
       {note && day.way !== "gym" && <p className="wp-way-note">{note}</p>}
@@ -488,7 +485,6 @@ function WayChips({ day, onWay }) {
 
 // ================================================================================================================ Today
 function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions, busy, onStart, onResume, onDiscard, onOpen, go, today, activeDay, onWay, onSkip, onApply }) {
-  const { t } = useT();
   const [asking, setAsking] = useState(false);
   const doneList = sessions.filter((s) => s.date === cell.date && (s.from === "server" || (plan.smart ? s.planId === SMART_ID : s.dayId === shownDay.id))); // two workouts of this day on this date both count
   const doneRec = doneList[0];
@@ -503,7 +499,7 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
   return (
     <div className="wp-grid">
       <div className="wp-col">
-        <div className="wp-week" role="group" aria-label={t("ui.workoutplanpage.this-week")}>
+        <div className="wp-week" role="group" aria-label="This week">
           {plan.strip.map((c) => (
             <button key={c.day.id} type="button" className={`wp-wd ${c.status} ${c.day.id === shownDay.id ? "sel" : ""}`} aria-pressed={c.day.id === shownDay.id} aria-label={`${c.day.short}: ${c.day.title}, ${c.status.replace("-past", "")}`} onClick={() => onPick(c.isToday ? null : c.day.id)}>
               <small>{c.day.short}</small>
@@ -514,9 +510,9 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
 
         {activeDay && (
           <div className="wp-resume" role="status">
-            <div><b>{t("ui.workoutplanpage.workout-in-progress")}</b><small>Day {activeDay.n} · {activeDay.title} · {fmtClock(elapsedSec(st.active))}</small></div>
-            <button type="button" className="wp-btn hot" onClick={onResume}>{t("ui.workoutplanpage.continue")}</button>
-            <button type="button" className="wp-link danger" onClick={onDiscard}>{t("ui.workoutplanpage.discard")}</button>
+            <div><b>Workout in progress</b><small>Day {activeDay.n} · {activeDay.title} · {fmtClock(elapsedSec(st.active))}</small></div>
+            <button type="button" className="wp-btn hot" onClick={onResume}>Continue</button>
+            <button type="button" className="wp-link danger" onClick={onDiscard}>Discard</button>
           </div>
         )}
 
@@ -529,8 +525,8 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
           <h2>Day {shownDay.n} · {shownDay.title}</h2>
           <p className="wp-hero-focus">{shownDay.focus}</p>
           <ul className="wp-hero-stats">
-            <li><b>{shownDay.minutes}</b><small>{t("ui.workoutplanpage.min")}</small></li>
-            <li><b>{shownDay.kcal == null ? "…" : `~${shownDay.kcal}`}</b><small>{t("ui.workoutplanpage.kcal")}</small></li>
+            <li><b>{shownDay.minutes}</b><small>min</small></li>
+            <li><b>{shownDay.kcal == null ? "…" : `~${shownDay.kcal}`}</b><small>kcal</small></li>
             <li><b>{count}</b><small>{shownDay.kind === "strength" ? "exercises" : "items"}</small></li>
           </ul>
           <MuscleStrip exercises={dayExercises(shownDay)} max={1} label="Today's muscles" />
@@ -538,17 +534,17 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
           {cell.note && <p className="wp-way-note">{cell.note}</p>}
           <div className="wp-hero-cta">
             {isDone ? (
-              <><Chip tone="ok">✓ Done{doneRec ? ` · ${doneTotals.minutes} min${doneTotals.count > 1 ? ` · ${doneTotals.count} workouts` : ""}` : ""}</Chip><button type="button" className="wp-btn glass" onClick={() => onStart(shownDay)}>{t("ui.workoutplanpage.do-it-again")}</button></>
+              <><Chip tone="ok">✓ Done{doneRec ? ` · ${doneTotals.minutes} min${doneTotals.count > 1 ? ` · ${doneTotals.count} workouts` : ""}` : ""}</Chip><button type="button" className="wp-btn glass" onClick={() => onStart(shownDay)}>Do it again</button></>
             ) : (
               <button type="button" className="wp-btn hot big" onClick={() => onStart(shownDay)}>{st.active && st.active.dayId === shownDay.id ? "Continue workout" : isRest ? "Open rest-day checklist" : shownDay.kind === "recovery" ? "Start activity" : "Start workout"}</button>
             )}
-            <button type="button" className="wp-btn glass" onClick={() => onOpen(shownDay.id)}>{t("ui.workoutplanpage.view-details")}</button>
+            <button type="button" className="wp-btn glass" onClick={() => onOpen(shownDay.id)}>View details</button>
           </div>
           {anyway && <button type="button" className="wp-link on-dark" onClick={() => onStart(variantDay(anyway, "gym"))}>Train anyway: {anyway.title}. {plan.adapt.trainAnyway.note}</button>}
-          {canSkip && !asking && <button type="button" className="wp-link on-dark" onClick={() => setAsking(true)}>{t("ui.workoutplanpage.not-today")}</button>}
+          {canSkip && !asking && <button type="button" className="wp-link on-dark" onClick={() => setAsking(true)}>Not today</button>}
           {canSkip && asking && (
-            <div className="wp-skip" role="group" aria-label={t("ui.workoutplanpage.why-not-today")}>
-              <p>{t("ui.workoutplanpage.that-is-fine-pick-a")}</p>
+            <div className="wp-skip" role="group" aria-label="Why not today?">
+              <p>That is fine. Pick a reason so the plan adjusts your week:</p>
               <div className="wp-chips on-dark">{SKIP_REASONS.map(([id, label]) => <button key={id} type="button" className="wp-skip-chip" disabled={busy} onClick={async () => { await onSkip(shownDay, id); setAsking(false); }}>{label}</button>)}</div>
             </div>
           )}
@@ -558,17 +554,17 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
         <AdaptCard adapt={plan.adapt} onApply={onApply} busy={busy} />
 
         {body ? (
-          <section className="wp-card wp-bodycard" aria-label={t("ui.workoutplanpage.your-body-goal")}>
-            <div className="wp-row"><h3 className="wp-h">{t("ui.workoutplanpage.your-body-goal")}</h3><button type="button" className="wp-link" onClick={() => go("body")}>{t("ui.workoutplanpage.open")}</button></div>
+          <section className="wp-card wp-bodycard" aria-label="Your body goal">
+            <div className="wp-row"><h3 className="wp-h">Your body goal</h3><button type="button" className="wp-link" onClick={() => go("body")}>Open ›</button></div>
             <ul className="wp-bstats">
-              <li><b>{body.plan.calories ? body.plan.calories.toLocaleString() : "–"}</b><small>{t("ui.workoutplanpage.kcal-day")}</small></li>
+              <li><b>{body.plan.calories ? body.plan.calories.toLocaleString() : "–"}</b><small>kcal / day</small></li>
               <li><b>{body.plan.mode === "lose" ? `${body.plan.goal.targetWeightKg} kg` : "Hold"}</b><small>{body.plan.mode === "lose" ? "target" : "weight"}</small></li>
-              <li><b>{body.plan.steps.toLocaleString()}</b><small>{t("ui.workoutplanpage.steps-day")}</small></li>
-              <li><b>{Math.round(body.plan.macros.protein)} g</b><small>{t("ui.workoutplanpage.protein")}</small></li>
+              <li><b>{body.plan.steps.toLocaleString()}</b><small>steps / day</small></li>
+              <li><b>{Math.round(body.plan.macros.protein)} g</b><small>protein</small></li>
             </ul>
           </section>
         ) : (
-          <section className="wp-card wp-bodycard"><div className="wp-row"><h3 className="wp-h">{t("ui.workoutplanpage.your-body-goal")}</h3><button type="button" className="wp-link" onClick={() => go("body")}>{t("ui.workoutplanpage.set-it-up")}</button></div><p className="wp-muted wp-small">{t("ui.workoutplanpage.pick-lean-athletic-muscular-or")}</p></section>
+          <section className="wp-card wp-bodycard"><div className="wp-row"><h3 className="wp-h">Your body goal</h3><button type="button" className="wp-link" onClick={() => go("body")}>Set it up ›</button></div><p className="wp-muted wp-small">Pick lean, athletic, muscular or balanced to get a training plan built for you, with calories, protein and steps that match it.</p></section>
         )}
 
         {!plan.smart && (
@@ -581,14 +577,14 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
 
       <div className="wp-col">
         <div className="wp-stats">
-          <div><small>{t("ui.workoutplanpage.this-week")}</small><b>{plan.goal.done}<span>/{plan.goal.planned}</span></b></div>
-          <div><small>{t("ui.workoutplanpage.streak")}</small><b>{plan.run}<span> {t("ui.workoutplanpage.days")}</span></b></div>
-          <div><small>{t("ui.workoutplanpage.all-time")}</small><b>{total.workouts}<span> {t("ui.workoutplanpage.workouts")}</span></b></div>
-          <div><small>{t("ui.workoutplanpage.time-trained")}</small><b>{Math.round(total.minutes / 60 * 10) / 10}<span> h</span></b></div>
+          <div><small>This week</small><b>{plan.goal.done}<span>/{plan.goal.planned}</span></b></div>
+          <div><small>Streak</small><b>{plan.run}<span> days</span></b></div>
+          <div><small>All time</small><b>{total.workouts}<span> workouts</span></b></div>
+          <div><small>Time trained</small><b>{Math.round(total.minutes / 60 * 10) / 10}<span> h</span></b></div>
         </div>
 
         <section className="wp-card">
-          <h3 className="wp-h">{t("ui.workoutplanpage.more")}</h3>
+          <h3 className="wp-h">More</h3>
           <div className="wp-quick">
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "progress" } }))}><span aria-hidden="true">📈</span>Progress</button>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "exercise" } }))}><span aria-hidden="true">🧮</span>Routines &amp; plate calculator</button>
@@ -602,9 +598,8 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
   );
 }
 function ProgressionBar({ items, activeId, week }) {
-  const { t } = useT();
   return (
-    <ol className="wp-phases" aria-label={t("ui.workoutplanpage.progression-plan")}>
+    <ol className="wp-phases" aria-label="Progression plan">
       {items.map((p) => {
         const on = activeId ? p.phase === activeId : (p.phase === "learn" && week <= 2) || (p.phase === "build" && week >= 3 && week <= 4) || (p.phase === "progress" && week >= 5);
         return <li key={p.weeks} className={on ? "on" : ""}><b>{p.weeks}</b><span>{p.title}</span><small>{p.text}</small></li>;
@@ -615,13 +610,12 @@ function ProgressionBar({ items, activeId, week }) {
 
 // ================================================================================================================ Day overview
 function DayView({ day, week, swaps, done, onWay, onBack, onStart, openSheet }) {
-  const { t } = useT();
   const [alts, setAlts] = useState(false);
   const count = day.blocks.filter((b) => b.type === "sets").reduce((n, b) => n + b.items.length, 0);
   return (
     <div className="wp-daypage">
       <header className="wp-sheet-head plain">
-        <button type="button" className="wp-icon-btn" onClick={onBack} aria-label={t("ui.workoutplanpage.back")}>‹</button>
+        <button type="button" className="wp-icon-btn" onClick={onBack} aria-label="Back">‹</button>
         <h2>{`Day ${day.n} · ${day.title}`}</h2>
         <span />
       </header>
@@ -631,9 +625,9 @@ function DayView({ day, week, swaps, done, onWay, onBack, onStart, openSheet }) 
         <div className="wp-hero-row"><span className="wp-eyebrow">{day.short}day · {day.focus}</span><Chip tone="glass">{day.level}</Chip></div>
         <h2>{day.title}</h2>
         <ul className="wp-hero-stats">
-          <li><b>{day.minutes}</b><small>{t("ui.workoutplanpage.min")}</small></li>
-          <li><b>{day.kcal == null ? "…" : `~${day.kcal}`}</b><small>{t("ui.workoutplanpage.kcal")}</small></li>
-          <li><b>{count || "–"}</b><small>{t("ui.workoutplanpage.exercises")}</small></li>
+          <li><b>{day.minutes}</b><small>min</small></li>
+          <li><b>{day.kcal == null ? "…" : `~${day.kcal}`}</b><small>kcal</small></li>
+          <li><b>{count || "–"}</b><small>exercises</small></li>
         </ul>
         {!done && <WayChips day={day} onWay={onWay} />}
         <div className="wp-hero-cta">
@@ -700,7 +694,6 @@ function nutritionRows(profile) {
 }
 
 function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, customPlan, weightKg, profile, onSetup }) {
-  const { t } = useT();
   const smartFlag = useFlag("smart-program", true);
   const [showMine, setShowMine] = useState(false);
   const restart = async () => { if (await confirmAction("Week 1 starts again from this week. Your logged workouts stay in History.", { title: "Restart the plan?", confirmText: "Restart", cancelText: "Cancel", danger: false })) setSt((s) => ({ ...s, startDate: today })); };
@@ -713,11 +706,11 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
     <div className="wp-grid">
       <div className="wp-col">
         <section className="wp-card wp-source">
-          <h3 className="wp-h">{t("ui.workoutplanpage.your-plan")}</h3>
-          <div className="wp-seg wide" role="radiogroup" aria-label={t("ui.workoutplanpage.which-plan-runs-today-history")}>
-            <button type="button" role="radio" aria-checked={smartOn} className={smartOn ? "on" : ""} disabled={!canSmart} onClick={() => { setShowMine(false); onSource("smart"); }}>{t("ui.workoutplanpage.smart-automatic")}</button>
-            <button type="button" role="radio" aria-checked={!!customPlan} className={customPlan ? "on" : ""} onClick={() => setShowMine(true)}>{t("ui.workoutplanpage.my-plans")}</button>
-            <button type="button" role="radio" aria-checked={!smartOn && !customPlan} className={!smartOn && !customPlan ? "on" : ""} onClick={() => { setShowMine(false); onSource("classic"); }}>{t("ui.workoutplanpage.classic-7-day")}</button>
+          <h3 className="wp-h">Your plan</h3>
+          <div className="wp-seg wide" role="radiogroup" aria-label="Which plan runs Today, History and the live workout">
+            <button type="button" role="radio" aria-checked={smartOn} className={smartOn ? "on" : ""} disabled={!canSmart} onClick={() => { setShowMine(false); onSource("smart"); }}>Smart · automatic</button>
+            <button type="button" role="radio" aria-checked={!!customPlan} className={customPlan ? "on" : ""} onClick={() => setShowMine(true)}>My plans</button>
+            <button type="button" role="radio" aria-checked={!smartOn && !customPlan} className={!smartOn && !customPlan ? "on" : ""} onClick={() => { setShowMine(false); onSource("classic"); }}>Classic 7-day</button>
           </div>
           <p className="wp-muted wp-small">{smartOn ? "Made from your body, goal and the workouts you log. Weights and days adjust every week by themselves." : customPlan ? `You are using your own plan “${customPlan.name}”. Add or delete exercises in My plans below.` : canSmart ? "The fixed 7-day beginner plan. Switch to Smart for a plan that adjusts to your progress, or build your own under My plans." : whyNot}</p>
         </section>
@@ -727,24 +720,24 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
         {customPlan ? (
           <article className="wp-hero plan">
             <div className="wp-hero-glow" aria-hidden="true" />
-            <div className="wp-hero-row"><span className="wp-eyebrow">{t("ui.workoutplanpage.my-plan")}</span><Chip tone="glass">{t("ui.workoutplanpage.your-own")}</Chip></div>
+            <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">Your own</Chip></div>
             <h2>{customPlan.name}</h2>
-            <ul className="wp-goals"><li>✓ {plan.goal.planned} training day{plan.goal.planned === 1 ? "" : "s"} a week</li><li>{t("ui.workoutplanpage.you-choose-every-exercise-set")}</li><li>{t("ui.workoutplanpage.weights-step-up-when-you")}</li></ul>
+            <ul className="wp-goals"><li>✓ {plan.goal.planned} training day{plan.goal.planned === 1 ? "" : "s"} a week</li><li>✓ You choose every exercise, set and rep</li><li>✓ Weights step up when you hit the top of your rep range</li></ul>
             <div className="wp-hero-cta"><Chip tone="ok">Week {plan.week}</Chip></div>
           </article>
         ) : smartOn ? (
           <article className="wp-hero plan">
             <div className="wp-hero-glow" aria-hidden="true" />
-            <div className="wp-hero-row"><span className="wp-eyebrow">{t("ui.workoutplanpage.my-plan")}</span><Chip tone="glass">{program.level === "advanced" ? "Experienced" : program.level === "intermediate" ? "Some experience" : "New to lifting"}</Chip></div>
-            <h2>{t("ui.workoutplanpage.smart-program")}</h2>
+            <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">{program.level === "advanced" ? "Experienced" : program.level === "intermediate" ? "Some experience" : "New to lifting"}</Chip></div>
+            <h2>Smart program</h2>
             <ul className="wp-goals"><li>✓ {program.split}</li><li>✓ {program.daysPerWeek} lifting days, about {program.minutesPerSession} min each</li><li>✓ Trained {program.place === "home" ? "at home" : program.place === "both" ? "at the gym or at home" : "at the gym"}</li></ul>
             <div className="wp-chips on-dark"><Chip tone="glass">{plan.phase.label}</Chip><Chip tone="glass">{prefs.limits.length ? `Avoiding: ${prefs.limits.join(", ")}` : "No limits set"}</Chip></div>
-            <div className="wp-hero-cta"><button type="button" className="wp-btn glass" onClick={onSetup}>{t("ui.workoutplanpage.change-days-place-or-limits")}</button></div>
+            <div className="wp-hero-cta"><button type="button" className="wp-btn glass" onClick={onSetup}>Change days, place or limits</button></div>
           </article>
         ) : (
           <article className="wp-hero plan">
             <div className="wp-hero-glow" aria-hidden="true" />
-            <div className="wp-hero-row"><span className="wp-eyebrow">{t("ui.workoutplanpage.my-plan")}</span><Chip tone="glass">{PLAN.level}</Chip></div>
+            <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">{PLAN.level}</Chip></div>
             <h2>{PLAN.name} Plan</h2>
             <ul className="wp-goals">{PLAN.goals.map((g) => <li key={g}>✓ {g}</li>)}</ul>
             <div className="wp-chips on-dark">
@@ -753,13 +746,13 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
             <div className="wp-hero-cta">
               <Chip tone="ok">Week {plan.week} · {plan.phase.label}</Chip>
               
-              <button type="button" className="wp-btn glass" onClick={restart}>{t("ui.workoutplanpage.restart-plan")}</button>
+              <button type="button" className="wp-btn glass" onClick={restart}>Restart plan</button>
             </div>
           </article>
         )}
 
         <section className="wp-card">
-          <h3 className="wp-h">{t("ui.workoutplanpage.weekly-schedule")}</h3>
+          <h3 className="wp-h">Weekly schedule</h3>
           <ul className="wp-sched">
             {plan.strip.map((c) => (
               <li key={c.day.id}>
@@ -776,37 +769,37 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
       </div>
 
       <div className="wp-col">
-        <section className="wp-card"><h3 className="wp-h">{smartOn ? "How your plan progresses" : customPlan ? "How your weights progress" : "Beginner progression"}</h3>{customPlan ? <ul className="wp-list"><li>{t("ui.workoutplanpage.log-every-set-the-next")}</li><li>{t("ui.workoutplanpage.hit-the-top-of-your")}</li><li>{t("ui.workoutplanpage.missed-the-range-same-weight")}</li></ul> : <ProgressionBar items={plan.progression} activeId={smartOn ? plan.phase.id : ""} week={plan.week} />}
+        <section className="wp-card"><h3 className="wp-h">{smartOn ? "How your plan progresses" : customPlan ? "How your weights progress" : "Beginner progression"}</h3>{customPlan ? <ul className="wp-list"><li>Log every set. The next session suggests your weights from what you did.</li><li>Hit the top of your rep range on every set and the suggestion goes up a little (2 kg upper body, 5 kg lower body, never more than 10%).</li><li>Missed the range? Same weight, one more rep than last time.</li></ul> : <ProgressionBar items={plan.progression} activeId={smartOn ? plan.phase.id : ""} week={plan.week} />}
         </section>
 
         {smartOn ? (
           <>
-            <details className="wp-card wp-acc" open><summary>{t("ui.workoutplanpage.getting-stronger-every-week")}</summary><div className="bp bp-embed"><Progress program={program} /></div></details>
-            <details className="wp-card wp-acc"><summary>{t("ui.workoutplanpage.cardio-and-active-days")}</summary><div className="bp bp-embed"><ActiveDays program={program} /></div></details>
-            <details className="wp-card wp-acc"><summary>{t("ui.workoutplanpage.training-safety")}</summary><div className="bp bp-embed"><Safety items={program.safety} /></div></details>
+            <details className="wp-card wp-acc" open><summary>Getting stronger every week</summary><div className="bp bp-embed"><Progress program={program} /></div></details>
+            <details className="wp-card wp-acc"><summary>Cardio and active days</summary><div className="bp bp-embed"><ActiveDays program={program} /></div></details>
+            <details className="wp-card wp-acc"><summary>Training safety</summary><div className="bp bp-embed"><Safety items={program.safety} /></div></details>
           </>
         ) : (
           <>
             {!customPlan && <details className="wp-card wp-acc" open>
-              <summary>{t("ui.workoutplanpage.key-beginner-principles")}</summary>
+              <summary>Key beginner principles</summary>
               <ul className="wp-list">{GUIDE.principles.map((p) => <li key={p}>{p}</li>)}</ul>
             </details>}
             <details className="wp-card wp-acc">
-              <summary>{t("ui.workoutplanpage.nutrition-targets-daily")}</summary>
+              <summary>Nutrition targets (daily)</summary>
               <dl className="wp-dl">{nutritionRows(profile).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-              <h4>{t("ui.workoutplanpage.pre-workout-30-60-min")}</h4>
+              <h4>Pre-workout (30–60 min before)</h4>
               <ul className="wp-list">{GUIDE.pre.map((p) => <li key={p}>{p}</li>)}</ul>
-              <h4>{t("ui.workoutplanpage.post-workout-within-60-min")}</h4>
+              <h4>Post-workout (within 60 min)</h4>
               <ul className="wp-list">{GUIDE.post.map((p) => <li key={p}>{p}</li>)}</ul>
             </details>
             {!customPlan && <details className="wp-card wp-acc">
-              <summary>{t("ui.workoutplanpage.expected-results-realistic")}</summary>
+              <summary>Expected results (realistic)</summary>
               <ul className="wp-results">{GUIDE.results.map(([k, v]) => { const n = parseInt(k.replace(/\D/g, ""), 10); return <li key={k} className={plan.week >= n ? "on" : ""}><b>{k}</b><span>{v}</span></li>; })}</ul>
             </details>}
             <details className="wp-card wp-acc">
-              <summary>{t("ui.workoutplanpage.how-to-use-alternatives")}</summary>
+              <summary>How to use alternatives</summary>
               <ul className="wp-list">{GUIDE.quick.map((p) => <li key={p}>{p}</li>)}</ul>
-              <p className="wp-muted wp-small">{t("ui.workoutplanpage.tap-any-exercise-open-alternatives")}</p>
+              <p className="wp-muted wp-small">Tap any exercise, open Alternatives, and press Use. The swap is remembered for next time.</p>
             </details>
           </>
         )}
@@ -817,7 +810,6 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
 
 // ================================================================================================================ Library
 function LibraryView({ list, favs, onFav, openSheet }) {
-  const { t } = useT();
   const [q, setQ] = useState("");
   const [f, setF] = useState("all");
   const [onlyFav, setOnlyFav] = useState(false);
@@ -826,10 +818,10 @@ function LibraryView({ list, favs, onFav, openSheet }) {
   return (
     <div>
       <div className="wp-search">
-        <input type="search" placeholder={t("ui.workoutplanpage.search-exercises-e-g-squat")} aria-label={t("ui.workoutplanpage.search-exercises")} value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="button" className={`wp-icon-btn ${onlyFav ? "on" : ""}`} aria-pressed={onlyFav} aria-label={t("ui.workoutplanpage.show-favourites-only")} onClick={() => setOnlyFav((v) => !v)}>{onlyFav ? "♥" : "♡"}</button>
+        <input type="search" placeholder="Search exercises (e.g. squat, row)" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className={`wp-icon-btn ${onlyFav ? "on" : ""}`} aria-pressed={onlyFav} aria-label="Show favourites only" onClick={() => setOnlyFav((v) => !v)}>{onlyFav ? "♥" : "♡"}</button>
       </div>
-      <div className="wp-filters" role="group" aria-label={t("ui.workoutplanpage.filter-by-muscle")}>
+      <div className="wp-filters" role="group" aria-label="Filter by muscle">
         {FILTERS.map((x) => <button key={x} type="button" className={f === x ? "on" : ""} aria-pressed={f === x} onClick={() => setF(x)}>{x === "all" ? "All" : MUSCLE_LABEL[x]}</button>)}
       </div>
       <p className="wp-muted wp-small" aria-live="polite">{shown.length} exercise{shown.length === 1 ? "" : "s"}</p>
@@ -852,7 +844,6 @@ function LibraryView({ list, favs, onFav, openSheet }) {
 
 // ================================================================================================================ History
 function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
-  const { t } = useT();
   const [range, setRange] = usePersistedChoice("wp-history-range", "week", ["day", "week", "month", "all"]);
   const [anchor, setAnchor] = useState(today);
   const [open, setOpen] = useState(null);
@@ -872,37 +863,37 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
 
   return (
     <div>
-      <div className="wp-seg wide" role="tablist" aria-label={t("ui.workoutplanpage.range")}>
+      <div className="wp-seg wide" role="tablist" aria-label="Range">
         {[["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["all", "All time"]].map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={range === id} className={range === id ? "on" : ""} onClick={() => { setRange(id); setAnchor(today); }}>{l}</button>)}
       </div>
       <div className="wp-range">
-        <button type="button" className="wp-icon-btn" onClick={() => shift(-1)} disabled={range === "all"} aria-label={t("ui.workoutplanpage.previous")}>‹</button>
+        <button type="button" className="wp-icon-btn" onClick={() => shift(-1)} disabled={range === "all"} aria-label="Previous">‹</button>
         <b>{label}</b>
-        <button type="button" className="wp-icon-btn" onClick={() => shift(1)} disabled={range === "all" || (range === "day" ? anchor >= today : range === "week" ? mondayOf(anchor) >= mondayOf(today) : anchor.slice(0, 7) >= today.slice(0, 7))} aria-label={t("ui.workoutplanpage.next")}>›</button>
+        <button type="button" className="wp-icon-btn" onClick={() => shift(1)} disabled={range === "all" || (range === "day" ? anchor >= today : range === "week" ? mondayOf(anchor) >= mondayOf(today) : anchor.slice(0, 7) >= today.slice(0, 7))} aria-label="Next">›</button>
       </div>
       <div className="wp-stats">
-        <div><small>{t("ui.workoutplanpage.workouts-2")}</small><b>{sum.workouts}</b></div>
-        <div><small>{t("ui.workoutplanpage.total-time")}</small><b>{sum.minutes}<span> {t("ui.workoutplanpage.min")}</span></b></div>
-        <div><small>{t("ui.workoutplanpage.calories")}</small><b>~{sum.kcal.toLocaleString()}</b></div>
-        <div><small>{t("ui.workoutplanpage.lifted")}</small><b>{sum.volume.toLocaleString()}<span> {t("ui.workoutplanpage.kg")}</span></b></div>
+        <div><small>Workouts</small><b>{sum.workouts}</b></div>
+        <div><small>Total time</small><b>{sum.minutes}<span> min</span></b></div>
+        <div><small>Calories</small><b>~{sum.kcal.toLocaleString()}</b></div>
+        <div><small>Lifted</small><b>{sum.volume.toLocaleString()}<span> kg</span></b></div>
       </div>
       {all.length > 0 && <HistoryProgress list={list} prev={prevList} everything={all} today={today} range={range} />}
-      <h3 className="wp-h">{t("ui.workoutplanpage.workouts-2")}</h3>
+      <h3 className="wp-h">Workouts</h3>
       {list.length === 0 ? (
-        <div className="wp-empty"><p>No workouts {range === "all" ? "yet" : "in this period"}.</p><button type="button" className="wp-btn hot" onClick={() => go("today")}>{t("ui.workoutplanpage.start-today-s-workout")}</button></div>
+        <div className="wp-empty"><p>No workouts {range === "all" ? "yet" : "in this period"}.</p><button type="button" className="wp-btn hot" onClick={() => go("today")}>Start today's workout</button></div>
       ) : (
         <ul className="wp-hist">
           {list.map((s) => (
             <li key={s.id} className={open === s.id ? "open" : ""}>
               <button type="button" className="wp-hist-row" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
                 <span className="wp-ok" aria-hidden="true">✓</span>
-                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}{s.from === "server" && <span className="wp-badge-src" title={t("ui.workoutplanpage.saved-on-your-account-from")}>{t("ui.workoutplanpage.synced")}</span>}</b><small>{s.minutes} min · ~{s.kcal} kcal{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
+                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}{s.from === "server" && <span className="wp-badge-src" title="Saved on your account from another device or browser">synced</span>}</b><small>{s.minutes} min · ~{s.kcal} kcal{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
                 <span className="wp-go" aria-hidden="true">{open === s.id ? "⌄" : "›"}</span>
               </button>
               {st.failed && st.failed[s.id] && (
                 <div className="wp-sync-warn" role="alert">
                   <span>⚠ Not in your Exercise log yet: {st.failed[s.id].reason}</span>
-                  <button type="button" className="wp-link" onClick={() => onRetry(s)}>{t("ui.workoutplanpage.try-again")}</button>
+                  <button type="button" className="wp-link" onClick={() => onRetry(s)}>Try again</button>
                 </div>
               )}
               {open === s.id && (
@@ -913,7 +904,7 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
                   )) : <p className="wp-muted">No sets logged.{s.checksTotal ? ` ${s.checks} of ${s.checksTotal} items ticked.` : ""}</p>}
                   {volumeOf(s) > 0 && <p className="wp-muted wp-small">Total lifted: {volumeOf(s).toLocaleString()} kg</p>}
                   {s.notes && <p className="wp-note">“{s.notes}”</p>}
-                  <button type="button" className="wp-link danger" onClick={() => del(s)}>{t("ui.workoutplanpage.delete-this-workout")}</button>
+                  <button type="button" className="wp-link danger" onClick={() => del(s)}>Delete this workout</button>
                 </div>
               )}
             </li>
