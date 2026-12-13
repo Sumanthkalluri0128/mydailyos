@@ -81,6 +81,8 @@ function createApp({ allowedOrigins = [] } = {}) {
   // Generous global ceiling per IP; auth and export routes have their own, tighter limits.
   app.use('/api', rateLimit({ windowMs: 60_000, max: 400 }));
 
+  // Personal data: never let a browser, proxy or OS cache keep an API answer (a stale copy reads as "the apps are out of sync").
+  app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/api', require('./lib/userCache').bumpOnWrite);   // any successful write forgets that person's cached summaries
 
   app.use('/api/auth', authRoutes);

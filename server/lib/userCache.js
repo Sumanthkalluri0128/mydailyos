@@ -41,9 +41,22 @@ function cacheGet(opts = {}) {
 
 /** Express: after any successful write (POST/PUT/PATCH/DELETE) by a signed-in person, forget their cached summaries. */
 const NO_BUMP = /^\/api\/(telemetry|tour)\b/;   // usage pings do not change anything a summary shows
+// POSTs that only COMPUTE an answer and save nothing. Counting them as writes threw away every cached summary each time the
+// phone's Home re-asked for its next step (on every step-count change), so each day/history read became a full recompute,
+// and the "something changed" signal fired for nothing. Keep in step with READ_ONLY_POSTS in both apps (syncVersion).
+const READ_ONLY_POSTS = [
+  '/api/coach/next-step', '/api/coach/entry-check', '/api/foods/parse', '/api/foods/cook-ideas', '/api/foods/fit',
+  '/api/goals/check-target', '/api/training/parse-sets', '/api/assistant/ask',
+];
+const pathOf = (url) => String(url || '').split('?')[0].replace(/\/+$/, '');
+const readOnly = (req) => req.method === 'POST' && READ_ONLY_POSTS.includes(pathOf(req.originalUrl));
 function bumpOnWrite(req, res, next) {
-  if (!NO_BUMP.test(req.originalUrl || '') && req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { if (res.statusCode < 400 && req.user && req.user.id) bump(req.user.id); });
+  if (!NO_BUMP.test(req.originalUrl || '') && !readOnly(req) && req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { if (res.statusCode < 400 && req.user && req.user.id) bump(req.user.id); });
   next();
 }
+// "Has anything of mine changed?" in one cheap call, so an open app can notice a change made on the other device.
+// BOOT changes when the server restarts (versions live in memory), so a restart always reads as "changed" once.
+const BOOT = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const versionOf = (uid) => `${BOOT}.${ver(uid)}`;
 const _clear = () => { store.clear(); versions.clear(); };
-module.exports = { cached, cacheGet, bumpOnWrite, bump, TTL_MS, _clear, _size: () => store.size };
+module.exports = { cached, cacheGet, bumpOnWrite, bump, versionOf, READ_ONLY_POSTS, TTL_MS, _clear, _size: () => store.size };

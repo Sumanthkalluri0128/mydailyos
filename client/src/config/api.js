@@ -2,8 +2,11 @@ import { API_URL } from "../config";
 import { getToken, isSignedIn, endSession, requestExtras } from "../auth/session";
 import { beginRequest, endRequest } from "../utils/netActivity";
 import { enqueue, flushQueue, isQueueable, saveGet, savedGet, refreshPending, purgeOthers, wipeAll } from "../offline/offlineApi";
-import { runWithRetry, planFor, isWakingFailure } from "../utils/requestPolicy";
+import { runWithRetry, planFor, isWakingFailure, canUseSavedCopy } from "../utils/requestPolicy";
 import { createServerWake } from "../utils/serverWake";
+import { raceSaved } from "../utils/savedRace";
+import { SAVED_TIMEOUT_MS } from "../utils/requestPolicy";
+import { countsAsChange, createChangeWatch } from "../utils/syncVersion";
 
 /** The ONE /api/health check. The banner reads its state; nothing else pings. Overlapping callers share it; no new check within 20 s unless forced. */
 export const serverWake = createServerWake({
@@ -20,7 +23,18 @@ export const serverWake = createServerWake({
 export const warmUp = (force = false) => serverWake.warmUp(force);
 warmUp(); // the page waking the server as it opens, before the first real request
 
+/** Counts this page's own writes so a change made on the phone can be told apart (utils/syncVersion.js). */
+export const changeWatch = createChangeWatch();
+// Reads left on a saved copy with no fresh answer: the page reloads once the server answers again (see startChangeWatch).
+let missedFresh = false;
+let lastRefreshAt = 0;
+const fireRefresh = () => { lastRefreshAt = Date.now(); try { window.dispatchEvent(new Event("ff:refresh")); } catch { /* ignore */ } };
+let lateTimer = null;
+// A late answer differs from the saved copy shown: reload what is on screen (once, however many answers land together).
+const refreshSoon = () => { if (lateTimer) return; lateTimer = setTimeout(() => { lateTimer = null; fireRefresh(); }, 300); };
+
 export function clearSession() {
+  changeWatch.reset();
   endSession();
   localStorage.removeItem("mydailyos_user");
   // The saved dashboard copy belongs to the person who just left. Their queued offline changes stay (tagged with their
@@ -73,25 +87,52 @@ async function apiFetchInner(input, options = {}) {
   const plan = planFor(method, !!saved);
   if (!saved) plan.firstTimeoutMs = method === "GET" ? 45000 : 20000;   // the web's long timeouts (a sleeping free server); with a saved copy it stays ~6 s
   if (init.signal) plan.tries = 1;                                      // the caller can cancel this request itself: a cancel is not a failure to retry
+  const sendWithRetry = (retryPlan) => runWithRetry({ ...retryPlan, once: async (timeoutMs) => {
+    const opts = { ...init };
+    let timer = null;
+    if (isApi && !init.signal && typeof AbortController !== "undefined") {
+      const ctl = new AbortController(); opts.signal = ctl.signal;
+      timer = setTimeout(() => ctl.abort(), timeoutMs);
+    }
+    try {
+      const r = await fetch(url, opts);
+      if (isApi && method === "GET" && isWakingFailure({ status: r.status })) throw { status: r.status, response: r }; // 502/503/504: the server is still waking
+      return r;
+    } catch (e) {
+      if (e && e.response) throw e;
+      throw { network: true, timeout: !!(e && e.name === "AbortError"), cause: e };
+    } finally { if (timer) clearTimeout(timer); }
+  } });
+  const savedResponse = () => json(saved.data, 200, { "X-FlexFit-Offline": "1", "X-FlexFit-Saved-At": String(saved.at) });
+
+  // A saved copy is on hand: nobody waits more than ~6 s, but the request is NOT given up on. Its answer is still saved and,
+  // when it differs from what was shown, the page reloads (utils/savedRace.js). Known-offline: the copy at once.
+  if (saved && method === "GET" && !init.signal) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { missedFresh = true; return savedResponse(); }
+    const longPlan = planFor(method, false); longPlan.firstTimeoutMs = 45000;
+    const r = await raceSaved({
+      fetch: async () => {
+        let resp;
+        try { resp = await sendWithRetry(longPlan); } catch (failure) { if (failure && failure.response) resp = failure.response; else throw failure; }
+        if (isWakingFailure({ status: resp.status })) throw { status: resp.status, timeout: true };
+        serverWake.markUp();
+        if (resp.status === 401 && token) { clearSession(); window.dispatchEvent(new Event("mydailyos:unauthorized")); }
+        let data; if (resp.ok) { try { data = await resp.clone().json(); await saveGet(url, data); } catch { data = undefined; } }
+        return { resp, data };
+      },
+      saved: saved.data,
+      waitMs: SAVED_TIMEOUT_MS,
+      canUseSaved: (e) => canUseSavedCopy(e),
+      same: (v, savedData) => !v.resp.ok || v.data === undefined || JSON.stringify(v.data) === JSON.stringify(savedData),
+      onLate: () => refreshSoon(),
+      onMissed: () => { missedFresh = true; },
+    });
+    return r.stale ? savedResponse() : r.data.resp;
+  }
+
   let response; let timedOut = false;
   try {
-    const once = async (timeoutMs) => {
-      const opts = { ...init };
-      let timer = null;
-      if (isApi && !init.signal && typeof AbortController !== "undefined") {
-        const ctl = new AbortController(); opts.signal = ctl.signal;
-        timer = setTimeout(() => ctl.abort(), timeoutMs);
-      }
-      try {
-        const r = await fetch(url, opts);
-        if (isApi && method === "GET" && isWakingFailure({ status: r.status })) throw { status: r.status, response: r }; // 502/503/504: the server is still waking
-        return r;
-      } catch (e) {
-        if (e && e.response) throw e;
-        throw { network: true, timeout: !!(e && e.name === "AbortError"), cause: e };
-      } finally { if (timer) clearTimeout(timer); }
-    };
-    response = await runWithRetry({ ...plan, once });
+    response = await sendWithRetry(plan);
   } catch (failure) {
     if (failure && failure.response) { response = failure.response; }   // still 502/503/504 after the retries: handled like any other answer below
     else {
@@ -124,6 +165,7 @@ async function apiFetchInner(input, options = {}) {
   }
   // The tour learns about real actions (a logged glass of water, a planned day) from this one event; nothing leaves the browser.
   if (isApi && method !== "GET" && response.ok) {
+    if (token && countsAsChange(method, url)) changeWatch.noteOwnWrite();
     try { window.dispatchEvent(new CustomEvent("flexfit:api-write", { detail: { method, url } })); } catch { /* ignore */ }
   }
   return response;
@@ -141,6 +183,7 @@ async function sendQueued(op) {
   const token = getToken(); const extras = requestExtras();
   const res = await fetch(op.url, { method: op.method, headers: { "Content-Type": "application/json", Accept: "application/json", ...(extras.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(extras.credentials ? { credentials: extras.credentials } : {}), ...(op.body !== undefined ? { body: op.body } : {}) });
   let data = null, message = "";
+  if (res.ok && token && countsAsChange(op.method, op.url)) changeWatch.noteOwnWrite();
   try { const j = await res.clone().json(); if (res.ok) data = j; else message = j && j.message ? String(j.message) : ""; } catch { /* no body */ }
   return { ok: res.ok, status: res.status, data, message };
 }
@@ -149,9 +192,50 @@ export const syncNow = () => flushQueue(sendQueued);
 
 /** Call once at startup: replay on reconnect, on tab focus, on a timer while changes wait. */
 let syncStarted = false;
+const CHANGE_CHECK_EVERY_MS = 30000;   // while the tab is open and visible
+const MISSED_RETRY_GAP_MS = 60000;
+let versionUnsupportedUntil = 0;
+
+/** One cheap call: has the PHONE (or a widget) changed something since we last looked? If so the page reloads (ff:refresh). */
+async function checkRemoteChange() {
+  if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+  if (!navigator.onLine || serverWake.getState().phase !== "up" || Date.now() < versionUnsupportedUntil || !isSignedIn()) return;
+  try {
+    const { url, init } = buildRequest("/api/sync/version", { cache: "no-store" });
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
+    let res; try { res = await fetch(url, { ...init, signal: ctl.signal }); } finally { clearTimeout(t); }
+    if (res.status === 404) { versionUnsupportedUntil = Date.now() + 30 * 60000; return; } // an older server: ask again later
+    if (!res.ok) return;
+    const j = await res.json();
+    if (changeWatch.check(j && j.v) === "changed") fireRefresh();
+  } catch { /* offline or slow: the next round asks again */ }
+}
+
+// Reads that fell back to a saved copy without a fresh answer: once the server answers, reload them (at most once a minute).
+function retryMissed() {
+  if (!missedFresh || !navigator.onLine || serverWake.getState().phase !== "up" || Date.now() - lastRefreshAt < MISSED_RETRY_GAP_MS) return;
+  missedFresh = false; fireRefresh();
+}
+
+let watchStarted = false;
+function startChangeWatch() {
+  if (watchStarted) return;
+  watchStarted = true;
+  let prevPhase = serverWake.getState().phase;
+  serverWake.subscribe(() => {
+    const ph = serverWake.getState().phase;
+    if (ph === "up" && prevPhase !== "up") { retryMissed(); checkRemoteChange(); }
+    prevPhase = ph;
+  });
+  window.addEventListener("online", () => { retryMissed(); });
+  window.setInterval(() => { checkRemoteChange(); retryMissed(); }, CHANGE_CHECK_EVERY_MS);
+  checkRemoteChange();
+}
+
 export function startOfflineSync() {
   if (syncStarted) return;
   syncStarted = true;
+  startChangeWatch();
   refreshPending();
   const go = () => { if (navigator.onLine) syncNow(); };
   window.addEventListener("online", go);

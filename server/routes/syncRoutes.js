@@ -10,6 +10,13 @@ const R = require('../lib/recordSync');
 const router = express.Router();
 router.use(requireAuth);
 
+// Cheap change check (no database): both apps poll this while open and reload only when it moved for a reason other
+// than their own writes. See lib/userCache.versionOf.
+router.get('/version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, v: require('../lib/userCache').versionOf(req.user.id) });
+});
+
 const present = (r) => ({ kind: r.kind, rid: r.rid, data: r.deleted ? null : r.data, updatedAt: r.changedAt, deleted: !!r.deleted, seq: r.seq });
 const spaceOf = (raw) => { const s = String(raw || ''); if (!R.isSpace(s)) throw new HttpError(400, 'Unknown space'); return s; };
 

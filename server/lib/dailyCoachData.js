@@ -23,6 +23,7 @@ async function refreshAutoActivity(uid, today, { force = false } = {}) {
   const pick = (date) => { const row = hist.days.find((d) => d.date === date); return row ? { row, trained: isTrained(row, strength) } : null; };
   const next = nextAutoActivity(profile.autoActivity, profile.toObject(), pick(addDays(today, -1)), pick(addDays(today, -2)), today, Array.from({ length: CFG.windowDays }, (_, i) => pick(addDays(today, -(i + 1)))));
   profile = await Profile.findOneAndUpdate({ userId: uid }, { $set: { autoActivity: next } }, { new: true });
+  require('./userCache').bump(uid);   // this runs inside GET routes, so the write bump does not see it: today's target may have moved
   return (await refreshStoredTarget(Profile, profile)) || profile;
 }
 

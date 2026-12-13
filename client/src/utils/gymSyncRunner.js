@@ -9,10 +9,12 @@ import { consumeBulkChange, getGymView, subscribeGym } from "./gymStore";
 import { subscribeMainWeight } from "./mainWeight";
 import { EMPTY_MEMORY, applyResult, hasWork, planGymSync } from "./gymSync";
 import { setDefaultBodyKg } from "./gymMath";
+import { backoffFor, isTemporaryStatus } from "./retryBackoff";
 
 const KEY = "flexfit_gymsync_v1";
 let running = false, again = false, bulk = false, started = false, timer = null;
 let profileKgTried = false;
+let failures = 0;   // sends that failed in a row: retried with growing waits (retryBackoff.js)
 
 /** The Gym log used a fixed 70 kg when you had not logged a weight there, so its calories disagreed with Exercise (which uses your profile weight). Learn the profile weight once. */
 async function learnProfileWeight() {
@@ -37,7 +39,7 @@ export function resetGymSync() { try { localStorage.removeItem(KEY); } catch { /
 export async function syncGymNow() {
   if (running) { again = true; return; }
   running = true;
-  let changed = false;
+  let changed = false, retryLater = false;
   try {
     if (!isSignedIn()) return;
     await learnProfileWeight();
@@ -48,7 +50,7 @@ export async function syncGymNow() {
       const plan = planGymSync(entries, body, m, getLocalDate(), bulk);
       if (!hasWork(plan)) break;
       const r = await apiFetch("/api/activities/gym-sync", { method: "POST", body: JSON.stringify({ entries: plan.upsert, removeIds: plan.removeIds }) });
-      if (!r.ok) break;
+      if (!r.ok) { retryLater = isTemporaryStatus(r.status); break; }   // offline / waking server: again later. A refusal would only be refused again
       const res = await r.json().catch(() => null);
       if (!res || !res.success) break;
       bulk = false;
@@ -58,12 +60,14 @@ export async function syncGymNow() {
       m = next; changed = true;
       if (!progressed) break;
     }
-  } catch { /* offline or server waking up: still pending, tried again later */ }
+  } catch { retryLater = true; /* offline or server waking up: still pending, tried again later */ }
   finally {
     running = false;
     // Exercise, Home and the calorie balance reload from the server when they hear this.
     if (changed) { try { window.dispatchEvent(new Event("ff:refresh")); } catch { /* ignore */ } }
     if (again) { again = false; schedule(); }
+    else if (retryLater) { failures++; schedule(backoffFor(failures)); }   // nothing else would ask again until the next edit or tab focus
+    else failures = 0;
   }
 }
 
@@ -79,6 +83,7 @@ export function startGymSync() {
   subscribeGym(() => schedule());
   subscribeMainWeight(() => schedule());   // a new main weight changes the calorie estimates
   window.addEventListener("online", () => schedule(800));
+  window.addEventListener("ff:refresh", () => { if (failures > 0) schedule(500); });   // the server is answering again: send what is waiting now
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") schedule(1200); });
   schedule(1500);
 }

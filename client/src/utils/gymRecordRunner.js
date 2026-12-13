@@ -9,11 +9,13 @@ import { isSignedIn } from "../auth/session";
 import { currentOwner } from "./cacheOwner";
 import { EMPTY_MEMORY, SYNC_OFF, recordSyncOn, syncRound } from "./recordSync";
 import { GYM_SPACE, gymToRecords } from "./gymRecords";
+import { backoffFor } from "./retryBackoff";
 import { applyRemote, consumeBulkRecords, getGym, gymOwner, subscribeGym } from "./gymStore";
 
 const memKey = (o) => `flexfit_gymrec_v1:${o}`;
 const onKey = (o) => `flexfit_gymrec_on:${o}`;
 let running = false, again = false, started = false, timer = null, bulk = false;
+let failures = 0;   // rounds that could not reach the server in a row (retried with growing waits)
 
 // ---- the small status the Gym page shows
 let status = { on: false, state: "off", last: 0, message: "" };
@@ -60,10 +62,14 @@ export async function syncRecordsNow() {
       pull: async (since) => json(await apiFetch(`/api/sync/pull?space=${GYM_SPACE}&since=${since}&limit=500`)),
       apply: (upserts, removals) => { if (currentOwner() === o && gymOwner() === o) applyRemote(upserts, removals); },
     }, { allowBulkDelete: bulk });
-    bulk = false;
+    bulk = false; failures = 0;
     setStatus({ state: "ok", last: Date.now(), message: res.heldBack ? `${res.heldBack} missing entries were restored instead of deleted.` : "" });
-  } catch { setStatus({ state: "error", message: "Could not reach your account. Your log is safe here and will sync later." }); /* offline or server waking up: tried again later */ }
-  finally { running = false; if (again) { again = false; schedule(); } }
+  } catch { setStatus({ state: "error", message: "Could not reach your account. Your log is safe here and will sync later." }); /* offline or server waking up: tried again later */ failures++; }
+  finally {
+    running = false;
+    if (again) { again = false; schedule(); }
+    else if (failures > 0) schedule(backoffFor(failures)); // "will sync later" now really happens, without waiting for the next edit or tab focus
+  }
 }
 
 function schedule(ms = 3000) { clearTimeout(timer); timer = setTimeout(() => { timer = null; syncRecordsNow(); }, ms); }
@@ -75,6 +81,7 @@ export function startRecordSync() {
   refreshOn();
   subscribeGym(() => { if (refreshOn()) schedule(); });
   window.addEventListener("online", () => { if (refreshOn()) schedule(800); });
+  window.addEventListener("ff:refresh", () => { if (refreshOn()) schedule(800); });   // the phone changed something (maybe the gym log): pull it now
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && refreshOn()) schedule(1500); });
   schedule(2500);
 }
