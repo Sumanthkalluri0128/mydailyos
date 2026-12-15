@@ -55,12 +55,12 @@ router.post('/check-target', body(s.object({ key: s.string({ max: 40 }), value: 
 }));
 
 router.get('/', wrap(async (req, res) => {
-  res.json({ success: true, goals: await Goal.find({ userId: req.user.id }).sort({ done: 1, deadline: 1, createdAt: -1 }).lean() });
+  res.json({ success: true, goals: await Goal.find({ userId: req.user.id, archivedAt: null }).sort({ done: 1, deadline: 1, createdAt: -1 }).lean() });
 }));
 
 router.post('/', wrap(async (req, res) => {
   const today = req.body?.today ? v.date(req.body.today, 'today') : todayUtc();
-  if ((await Goal.countDocuments({ userId: req.user.id, done: false })) >= 30) throw new HttpError(400, 'You can have up to 30 active goals — finish or delete one first');
+  if ((await Goal.countDocuments({ userId: req.user.id, done: false, archivedAt: null })) >= 30) throw new HttpError(400, 'You can have up to 30 active goals — finish or delete one first');
   const data = parseGoal(req.body, today);
   if (data.deadline && data.deadline < data.startDate) throw new HttpError(400, 'The deadline must be after the start date');
   if (data.metric === 'weight' && !data.startValue) {

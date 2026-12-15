@@ -23,6 +23,7 @@ const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { resolveStart } = require('../lib/planStart');
 const { smartSessionKcal } = require('../lib/smartSessionKcal');
 const { reconcileHealthConnect } = require('../lib/hcReconcile');
+const { clampFrom, clampFilter, windowFor } = require('../lib/analysisWindow');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -49,13 +50,15 @@ function prefsFor(profile, override) {
 
 // What the person actually did, for the adaptive plan: 26 weeks of Body plan sessions, other workouts, weigh-ins and waist readings.
 async function history(userId, today) {
-  const from = addDays(today, -182), fromW = addDays(today, -70);
+  // Fresh start: phase and week counting begin on the reset day, so no earlier session, workout, weigh-in or waist reading is read.
+  const win = await windowFor(userId);
+  const from = clampFrom(win, addDays(today, -182)), fromW = clampFrom(win, addDays(today, -70));
   const [sessions, activity, weights, waists, readiness] = await Promise.all([
     BodyPlanSession.find({ userId, date: { $gte: from, $lte: today } }).sort({ date: 1, createdAt: 1 }).limit(500).lean(),
     ActivityLog.find({ userId, date: { $gte: from, $lte: today } }).select('date category activityName durationMinutes sets clientId').limit(1500).lean(),
     weightPoints(userId, { date: { $gte: fromW, $lte: today } }),
     HealthLog.find({ userId, type: 'waist', date: { $gte: fromW, $lte: today } }).select('date value').sort({ date: 1 }).limit(60).lean(),
-    Readiness.find({ userId, date: { $gte: addDays(today, -14), $lte: today } }).select('date sleepHours energy soreness stress').sort({ date: 1 }).lean(),
+    Readiness.find({ userId, date: { $gte: clampFrom(win, addDays(today, -14)), $lte: today } }).select('date sleepHours energy soreness stress').sort({ date: 1 }).lean(),
   ]);
   return { sessions, activity, weights, waists, readiness };
 }
@@ -77,7 +80,7 @@ async function build(userId, wanted, override, date, fresh = false) {
     try {
       const a = adapt({
         program: plan.training.program, prefs: plan.training.prefs, mode: plan.mode, today,
-        startedOn: profile?.goals?.bodyPlanStartedOn || '', paceKgPerWeek: plan.goal.weeklyPaceKg,
+        startedOn: clampFrom(profile, profile?.goals?.bodyPlanStartedOn || '') || '', paceKgPerWeek: plan.goal.weeklyPaceKg,
         maxDays: maxDaysFor(plan.training.prefs.level, profile?.age), ...hist,
       });
       if (a) { plan.training.program = applyAdapt(plan.training.program, a); plan.adapt = a; }

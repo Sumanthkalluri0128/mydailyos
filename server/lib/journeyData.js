@@ -1,7 +1,6 @@
 // Loads everything the journey needs for one person (profile, goals, logs, weights) and builds it. Shared by the goals and album routes.
 const Goal = require('../models/Goal');
 const Profile = require('../models/Profile');
-const { weightPoints } = require('./weightData');
 const { buildHistory, lifetimeTotals } = require('./progress');
 const { resolveTargets, proteinRangeAt } = require('./energy');
 const { budgetForDay } = require('./dayBudget');
@@ -12,6 +11,7 @@ const S = require('./simpleGoals');
 const { computeStreaks } = require('./streaks');
 const { eventExtraMap } = require('./eventExtra');
 const { planTrendKg } = require('./trendWeight');
+const { clampFrom, weightsFor, foodDatesFor } = require('./analysisWindow');
 
 function targetsFor(profile) {
   const T = resolveTargets(profile); // the one place that turns the body goal into targets
@@ -32,21 +32,22 @@ function attachDayBudgets(targets, days, profile) {
 }
 
 async function loadJourney(uid, today) {
-  const [profile, goals, totals, weightRows] = await Promise.all([
-    Profile.findOne({ userId: uid }).lean(),
-    Goal.find({ userId: uid }).sort({ done: 1, deadline: 1, createdAt: -1 }).limit(60).lean(),
-    lifetimeTotals(uid),
-    weightPoints(uid),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  const [goals, totals, weightRows] = await Promise.all([
+    Goal.find({ userId: uid, archivedAt: null }).sort({ done: 1, deadline: 1, createdAt: -1 }).limit(60).lean(),   // a Fresh start archives goals: they are kept, never shown
+    lifetimeTotals(uid, profile),
+    weightsFor(uid, profile),
   ]);
   const oldest = goals.reduce((m, g) => (g.startDate && g.startDate < m ? g.startDate : m), addDays(today, -400));
-  const from = oldest < addDays(today, -799) ? addDays(today, -799) : oldest;
+  // Fresh start: XP, level, streaks and badges count only from the reset day (clampFrom keeps the 800-day bound for everyone else).
+  const from = clampFrom(profile, oldest < addDays(today, -799) ? addDays(today, -799) : oldest);
   const { days } = await buildHistory(uid, from, today);
   const targets = targetsFor(profile);
   targets.extraByDate = await eventExtraMap(uid, days.map((d) => d.date), profile);
   attachDayBudgets(targets, days, profile);
   const journey = buildJourney({ days, targets, today, totals, weights: weightRows.map((w) => Number(w.weightKg)), profile, progress: { plan: profile?.plan, trendKg: planTrendKg(profile?.plan, weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })), null) }, goals: goals.map((g) => ({ ...g, id: String(g._id) })) });
   // ONE level and ONE quest list everywhere (Section B): the characters, the Home card and the Goals screen all read these.
-  const foodDates = await FoodLog.distinct('date', { userId: uid });
+  const foodDates = await foodDatesFor(uid, profile);
   const streak = S.streakSummary(foodDates, today);
   journey.level = S.levelSummary({ days, targets, streaks: { logging: { best: computeStreaks(foodDates, today, { freeze: true }).longest } }, comebacks: streak.comebacks, floor: profile?.journey?.xpFloor || 0 });
   const focus = S.dailyFocus(days.find((d) => d.date === today) || null, targets);

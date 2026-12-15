@@ -35,6 +35,7 @@ const { oilKcal } = require('../lib/oil');
 const { computeStreaks } = require('../lib/streaks');
 const { startBreak, endBreak, breakExpired } = require('../lib/planState');
 const CoachState = require('../models/CoachState');
+const { clampFrom, clampFilter, foodDatesFor } = require('../lib/analysisWindow');
 
 const { s, body } = require('../lib/schema');
 const router = express.Router();
@@ -51,7 +52,7 @@ const newId = () => crypto.randomBytes(5).toString('hex');
 
 /** Trend weight series from every weigh-in (the profile weight is the fallback when there are none). */
 function trendInputs(core) {
-  const weights = core.weights.length ? core.weights : (core.profile.currentWeightKg ? [{ date: core.days[core.days.length - 1].date, weightKg: core.profile.currentWeightKg }] : []);
+  const weights = core.weights.length ? core.weights : (core.profile.currentWeightKg && core.days.length ? [{ date: core.days[core.days.length - 1].date, weightKg: core.profile.currentWeightKg }] : []);
   return { weights, series: smoothTrend(weights) };
 }
 
@@ -228,7 +229,7 @@ router.get('/over-days', wrap(async (req, res) => {
   const tier = adv.tier;
   let causes = null;
   if (tier === 'week' || tier === 'streak') {
-    const rows = await FoodLog.find({ userId: uid, date: { $gt: addDays(today, -28), $lte: today } }).select('date mealType foodName createdAt trigger nutritionTotal').lean();
+    const rows = await FoodLog.find(clampFilter(core.profile, { userId: uid, date: { $gt: addDays(today, -28), $lte: today } })).select('date mealType foodName createdAt trigger nutritionTotal').lean();
     causes = rootCauses({ rows: rows.map((r) => ({ date: r.date, mealType: r.mealType, foodName: r.foodName, createdAt: r.createdAt, trigger: r.trigger, calories: Number(r.nutritionTotal?.calories || 0) })), days: core.days.map((d) => ({ date: d.date, calories: d.calories })).filter((d) => d.date > addDays(today, -28)), target: core.target, tzOffsetMin: tz });
   }
   const easierPace = adv.needsEasierPace && paceKg > 0.25 ? (paceKg > 0.5 ? 0.5 : Math.max(0.25, Math.round((paceKg - 0.25) * 100) / 100)) : (status.easierPace || null);
@@ -302,10 +303,10 @@ router.get('/outcomes', wrap(async (req, res) => {
   const last = series[series.length - 1];
   const rate = trendRate(series, today);
   const safety = safetyReport({ profile, trendRate: rate, avgIntake7: avgIntake(core.days, today), loggedDays7: core.days.filter((d) => d.date > addDays(today, -7) && d.calories > 0).length, restriction: restrictionOf(core, today) });
-  const tape = await HealthLog.find({ userId: uid, type: { $in: ['waist', 'hips', 'neck'] } }).sort({ date: 1, createdAt: 1 }).select('type date value').lean();
+  const tape = await HealthLog.find(clampFilter(profile, { userId: uid, type: { $in: ['waist', 'hips', 'neck'] } })).sort({ date: 1, createdAt: 1 }).select('type date value').lean();
   const by = (t) => tape.filter((x) => x.type === t);
   const first = (t) => by(t)[0]?.value ?? null, latest = (t) => by(t).slice(-1)[0]?.value ?? null;
-  const foodDates = await FoodLog.distinct('date', { userId: uid });
+  const foodDates = await foodDatesFor(uid, profile);
   const streaks = computeStreaks(foodDates, today, { freeze: true });
   const startKg = plan.active && plan.startKg ? plan.startKg : (series[0]?.trendKg ?? null);
   const sinceStart = plan.active && plan.startDate ? core.days.filter((d) => d.date >= plan.startDate) : core.days.slice(-90);
@@ -326,7 +327,7 @@ router.get('/outcomes', wrap(async (req, res) => {
 router.get('/patterns', wrap(async (req, res) => {
   const today = todayOf(req); const uid = req.user.id;
   const core = await loadCore(uid, today, { historyDays: 90 });
-  const meals = await FoodLog.find({ userId: uid, date: { $gt: addDays(today, -90), $lte: today } }).select('date mealType').lean();
+  const meals = await FoodLog.find(clampFilter(core.profile, { userId: uid, date: { $gt: addDays(today, -90), $lte: today } })).select('date mealType').lean();
   const insights = buildPatterns({ days: core.days, sleep: core.sleep, meals, target: core.target });
   res.json({ success: true, insights, hasSleep: Object.keys(core.sleep).length > 0 });
 }));

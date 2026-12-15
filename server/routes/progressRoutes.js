@@ -28,6 +28,7 @@ const { rateLimit } = require('../middleware/rateLimit');
 const v = require('../lib/validate');
 
 const { cacheGet } = require('../lib/userCache');
+const { clampFrom, foodDatesFor } = require('../lib/analysisWindow');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -87,7 +88,7 @@ router.get('/day/:date', cacheGet({ ttl: DAY_CACHE_MS }), dayHandler((req) => re
 
 router.get('/streaks', cacheGet(), wrap(async (req, res) => {
   const today = v.date(req.query.today);
-  const dates = await FoodLog.distinct('date', { userId: req.user.id });
+  const dates = await foodDatesFor(req.user.id);   // fresh start: only days on or after the reset day
   // Rough-day mode: a day with at least one tiny action still counts toward the streak.
   try { dates.push(...(await require('./coachRoutes').roughKeptFor(req.user.id))); } catch { /* optional */ }
   res.json({ success: true, streaks: computeStreaks(dates, today, { freeze: true }) });
@@ -97,9 +98,9 @@ router.get('/streaks', cacheGet(), wrap(async (req, res) => {
 router.get('/coach', cacheGet(), wrap(async (req, res) => {
   const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
   const uid = req.user.id;
-  const [profile, history, rows] = await Promise.all([
-    Profile.findOne({ userId: uid }).lean(),
-    buildHistory(uid, addDays(today, -34), today),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  const [history, rows] = await Promise.all([
+    buildHistory(uid, clampFrom(profile, addDays(today, -34)), today),
     FoodLog.find({ userId: uid, date: { $gt: addDays(today, -7), $lte: today } }).select('date mealType foodName nutritionTotal').lean(),
   ]);
   const target = dailyTarget(profile);
@@ -141,10 +142,10 @@ router.get('/micro/weekly', cacheGet(), wrap(async (req, res) => {
 router.get('/achievements', cacheGet(), wrap(async (req, res) => {
   const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
   const uid = req.user.id;
-  const [{ days }, totals, profile] = await Promise.all([
-    buildHistory(uid, addDays(today, -399), today),
-    lifetimeTotals(uid),
-    Profile.findOne({ userId: uid }).lean(),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  const [{ days }, totals] = await Promise.all([
+    buildHistory(uid, clampFrom(profile, addDays(today, -399)), today),   // fresh start: badges and streaks count from the reset day
+    lifetimeTotals(uid, profile),
   ]);
   res.json({ success: true, ...buildAchievements({ days, totals, goals: profile?.goals, today }), totals });
 }));

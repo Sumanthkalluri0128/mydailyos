@@ -4,6 +4,7 @@ const FoodLog = require('../models/FoodLog');
 const Profile = require('../models/Profile');
 const M = require('./micro');
 const { addDays } = require('./dates');
+const { clampFrom } = require('./analysisWindow');
 
 const FIELDS = `name userId servingSize servingUnit calories sodium dataSource ${M.MICROS.map((m) => m.field).join(' ')}`;
 
@@ -39,7 +40,8 @@ async function microForDay(uid, date) {
 /** Four Mon-Sun-free rolling weeks ending `end`: averages, "low N weeks in a row", and foods to try. */
 async function microForWeeks(uid, end, weeks = 4) {
   const from = addDays(end, -(weeks * 7 - 1));
-  const [profile, map] = await Promise.all([Profile.findOne({ userId: uid }).select('age sex').lean(), itemsByDate(uid, from, end)]);
+  const profile = await Profile.findOne({ userId: uid }).select('age sex analysisFrom').lean();
+  const map = await itemsByDate(uid, clampFrom(profile, from), end);   // fresh start: weeks are still 7-day buckets, but days before the reset day are empty
   const rda = M.rdaFor(profile || {});
   const out = [];
   for (let w = 0; w < weeks; w += 1) {

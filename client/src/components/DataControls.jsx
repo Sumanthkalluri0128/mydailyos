@@ -4,6 +4,8 @@ import { apiFetch, signOutCompletely } from "../config/api";
 import { confirmAction } from "../utils/confirm";
 import { notify } from "../utils/notify";
 import CsvImport from "./CsvImport";
+import { FRESH_TITLE, freshStartMessage, runFreshStart } from "../utils/freshStart";
+import { getLocalDate } from "../utils/date";
 import "../auth/account.css";
 
 async function download(format) {
@@ -49,6 +51,15 @@ export default function DataControls() {
     window.location.reload();
   };
 
+  const freshStart = () =>
+    run(async () => {
+      const today = getLocalDate();
+      const ok = await confirmAction(freshStartMessage(today), { title: FRESH_TITLE, confirmText: "Fresh start" });
+      if (!ok) return;
+      const out = await runFreshStart(today);
+      notify(`Starting fresh from ${out.analysisFrom || today}`, "success");
+    });
+
   const deleteAccount = () =>
     run(async () => {
       const ok = await confirmAction("Permanently delete your FlexFit account and all your data? This cannot be undone.", { title: "Delete account?", confirmText: "Delete account" });
@@ -76,6 +87,12 @@ export default function DataControls() {
         <input type="password" placeholder="New password (min 8 characters)" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
         <button className="primary-button" disabled={busy || !current || next.length < 8}>Update password</button>
       </form>
+
+      <div className="session-box">
+        <h3>Fresh start</h3>
+        <p className="card-description">Begin again from today: targets, plan, coach, predictions, XP, badges and streaks reset. Every log and your history stay.</p>
+        <button type="button" className="secondary-button" disabled={busy} onClick={freshStart}>Fresh start</button>
+      </div>
 
       <div className="session-box">
         <h3>Session</h3>

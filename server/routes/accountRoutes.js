@@ -18,6 +18,8 @@ const buildPdf = (...a) => require('../lib/pdfReport').buildPdf(...a); // loaded
 const { dailyTarget, expectedEnergy, resolveTargets } = require('../lib/energy');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 
+const { s, body } = require('../lib/schema');
+
 const router = express.Router();
 router.use(requireAuth);
 
@@ -34,6 +36,22 @@ const exportLimiter = rateLimit({
   windowMs: 60 * 60_000, max: 20, keyFn: (req) => `export|${req.user?.id || req.ip}`,
   message: 'Too many exports. Please try again later.',
 });
+
+const freshStartLimiter = rateLimit({
+  windowMs: 60 * 60_000, max: 10, keyFn: (req) => `fresh|${req.user?.id || req.ip}`,
+  message: 'Too many resets. Please try again later.',
+});
+
+// POST /api/account/fresh-start { today, confirm: true }  Resets analysis, predictions, targets, plan, coach and achievements from `today` on.
+// No log is changed or deleted. There is no undo, so the client must send confirm:true.
+router.post('/fresh-start', freshStartLimiter, body(s.object({ today: s.required(s.date()), confirm: s.boolean() })), wrap(async (req, res) => {
+  if (req.body?.confirm !== true) throw new HttpError(400, 'Fresh start cannot be undone: send confirm:true to continue');
+  const today = v.date(req.body.today, 'today');
+  const out = await require('../lib/freshStart').freshStart(req.user.id, today);
+  if (!out) throw new HttpError(404, 'Profile not found');
+  const { profile, ...summary } = out;
+  res.json({ success: true, message: `Starting fresh from ${summary.analysisFrom}`, ...summary });
+}));
 
 router.get('/me', wrap(async (req, res) => {
   const u = await User.findById(req.user.id).select('_id name email createdAt');

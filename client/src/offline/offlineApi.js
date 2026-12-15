@@ -239,6 +239,11 @@ export async function purgeOthers() {
   await writeQueue(q.filter((x) => x.owner === owner));
 }
 
+/** Fresh start: forget the saved copies of every read (they describe the old targets, plan and coach) but keep the write queue, the id map and the dropped list. */
+export async function clearSavedReads() {
+  for (const k of await kvKeys(CACHE_PREFIX)) await kvDel(k);
+}
+
 export async function wipeAll() {
   for (const k of await kvKeys(CACHE_PREFIX)) await kvDel(k);
   await kvDel(QUEUE_KEY); await kvDel(IDMAP_KEY); await kvDel(DROPPED_KEY);

@@ -10,6 +10,7 @@ const HabitLog = require('../models/HabitLog');
 const { enumerate } = require('./dates');
 const { stepCalories, stepDistanceKm, stepsByDate, profileWeight, weightOnOrBefore } = require('./steps');
 const { macroMismatch, stepOverlapKcal } = require('./energy');
+const { analysisFromOf } = require('./analysisWindow');
 
 const VISIBLE_TASK = { skipped: { $ne: true } };
 
@@ -183,16 +184,19 @@ async function getDayDetails(userId, date, { profile } = {}) {
   };
 }
 
-/** Lifetime counters that feed the "total" badges (10 tasks done, 50 workouts, 100 L of water…). */
-async function lifetimeTotals(userId) {
+/** Counters that feed the "total" badges (10 tasks done, 50 workouts, 100 L of water…).
+ *  `profile` (or { analysisFrom }): after a Fresh start only rows on or after the reset day count. Omit it for true lifetime totals. */
+async function lifetimeTotals(userId, profile = null) {
   const uid = new mongoose.Types.ObjectId(String(userId));
+  const af = analysisFromOf(profile);
+  const since = af ? { date: { $gte: af } } : {};
   const [tasksCompleted, workouts, foodEntries, weighIns, habitCompletions, water] = await Promise.all([
-    Task.countDocuments({ userId, completed: true, ...VISIBLE_TASK }),
-    ActivityLog.countDocuments({ userId }),
-    FoodLog.countDocuments({ userId }),
-    WeightLog.countDocuments({ userId }),
-    HabitLog.countDocuments({ userId, completed: true }),
-    WaterLog.aggregate([{ $match: { userId: uid } }, { $group: { _id: null, ml: { $sum: '$amountMl' } } }]),
+    Task.countDocuments({ userId, completed: true, ...VISIBLE_TASK, ...since }),
+    ActivityLog.countDocuments({ userId, ...since }),
+    FoodLog.countDocuments({ userId, ...since }),
+    WeightLog.countDocuments({ userId, ...since }),
+    HabitLog.countDocuments({ userId, completed: true, ...since }),
+    WaterLog.aggregate([{ $match: { userId: uid, ...since } }, { $group: { _id: null, ml: { $sum: '$amountMl' } } }]),
   ]);
   return {
     tasksCompleted,

@@ -57,6 +57,7 @@ const { targetOffer } = require('../lib/targetOffer');
 const { cycleView, cycleWait, cycleHint, cleanStarts, cycleLength, CYCLE } = require('../lib/cycle');
 const { markCoachDirty } = require('../lib/coachDirty');
 const B = require('../lib/bodyAnalysis');
+const { clampFrom, clampFilter, keepRows, windowFor } = require('../lib/analysisWindow');   // Fresh start: analysis never reads a day before the reset day
 const { waterPattern } = require('../lib/cycle');
 
 const router = express.Router();
@@ -67,12 +68,12 @@ const plain = (d) => (d.toObject ? d.toObject() : d);
 const todayOf = (req) => (req.query?.today || req.body?.today ? v.date(req.query?.today || req.body?.today, 'today') : todayUtc());
 
 async function context(uid, today) {
-  const [profile, history, sleepRows, mealRows, weights] = await Promise.all([
-    Profile.findOne({ userId: uid }).lean(),
-    buildHistory(uid, addDays(today, -34), today),
-    HealthLog.find({ userId: uid, type: 'sleep', date: { $gte: addDays(today, -60), $lte: today } }).select('date value').lean(),
-    FoodLog.find({ userId: uid, date: { $gte: addDays(today, -21), $lte: today }, mealType: { $in: ['breakfast', 'snacks'] } }).select('date mealType nutritionTotal').lean(),
-    weightPoints(uid, { date: { $gte: addDays(today, -60), $lte: today } }),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  const [history, sleepRows, mealRows, weights] = await Promise.all([
+    buildHistory(uid, clampFrom(profile, addDays(today, -34)), today),
+    HealthLog.find({ userId: uid, type: 'sleep', date: { $gte: clampFrom(profile, addDays(today, -60)), $lte: today } }).select('date value').lean(),
+    FoodLog.find({ userId: uid, date: { $gte: clampFrom(profile, addDays(today, -21)), $lte: today }, mealType: { $in: ['breakfast', 'snacks'] } }).select('date mealType nutritionTotal').lean(),
+    weightPoints(uid, clampFilter(profile, { date: { $gte: addDays(today, -60), $lte: today } })),
   ]);
   const target = dailyTarget(profile); const e = expectedEnergy(profile);
   const macros = resolveTargets(profile).macros;
@@ -152,9 +153,12 @@ async function roughKeptFor(uid) {
   const st = await CoachState.findOne({ userId: uid }).select('roughDates').lean();
   const dates = st?.roughDates || [];
   if (!dates.length) return [];
-  const sorted = [...dates].sort();
-  const { days } = await buildHistory(uid, sorted[0], sorted[sorted.length - 1]);
-  return G.roughKeptDates(dates, Object.fromEntries(days.map((d) => [d.date, d])));
+  const win = await windowFor(uid);
+  const kept = keepRows(win, dates, (d) => d);          // fresh start: a rough day before the reset day keeps nothing alive
+  if (!kept.length) return [];
+  const sorted = [...kept].sort();
+  const { days } = await buildHistory(uid, clampFrom(win, sorted[0]), sorted[sorted.length - 1]);
+  return G.roughKeptDates(kept, Object.fromEntries(days.map((d) => [d.date, d])));
 }
 
 // ---- 2. experiments
@@ -390,11 +394,13 @@ const dietBreakOn = (st, today) => !!(st.dietBreak && st.dietBreak.to && st.diet
 
 /** Strength trend, recovery pattern and waist readings for the weekly decision. Missing data just means "unknown", never a guess. */
 async function weeklyInputs(uid, today) {
+  const win = await windowFor(uid);
+  const at = (n) => ({ $gte: clampFrom(win, addDays(today, -n)), $lte: today });
   const [sessions, activity, readiness, waists] = await Promise.all([
-    BodyPlanSession.find({ userId: uid, date: { $gte: addDays(today, -63), $lte: today } }).select('date status phase exercises').limit(300).lean(),
-    ActivityLog.find({ userId: uid, date: { $gte: addDays(today, -63), $lte: today }, 'sets.0': { $exists: true } }).select('date activityName sets').limit(600).lean(),
-    Readiness.find({ userId: uid, date: { $gte: addDays(today, -14), $lte: today } }).select('date sleepHours energy soreness stress').lean(),
-    HealthLog.find({ userId: uid, type: { $in: ['waist', 'neck', 'hips'] }, date: { $gte: addDays(today, -70), $lte: today } }).select('date value type').sort({ date: 1 }).limit(120).lean(),
+    BodyPlanSession.find({ userId: uid, date: at(63) }).select('date status phase exercises').limit(300).lean(),
+    ActivityLog.find({ userId: uid, date: at(63), 'sets.0': { $exists: true } }).select('date activityName sets').limit(600).lean(),
+    Readiness.find({ userId: uid, date: at(14) }).select('date sleepHours energy soreness stress').lean(),
+    HealthLog.find({ userId: uid, type: { $in: ['waist', 'neck', 'hips'] }, date: at(70) }).select('date value type').sort({ date: 1 }).limit(120).lean(),
   ]);
   const measures = { waist: [], neck: [], hips: [] };
   for (const m of waists) if (measures[m.type]) measures[m.type].push({ date: m.date, value: Number(m.value) });
@@ -463,14 +469,14 @@ const withUserLock = (uid, fn) => withProcessLock(uid, () => withLease(lockStore
 
 /** The few cheap facts that can change this week's decision (lib/weeklyRefresh.js). Small queries only. */
 async function quickSignals(uid, today, strengthStatus = null) {
-  const [readiness, waists, weighDates, foodDates, sess, weightRows, prof] = await Promise.all([
-    Readiness.find({ userId: uid, date: { $gte: addDays(today, -14), $lte: today } }).select('date sleepHours energy soreness stress').lean(),
-    HealthLog.find({ userId: uid, type: 'waist', date: { $gt: addDays(today, -36), $lte: today } }).select('date').lean(),
-    WeightLog.distinct('date', { userId: uid, date: { $gt: addDays(today, -14), $lte: today } }),
-    FoodLog.distinct('date', { userId: uid, date: { $gt: addDays(today, -14), $lte: today } }),
-    BodyPlanSession.find({ userId: uid, date: { $gte: addDays(today, -14), $lte: today } }).select('date updatedAt').limit(60).lean(),
-    weightPoints(uid, { date: { $gt: addDays(today, -35), $lte: today } }),
-    Profile.findOne({ userId: uid }).lean(),
+  const prof = await Profile.findOne({ userId: uid }).lean();
+  const [readiness, waists, weighDates, foodDates, sess, weightRows] = await Promise.all([
+    Readiness.find({ userId: uid, date: { $gte: clampFrom(prof, addDays(today, -14)), $lte: today } }).select('date sleepHours energy soreness stress').lean(),
+    HealthLog.find(clampFilter(prof, { userId: uid, type: 'waist', date: { $gt: addDays(today, -36), $lte: today } })).select('date').lean(),
+    WeightLog.distinct('date', clampFilter(prof, { userId: uid, date: { $gt: addDays(today, -14), $lte: today } })),
+    FoodLog.distinct('date', clampFilter(prof, { userId: uid, date: { $gt: addDays(today, -14), $lte: today } })),
+    BodyPlanSession.find({ userId: uid, date: { $gte: clampFrom(prof, addDays(today, -14)), $lte: today } }).select('date updatedAt').limit(60).lean(),
+    weightPoints(uid, clampFilter(prof, { date: { $gt: addDays(today, -35), $lte: today } })),
   ]);
   const stamps = (sess || []).map((r) => (r.updatedAt ? new Date(r.updatedAt).toISOString() : r.date)).sort();
   // The daily engine's early warning: the weekly engine's own "too fast" test, so the weekly coach re-checks today instead of at the next review.
@@ -674,8 +680,8 @@ async function buildHub(uid, today, hour) {
     protein7Avg: protein7, proteinTarget: d.proteinTarget, phaseKey: adapt ? adapt.phase.key : '', deficitWeeks: st.weekly && st.weekly.deficitSince ? Math.floor(diffDays(st.weekly.deficitSince, today) / 7) : 0,
     dietBreakActive: dietBreakOn(st, today), recovery: x.recovery });
   const [foodRows, measureRows] = await Promise.all([
-    FoodLog.find({ userId: uid, date: { $gte: addDays(today, -13), $lte: today } }).select('date mealType nutritionTotal').limit(1500).lean(),
-    HealthLog.find({ userId: uid, type: { $in: ['waist', 'neck'] }, date: { $lte: today } }).select('date type').sort({ date: -1 }).limit(40).lean(),
+    FoodLog.find({ userId: uid, date: { $gte: clampFrom(d.profile, addDays(today, -13)), $lte: today } }).select('date mealType nutritionTotal').limit(1500).lean(),
+    HealthLog.find(clampFilter(d.profile, { userId: uid, type: { $in: ['waist', 'neck'] }, date: { $lte: today } })).select('date type').sort({ date: -1 }).limit(40).lean(),
   ]);
   const mealRows = foodRows.map((r) => ({ date: r.date, mealType: r.mealType, protein: Number(r.nutritionTotal && r.nutritionTotal.protein) || 0, calories: Number(r.nutritionTotal && r.nutritionTotal.calories) || 0 }));
   const eatenToday = mealRows.filter((r) => r.date === today);
@@ -839,7 +845,7 @@ const lastOf = (rows) => ([...(rows || [])].filter((r) => Number(r.value) > 0).s
 async function buildBody(uid, today) {
   const [d, x, st, food] = await Promise.all([
     loadDaily(uid, today), weeklyInputs(uid, today), getState(uid),
-    FoodLog.find({ userId: uid, date: { $gte: addDays(today, -13), $lte: today } }).select('date mealType nutritionTotal').limit(1500).lean(),
+    windowFor(uid).then((w) => FoodLog.find({ userId: uid, date: { $gte: clampFrom(w, addDays(today, -13)), $lte: today } }).select('date mealType nutritionTotal').limit(1500).lean()),
   ]);
   const profile = d.profile, e = expectedEnergy(profile);
   const decision = st.weekly && st.weekly.decision ? st.weekly.decision : null;

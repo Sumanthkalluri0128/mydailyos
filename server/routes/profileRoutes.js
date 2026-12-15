@@ -16,7 +16,8 @@ const { profileWithViews } = require('../lib/progressView');
 const { weightPoints } = require('../lib/weightData');
 const { loadProfileView } = require('../lib/profileLoad');
 const { addDays } = require('../lib/dates');
-const recentWeights = (uid) => weightPoints(uid, { date: { $gte: addDays(todayUtc(), -400) } });
+const { clampFilter } = require('../lib/analysisWindow');
+const recentWeights = (uid, profile) => weightPoints(uid, clampFilter(profile, { date: { $gte: addDays(todayUtc(), -400) } }));   // fresh start: no weigh-in before the reset day
 
 const router = express.Router();
 router.use(requireAuth);
@@ -93,7 +94,7 @@ router.patch('/', wrap(async (req, res) => {
   await markDailyDirty(CoachState, req.user.id);   // new goals / body numbers: today's daily decision is re-worked on the next look
   // In auto mode the saved calorie goal mirrors the plan, so exports and other readers never see a stale number.
   const saved = (await refreshStoredTarget(Profile, profile)) || profile;
-  res.json({ success: true, profile: profileWithViews(saved, await recentWeights(req.user.id)) });
+  res.json({ success: true, profile: profileWithViews(saved, await recentWeights(req.user.id, saved)) });
 }));
 
 module.exports = router;

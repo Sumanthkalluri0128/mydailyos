@@ -8,13 +8,15 @@ const { targetsFor } = require('./journeyData');
 const { eventExtraMap } = require('./eventExtra');
 const { dailyTarget, expectedEnergy, calorieFloorOf, resolveTargets } = require('./energy');
 const { addDays } = require('./dates');
+const { clampFrom, clampFilter } = require('./analysisWindow');
 
 async function loadCore(uid, today, { historyDays = 60 } = {}) {
-  const from = addDays(today, -(historyDays - 1));
-  const [profile, history, weightRows, sleepRows, strengthRows] = await Promise.all([
-    Profile.findOne({ userId: uid }).lean(),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  // Fresh start: nothing before the reset day is analysed (history rows, weigh-ins, sleep, strength days).
+  const from = clampFrom(profile, addDays(today, -(historyDays - 1)));
+  const [history, weightRows, sleepRows, strengthRows] = await Promise.all([
     buildHistory(uid, from, today),
-    weightPoints(uid),
+    weightPoints(uid, clampFilter(profile)),
     HealthLog.find({ userId: uid, type: 'sleep', date: { $gte: from, $lte: today } }).select('date value').lean(),
     ActivityLog.find({ userId: uid, date: { $gte: from, $lte: today }, 'sets.0': { $exists: true } }).select('date').lean(),
   ]);

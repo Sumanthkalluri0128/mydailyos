@@ -20,6 +20,9 @@ const schema = new mongoose.Schema(
     // What the food log and the weight trend say you really burn: { ratio (measured / formula), kcal, confidence, asOf, loggedDays, weighIns }.
     // Refreshed daily by lib/measuredMaintenance.js; energy.expectedEnergy blends it into maintenance. null = not enough data yet.
     measuredTdee: { type: mongoose.Schema.Types.Mixed, default: null },
+    // "Fresh start": the reset day (the client's `today`, YYYY-MM-DD). Logs before it stay in the database and in History/Export, but every
+    // analysis ignores them (lib/analysisWindow.js). '' = never reset.
+    analysisFrom: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
     // The day `age` was saved (YYYY-MM-DD). Age then advances by itself every year (energy.ageNow).
     ageSetAt: { type: String, default: '' },
     goals: {

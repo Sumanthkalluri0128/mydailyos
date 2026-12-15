@@ -37,7 +37,7 @@ export default function ConfirmHost() {
         </div>
 
         <h2 id="mydailyos-confirm-title">{dialog.title}</h2>
-        <p>{dialog.message}</p>
+        <p style={{ whiteSpace: "pre-line" }}>{dialog.message}</p>
 
         <div className="confirm-actions">
           <button

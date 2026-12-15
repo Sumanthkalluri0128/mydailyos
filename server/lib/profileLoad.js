@@ -10,7 +10,9 @@ const { todayUtc, addDays } = require('./dates');
 const { profileWithViews } = require('./progressView');
 const { weightPoints } = require('./weightData');
 
-const recentWeights = (uid) => weightPoints(uid, { date: { $gte: addDays(todayUtc(), -400) } });
+const { clampFilter } = require('./analysisWindow');
+// Fresh start: the weights behind the profile's progress views never include a weigh-in before the reset day.
+const recentWeights = (uid, profile) => weightPoints(uid, clampFilter(profile, { date: { $gte: addDays(todayUtc(), -400) } }));
 const validDay = (s) => (s && /^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? String(s) : null);
 
 /** `today` is the optional ?today=YYYY-MM-DD the caller sent; anything else falls back to the server's UTC day. */
@@ -25,7 +27,7 @@ async function loadProfileView(uid, today) {
   try { profile = (await refreshMeasuredTdee(uid, day)) || profile; profile = (await refreshStoredTarget(Profile, profile)) || profile; } catch (_) { /* the profile still loads */ }
   // Older profiles: start counting the age from today so it advances every year from now on (never guesses a past date).
   if (profile.age > 0 && !profile.ageSetAt) profile = (await Profile.findOneAndUpdate({ userId: uid }, { $set: { ageSetAt: todayUtc() } }, { new: true })) || profile;
-  return profileWithViews(profile, await recentWeights(uid));
+  return profileWithViews(profile, await recentWeights(uid, profile));
 }
 
 module.exports = { loadProfileView };

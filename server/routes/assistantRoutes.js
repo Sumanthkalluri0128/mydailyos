@@ -32,6 +32,7 @@ const PLACEHOLDER = /(quick add|eating out|restaurant|^\s*\d{1,2}(st|nd|rd|th)?\
 const nextMeal = (h) => (h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 18 ? 'snacks' : 'dinner');
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
+const { clampFilter } = require('../lib/analysisWindow');
 async function buildSnapshot(uid, today, hour) {
   const core = await loadCore(uid, today, { historyDays: 14 });
   const pcA = await loadPlanContext(uid, { today, profile: core.profile });
@@ -39,7 +40,7 @@ async function buildSnapshot(uid, today, hour) {
   const week = core.days.filter((d) => d.date > addDays(today, -7));
   const [journey, logs, habitCount, recentLogs] = await Promise.all([
     loadJourney(uid, today).catch(() => null),
-    FoodLog.find({ userId: uid, date: { $gt: addDays(today, -7), $lte: today } }).select('foodName nutritionTotal date').lean(),
+    FoodLog.find(clampFilter(core.profile, { userId: uid, date: { $gt: addDays(today, -7), $lte: today } })).select('foodName nutritionTotal date').lean(),
     Habit.countDocuments({ userId: uid, isActive: true }),
     FoodLog.find({ userId: uid, date: { $gt: addDays(today, -30), $lte: today } }).select('foodId date').lean(),
   ]);

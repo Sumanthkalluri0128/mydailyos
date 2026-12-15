@@ -9,6 +9,7 @@ const { detectPlateau } = require('./plateau');
 const { estimateWeight } = require('./weightEstimate');
 const { resolveTargets } = require('./energy');
 const { addDays, weekday, todayUtc } = require('./dates');
+const { clampFrom, clampFilter } = require('./analysisWindow');
 const { sendMail } = require('./mailer');
 const { renderWeeklyEmail } = require('./emailTemplate');
 const { unsubscribeUrl, appUrl } = require('./unsubscribe');
@@ -16,7 +17,8 @@ const { unsubscribeUrl, appUrl } = require('./unsubscribe');
 /** Everything the digest (and the weekly screens) need for the 7 days ending on `end`. */
 async function weeklyBundle(userId, end, profile) {
   const start = addDays(end, -6);
-  const { days } = await buildHistory(userId, addDays(start, -7), end);
+  // Fresh start: no day before the reset day. The two weeks are split by date below (a clamped window is shorter than 14 rows).
+  const { days } = await buildHistory(userId, clampFrom(profile, addDays(start, -7)), end);
   const T = resolveTargets(profile);
   const target = T.calories, macros = T.macros;
   const g = profile?.goals || {};
@@ -27,17 +29,18 @@ async function weeklyBundle(userId, end, profile) {
     exerciseMinutesTarget: g.exerciseMinutesTarget || null,
   };
   const scoreKeys = ['calories', 'protein', 'water', ...(goals.exerciseMinutesTarget ? ['exercise'] : [])];
-  const summary = buildWeeklySummary({ current: days.slice(7), previous: days.slice(0, 7), goals });
-  const nutrients = weeklyNutrients(days.slice(7), macros, T.limits);
+  const current = days.filter((d) => d.date >= start), previous = days.filter((d) => d.date < start);
+  const summary = buildWeeklySummary({ current, previous, goals });
+  const nutrients = weeklyNutrients(current, macros, T.limits);
   return { summary, nutrients, macros, target, scoreKeys };
 }
 
 async function plateauFor(userId, today, profile, target) {
-  const weights = await weightPoints(userId, { date: { $gte: addDays(today, -30), $lte: today } });
+  const weights = await weightPoints(userId, clampFilter(profile, { date: { $gte: addDays(today, -30), $lte: today } }));
   // What the food log implies since the last weigh-in (analysis only; the slope and the charts still use real weigh-ins).
   let estimate = null;
   try {
-    const { days } = await buildHistory(userId, addDays(today, -34), today);
+    const { days } = await buildHistory(userId, clampFrom(profile, addDays(today, -34)), today);
     estimate = estimateWeight({ days, weights: weights.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })), profile, today });
   } catch (e) { estimate = null; }
   return detectPlateau({ weights, profile: profile || {}, today, target, estimate });

@@ -1,6 +1,5 @@
 // Loads what the one-goal / one-focus / one-level / one-shelf screen needs and builds it with lib/simpleGoals.js.
 const Profile = require('../models/Profile');
-const { weightPoints } = require('./weightData');
 const FoodLog = require('../models/FoodLog');
 const HealthLog = require('../models/HealthLog');
 const ActivityLog = require('../models/ActivityLog');
@@ -16,19 +15,21 @@ const { computeStreaks } = require('./streaks');
 const { addDays, diffDays } = require('./dates');
 const S = require('./simpleGoals');
 const { goalRange } = require('./coachG');
+const { clampFrom, clampFilter, weightsFor, foodDatesFor } = require('./analysisWindow');
 
 async function loadSimple(uid, today) {
-  const [profile, totals, weightRows, foodDates, tape, sleepRows, strengthRows] = await Promise.all([
-    Profile.findOne({ userId: uid }).lean(),
-    lifetimeTotals(uid),
-    weightPoints(uid),
-    FoodLog.distinct('date', { userId: uid }),
-    HealthLog.find({ userId: uid, type: 'waist' }).sort({ date: 1, createdAt: 1 }).select('date value').lean(),
-    HealthLog.find({ userId: uid, type: 'sleep', date: { $gte: addDays(today, -13), $lte: today } }).select('date value').lean(),
-    ActivityLog.find({ userId: uid, date: { $gte: addDays(today, -400), $lte: today }, 'sets.0': { $exists: true } }).select('date').lean(),
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  const [totals, weightRows, foodDates, tape, sleepRows, strengthRows] = await Promise.all([
+    lifetimeTotals(uid, profile),
+    weightsFor(uid, profile),
+    foodDatesFor(uid, profile),
+    HealthLog.find(clampFilter(profile, { userId: uid, type: 'waist' })).sort({ date: 1, createdAt: 1 }).select('date value').lean(),
+    HealthLog.find({ userId: uid, type: 'sleep', date: { $gte: clampFrom(profile, addDays(today, -13)), $lte: today } }).select('date value').lean(),
+    ActivityLog.find({ userId: uid, date: { $gte: clampFrom(profile, addDays(today, -400)), $lte: today }, 'sets.0': { $exists: true } }).select('date').lean(),
   ]);
   const p = profile || {};
-  const { days } = await buildHistory(uid, addDays(today, -799), today);
+  // Fresh start: XP, level, streaks, outcomes and badges are computed only from rows on or after the reset day.
+  const { days } = await buildHistory(uid, clampFrom(profile, addDays(today, -799)), today);
   const targets = targetsFor(p);
   targets.extraByDate = await eventExtraMap(uid, days.map((d) => d.date), p);
   const energy = expectedEnergy(p);
@@ -72,7 +73,7 @@ async function loadSimple(uid, today) {
   };
   let shelves = S.buildShelves(inputs);
   // Remember when each badge was first earned (first run records existing badges with an old date so only new ones count as "last earned").
-  const firstRun = !p.journey?.earnedAt || !Object.keys(p.journey.earnedAt).length;
+  const firstRun = !p.analysisFrom && (!p.journey?.earnedAt || !Object.keys(p.journey.earnedAt).length);   // after a Fresh start every badge on the shelf was earned after it
   const earnedAt = { ...(p.journey?.earnedAt || {}) }; let changed = false;
   for (const b of shelves.shelves.flatMap((s) => s.badges)) if (b.earned && !earnedAt[b.id]) { earnedAt[b.id] = firstRun ? '2000-01-01' : today; changed = true; }
   if (changed) { inputs.earnedAt = earnedAt; shelves = S.buildShelves(inputs); }

@@ -19,9 +19,11 @@ const S = require('../lib/shareLink');
 
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 async function weeklyStats(uid, to) {
-  const from = addDays(to, -6); const range = { $gte: from, $lte: to };
+  const from = addDays(to, -6);
+  const win = await require('../lib/analysisWindow').windowFor(uid);   // fresh start: the shared week and streak count only from the reset day
+  const range = require('../lib/analysisWindow').clampRange(win, { $gte: from, $lte: to });
   const [allFoodDates, food, acts, water, weights, steps] = await Promise.all([
-    FoodLog.distinct('date', { userId: uid }),
+    require('../lib/analysisWindow').foodDatesFor(uid, win),
     FoodLog.find({ userId: uid, date: range }).select('date nutritionTotal.calories').lean(),
     ActivityLog.find({ userId: uid, date: range }).select('date durationMinutes').lean(),
     WaterLog.find({ userId: uid, date: range }).select('date amountMl').lean(),

@@ -17,6 +17,8 @@ const schema = new mongoose.Schema(
     done: { type: Boolean, default: false },
     doneAt: { type: String, default: '' },
     note: { type: String, default: '', maxlength: 300 },
+    // Set by "Fresh start": the goal is kept (and exported) but no list, journey or progress query shows it any more.
+    archivedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

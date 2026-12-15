@@ -13,6 +13,7 @@ const { summarize, overviewOf, MODES } = require('../lib/liftSummary');
 const { mergeLiftSources } = require('../lib/liftSources');
 const { addDays, todayUtc } = require('../lib/dates');
 const { canonicalLiftId, idsFor } = require('../lib/liftIds');
+const { clampRange, windowFor } = require('../lib/analysisWindow');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -68,8 +69,8 @@ router.post('/', wrap(async (req, res) => {
 router.get('/summary', wrap(async (req, res) => {
   const days = Math.round(v.number(req.query.days, 'days', { min: 7, max: 730, required: false, def: 180 }));
   const today = req.query.date ? v.date(req.query.date) : todayUtc();
-  const range = { $gte: addDays(today, -days), $lte: today };
   const userId = req.user.id;
+  const range = clampRange(await windowFor(userId), { $gte: addDays(today, -days), $lte: today });   // analysis only: fresh start ignores older lifts here (the lifts list and History still show them)
   // every place a lift can be logged: finished workouts, Smart-program sessions, and exercises added on their own (Gym log / Exercise logger)
   const [lifts, sessions, logs] = await Promise.all([
     LiftEntry.find({ userId, date: range }).select('exerciseId name cat muscles mode hands date sets volumeKg').sort({ date: -1 }).limit(4000).lean(),
