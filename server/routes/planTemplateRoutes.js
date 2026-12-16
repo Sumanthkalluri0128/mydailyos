@@ -1,7 +1,7 @@
 // Week templates: save a planned week ("My cutting week") and load it onto any week later.
 //   GET    /api/meal-plans/templates
 //   POST   /api/meal-plans/templates            { name, from, days? }       save the planned (not yet eaten) meals of 7 days; the same name replaces
-//   POST   /api/meal-plans/templates/:id/apply  { from, today, replace? }   load it; meals that already hold food are kept unless replace:true
+//   POST   /api/meal-plans/templates/:id/apply  { from, today, replace? }   load it; meals that already hold food are kept unless replace:true (eaten and locked meals are kept even then)
 //   PATCH  /api/meal-plans/templates/:id        { name }
 //   DELETE /api/meal-plans/templates/:id
 // A template is checked against the person's CURRENT exclusions every time it is loaded: a food they now keep out is skipped and reported.
@@ -16,7 +16,7 @@ const { addDays, diffDays, todayUtc } = require('../lib/dates');
 const { loadPlanContext } = require('../lib/planContext');
 const { findViolations } = require('../lib/foodSafety');
 const { adoptFood } = require('../lib/healthyDiet');
-const { itemsFromRows, rowsFromTemplate } = require('../lib/planTemplate');
+const { itemsFromRows, rowsFromTemplate, slotsForApply } = require('../lib/planTemplate');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -72,12 +72,10 @@ router.post('/:id/apply', wrap(async (req, res) => {
   const replace = req.body?.replace === true;
   const pc = await loadPlanContext(uid, {});
   const dates = [...new Set(t.items.map((i) => addDays(from, i.offset)))].filter((d) => d >= today);
-  const existing = await MealPlan.find({ userId: uid, date: { $in: dates } }).select('date mealType logged').lean();
-  const taken = new Set(existing.map((e) => `${e.date}|${e.mealType}`));
-  if (replace) {
-    await MealPlan.deleteMany({ userId: uid, date: { $in: dates }, logged: false, locked: { $ne: true } });
-    for (const e of existing.filter((x) => !x.logged)) taken.delete(`${e.date}|${e.mealType}`);
-  }
+  const existing = await MealPlan.find({ userId: uid, date: { $in: dates } }).select('date mealType logged locked').lean();
+  // replace:true frees only slots with nothing eaten or locked in them; those keep their meal and get no row beside it.
+  const { taken, deleteIds } = slotsForApply(existing, { replace });
+  if (deleteIds.length) await MealPlan.deleteMany({ userId: uid, _id: { $in: deleteIds }, logged: false, locked: { $ne: true } });
   const planned = rowsFromTemplate(t.items, { from, today, taken, excluder: pc.excluder, replace: false });
   const skipped = [...planned.skipped];
   const foodIds = [...new Set(planned.rows.map((i) => String(i.foodId)))];

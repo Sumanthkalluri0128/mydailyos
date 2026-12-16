@@ -78,7 +78,7 @@ const wayBlocks = (sid, way, s) => {
  * The 7 days of this week as fixed-plan days. Only the day's own `blocks` differ per way (gym / home / quick): `ways` holds each one.
  * @param program  plan.training.program from GET /api/body-plan (already adapted)
  */
-export function programToDays(program, { weightKg = 70, adapt = null } = {}) {
+export function programToDays(program, { weightKg = null, adapt = null } = {}) {
   const sessions = new Map((program.sessions || []).map((s) => [s.id, s]));
   const homeOnly = program.place === "home";
   const used = new Set();
@@ -140,7 +140,7 @@ export function variantDay(day, way) {
   const used = day.ways[way] ? way : "gym";
   const minutes = String(w.minutes);
   const v = { ...day, blocks: w.blocks, minutes, way: used };
-  v.kcal = Math.round(day.kcal * (w.minutes / Math.max(1, num(day.ways.gym.minutes, w.minutes))));
+  v.kcal = day.kcal == null ? null : Math.round(day.kcal * (w.minutes / Math.max(1, num(day.ways.gym.minutes, w.minutes))));
   return v;
 }
 

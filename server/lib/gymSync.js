@@ -1,6 +1,7 @@
 // Turns Gym log entries (sets x reps x weight, kept on the device) into ActivityLog rows, so the day's calories burned and exercise
 // minutes show up on the Exercise page and the Home dashboard. Pure: no database. The device computes minutes and kcal with the same
 // maths it shows in the Gym log (utils/gymMath), so the number on the Gym screen and on Home are the same number.
+const { isValidWeightKg } = require('./weightRange');
 const MAX_ENTRIES = 100;
 const MAX_REMOVE = 300;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -38,7 +39,7 @@ function normalizeEntry(raw) {
     activityName: String(raw.name || 'Exercise').trim().slice(0, 120) || 'Exercise',
     category: String(raw.cat || '').trim().slice(0, 60) || 'Strength',
     catalogueName: activityNameFor({ unit, cat: raw.cat }),
-    durationMinutes: minutes, caloriesBurned: kcal, weightKg: clamp(num(raw.bodyKg), 0, 700),
+    durationMinutes: minutes, caloriesBurned: kcal, weightKg: isValidWeightKg(raw.bodyKg) ? Number(raw.bodyKg) : 0,
     // Rep sets feed personal records and volume. Holds and cardio minutes are not reps x weight, so they stay out of those maths.
     sets: unit === 'reps' ? sets.map((s) => ({ reps: Math.max(1, Math.min(1000, Math.round(s.reps))), weightKg: s.weightKg })) : [],
     notes: [unit === 'reps' ? '' : setsNote(unit, sets), String(raw.note || '').trim().slice(0, 200)].filter(Boolean).join(' · ') || 'Gym log',

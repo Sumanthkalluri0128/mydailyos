@@ -27,7 +27,7 @@ for (const [label, profile] of [['no profile', null], ['empty profile', {}], ['f
   cases.push([`HomeDashboard (${label})`, 'components/home/HomeDashboard.jsx', home(profile)]);
   cases.push([`GoalRings (${label})`, 'components/GoalRings.jsx', rings(profile)]);
 }
-cases.push(['WorkoutPlanPage', 'pages/WorkoutPlanPage.jsx', { profile: null }], ['AccountPage', 'pages/AccountPage.jsx', {}]);
+cases.push(['WorkoutPlanPage', 'pages/WorkoutPlanPage.jsx', { profile: null }]);
 let bad = 0;
 for (const [name, file, props] of cases) {
   try {

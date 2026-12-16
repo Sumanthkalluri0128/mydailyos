@@ -49,6 +49,32 @@ function cleanItem(body, { partial = false } = {}) {
   return out;
 }
 
+/**
+ * The "same workout" rule, in one place: same day + same kind + same title (as cleaned by cleanItem). Copy-week and transfer use the same
+ * key. Minutes, exercises and note do not make a workout different, and an existing workout is never changed by being added again.
+ */
+const planKey = (i) => `${i.date}|${i.kind}|${i.title}`;
+
+/**
+ * Of the workouts about to be created, which are really new. `existing`: what the person already has on those days [{date, kind, title}].
+ * `items` are skipped when the person already has the same workout (planKey), and also when an earlier item of this same list has it (a
+ * pattern that names the same workout twice on one day makes one). `replayed(item)` is true when this exact item was made by an earlier try
+ * of the same request (same clientId); that check comes first, so an item the person has since edited or moved is not made again.
+ * Returns { fresh, alreadyThere }; the input is not changed.
+ */
+function newOnly(items, existing, replayed) {
+  const taken = new Set((existing || []).map(planKey));
+  const fresh = [];
+  for (const it of items) {
+    if (replayed && replayed(it)) continue;
+    const key = planKey(it);
+    if (taken.has(key)) continue;
+    taken.add(key);
+    fresh.push(it);
+  }
+  return { fresh, alreadyThere: items.length - fresh.length };
+}
+
 /** Monday of the week a date falls in. */
 function mondayOf(date) {
   const dow = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;     // Monday = 0
@@ -115,4 +141,4 @@ function matchItems(items, logs) {
   return matched;
 }
 
-module.exports = { KINDS, KIND_CATEGORIES, COVER, MIN_UNPLANNED, MAX_ITEMS_PER_PERSON, MAX_WEEKS, DAY_NAMES, LABEL, cleanItem, cleanExercise, mondayOf, expandPattern, matchItems };
+module.exports = { KINDS, KIND_CATEGORIES, COVER, MIN_UNPLANNED, MAX_ITEMS_PER_PERSON, MAX_WEEKS, DAY_NAMES, LABEL, cleanItem, cleanExercise, planKey, newOnly, mondayOf, expandPattern, matchItems };

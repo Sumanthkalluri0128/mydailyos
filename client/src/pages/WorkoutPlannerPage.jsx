@@ -6,7 +6,7 @@ import { notify } from "../utils/notify";
 import { confirmAction } from "../utils/confirm";
 import PlanExercisePicker from "../components/workout/PlanExercisePicker";
 import { getLocalDate } from "../utils/date";
-import { KINDS, WEEKDAYS, addDays, dayState, exercisesToText, itemState, itemsOn, kindMeta, monthGrid, mondayOf, parseExercises, patternFromRows, shiftMonth, weekDays, weekTotals } from "../utils/workoutPlanView";
+import { KINDS, WEEKDAYS, addDays, dayState, exercisesToText, itemState, itemsOn, kindMeta, monthGrid, mondayOf, parseExercises, patternFromRows, shiftMonth, weekDays, weekTotals, addedMessage, plannedMessage, wasAlready } from "../utils/workoutPlanView";
 import "./gymlog.css";
 import "./workoutPlanner.css";
 import { usePersistedChoice } from "../utils/persistedChoice";
@@ -52,7 +52,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
       const r = await apiFetch(path, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, today }) } : {}) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message || "That did not work");
-      if (okMsg) notify(typeof okMsg === "function" ? okMsg(j) : okMsg, "success");
+      if (okMsg) notify(typeof okMsg === "function" ? okMsg(j) : okMsg, wasAlready(j) ? "info" : "success");   // "already in your plan" is a calm notice, not a success or an error
       await load();
       return j;
     } catch (e) { notify(e.message || "That did not work", "error"); return null; }
@@ -62,7 +62,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
   const saveForm = async () => {
     const f = form;
     const fields = { kind: f.kind, title: f.title, minutes: Number(f.minutes) || 0, exercises: parseExercises(f.exercises), note: f.note };
-    const j = f.id ? await send("PATCH", `/api/workout-plan/${f.id}`, fields, "Workout updated") : await send("POST", "/api/workout-plan", { ...fields, date: f.date }, "Workout planned");
+    const j = f.id ? await send("PATCH", `/api/workout-plan/${f.id}`, fields, "Workout updated") : await send("POST", "/api/workout-plan", { ...fields, date: f.date }, addedMessage);
     if (j) setForm(null);
   };
   const setStatus = (it, status) => send("PATCH", `/api/workout-plan/${it._id}`, { status });
@@ -72,7 +72,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
   const planAhead = async () => {
     const pattern = patternFromRows(rows);
     if (!pattern.length) { notify("Pick a workout for at least one weekday", "error"); return; }
-    const j = await send("POST", "/api/workout-plan/repeat", { from: start, weeks, pattern }, (x) => `Planned ${x.created} workouts`);
+    const j = await send("POST", "/api/workout-plan/repeat", { from: start, weeks, pattern }, plannedMessage);
     if (j) setAhead(false);
   };
   const copyWeek = () => send("POST", "/api/workout-plan/copy-week", { fromStart: start, toStart: addDays(start, 7) }, (x) => (x.copied ? `Copied ${x.copied} workouts to next week${x.alreadyThere ? ` (${x.alreadyThere} already there)` : ""}` : x.alreadyThere ? "Next week already has these" : "Nothing to copy"));

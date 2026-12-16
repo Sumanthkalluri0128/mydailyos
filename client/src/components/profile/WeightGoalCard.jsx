@@ -1,5 +1,6 @@
 // The "Weight Goal" card of the profile page. Split out of ProfilePage.jsx; it gets everything it needs as props.
 import WeightReveal from "../WeightReveal";
+import { WEIGHT_MIN_KG, WEIGHT_MAX_KG } from "../../utils/weightRange";
 
 export function WeightGoalCard(props) {
   const { currentWeight, form, handleChange, targetWeight, weightDifference, weightDirection } = props;
@@ -29,8 +30,8 @@ export function WeightGoalCard(props) {
       <input
         type="number"
         name="targetWeightKg"
-        min="1"
-        max="500"
+        min={WEIGHT_MIN_KG}
+        max={WEIGHT_MAX_KG}
         step="0.1"
         value={form.targetWeightKg}
         onChange={handleChange}

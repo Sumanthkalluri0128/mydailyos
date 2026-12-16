@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { apiFetch } from "../config/api";
 import { API_URL } from "../config";
+import { postWeighIn } from "../utils/weighIn";
+import { saveWithWeighIn } from "../utils/profileSave";
+import { WEIGHT_MIN_KG, WEIGHT_MAX_KG } from "../utils/weightRange";
 
 // First-run screen: shows the details we already have (the name comes from the Google/Gmail account or sign-up)
 // as EDITABLE fields, so people confirm or change them instead of the app silently keeping them.
@@ -24,20 +27,18 @@ export default function OnboardingPage({ profile, onDone }) {
     setSaving(true);
     setError("");
     try {
-      const res = await apiFetch(`${API_URL}/api/profile`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          age: num(form.age),
-          sex: form.sex,
-          heightCm: num(form.heightCm),
-          currentWeightKg: num(form.currentWeightKg),
-          onboarded: true,
-        }),
+      const typed = String(form.currentWeightKg);
+      const data = await saveWithWeighIn({
+        weightKg: typed !== "" && typed !== String(profile?.currentWeightKg ?? "") ? Number(typed) : null,
+        postWeight: postWeighIn,
+        patch: { name: form.name.trim(), age: num(form.age), sex: form.sex, heightCm: num(form.heightCm), onboarded: true },
+        patchProfile: async (body) => {
+          const res = await apiFetch(`${API_URL}/api/profile`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          const json = await res.json();
+          if (!res.ok || !json.success) throw new Error(json.message || json.error || "Could not save");
+          return json;
+        },
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || data.error || "Could not save");
       onDone(data.profile);
     } catch (err) {
       setError(err.message || "Could not save. Please try again.");
@@ -73,7 +74,7 @@ export default function OnboardingPage({ profile, onDone }) {
             <input type="number" min="50" max="250" value={form.heightCm} onChange={set("heightCm")} />
           </label>
           <label>Weight (kg)
-            <input type="number" min="1" max="700" step="0.1" value={form.currentWeightKg} onChange={set("currentWeightKg")} />
+            <input type="number" min={WEIGHT_MIN_KG} max={WEIGHT_MAX_KG} step="0.1" value={form.currentWeightKg} onChange={set("currentWeightKg")} />
           </label>
         </div>
 

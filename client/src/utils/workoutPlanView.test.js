@@ -63,3 +63,24 @@ test("itemsOn: one day's items, rest days last", () => {
   assert.deepEqual(V.itemsOn(items, "a").map((i) => i.id), [2, 1]);
   assert.deepEqual(V.kindMeta("cardio"), { kind: "cardio", icon: "🏃", label: "Cardio" }); assert.equal(V.kindMeta("nope").kind, "custom");
 });
+
+// Same cases as phone src/utils/__tests__/workoutPlanMessages.test.ts: web and phone word the "already there" answers the same way.
+test("already in your plan: one calm message for an add and for a repeat", () => {
+  assert.equal(V.ALREADY_IN_PLAN, "Already in your plan");
+  assert.equal(V.addedMessage({ success: true, alreadyInPlan: true }), "Already in your plan");
+  assert.equal(V.addedMessage({ success: true, alreadyInPlan: false }), "Workout planned");
+  assert.equal(V.addedMessage({ success: true }), "Workout planned"); assert.equal(V.addedMessage(null), "Workout planned");
+  assert.equal(V.plannedMessage({ created: 12, alreadyThere: 0 }), "Planned 12 workouts");
+  assert.equal(V.plannedMessage({ created: 4, alreadyThere: 5 }), "Planned 4 workouts (5 already in your plan)");
+  assert.equal(V.plannedMessage({ created: 0, alreadyThere: 12 }), "Already in your plan");
+  assert.equal(V.plannedMessage({ created: 0, alreadyThere: 0 }), "Planned 0 workouts", "nothing to add at all (every day is over) keeps the old wording");
+  assert.equal(V.plannedMessage({}), "Planned 0 workouts"); assert.equal(V.plannedMessage(undefined), "Planned 0 workouts");
+});
+test("wasAlready: only the planner's own answers count, other results keep their success notice", () => {
+  assert.equal(V.wasAlready({ alreadyInPlan: true }), true);
+  assert.equal(V.wasAlready({ created: 0, alreadyThere: 3 }), true);
+  assert.equal(V.wasAlready({ created: 2, alreadyThere: 3 }), false);
+  assert.equal(V.wasAlready({ created: 0, alreadyThere: 0 }), false);
+  assert.equal(V.wasAlready({ copied: 0, alreadyThere: 3 }), false, "copy-week keeps its own message and tone");
+  assert.equal(V.wasAlready({ deleted: 2 }), false); assert.equal(V.wasAlready(null), false); assert.equal(V.wasAlready(undefined), false);
+});

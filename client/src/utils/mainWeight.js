@@ -2,10 +2,11 @@
 // App.jsx feeds this store whenever the main weight changes. The Gym log, Exercise and Workout plans READ it; none of them
 // has its own weight box any more, so a weight can never disagree between screens.
 import { useMemo, useSyncExternalStore } from "react";
+import { isValidWeightKg } from "./weightRange.js";
 
 let state = { points: [], profileKg: null };
 const listeners = new Set();
-const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 20 && n <= 400 ? n : null; };
+const num = (v) => (isValidWeightKg(v) ? Number(v) : null);
 
 /** logs: the main weight history ([{ date, weightKg, createdAt? }]); profileKg: profile.currentWeightKg. */
 export function setMainWeight({ logs, profileKg } = {}) {

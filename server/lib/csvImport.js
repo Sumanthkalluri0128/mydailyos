@@ -2,6 +2,7 @@
 // Nothing is saved from here: this module only DETECTS columns, converts rows, finds duplicates and builds a dry-run summary.
 // The person always sees the column mapping and a preview first. Export formats change, so detection is by column NAME synonyms
 // (and the person can correct any column); no app-specific format is assumed to be exact.
+const { isValidWeightKg, WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('./weightRange');
 const { norm } = require('./foodSafety');
 
 const key = (h) => String(h || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '');
@@ -90,7 +91,7 @@ function toKg(raw, header = '', unitCol = '') {
   if (n === null) return null;
   const ctx = `${header} ${unitCol} ${raw}`.toLowerCase();
   const kg = /\b(lbs?|pounds?)\b|lb\b/.test(ctx) ? n * LB_TO_KG : /\b(st|stone)\b/.test(ctx) ? n * ST_TO_KG : n;
-  return kg >= 20 && kg <= 400 ? Math.round(kg * 100) / 100 : null;
+  return isValidWeightKg(kg) ? Math.round(kg * 100) / 100 : null;
 }
 
 const dupKey = (date, meal, name, kcal) => `${date}|${meal}|${norm(name)}|${Math.round(kcal)}`;
@@ -139,7 +140,7 @@ function buildWeight(rows, mapping, { order = 'dmy', existing = [], headers = []
     const d = parseDate(r[mapping.date], order);
     if (!d.date) { problems.push({ line, message: `Could not read the date "${r[mapping.date]}".` }); return; }
     const kg = toKg(r[mapping.weight], h, mapping.unit !== undefined ? r[mapping.unit] : '');
-    if (kg === null) { problems.push({ line, message: `Weight "${r[mapping.weight]}" could not be used (expected 20 to 400 kg).` }); return; }
+    if (kg === null) { problems.push({ line, message: `Weight "${r[mapping.weight]}" could not be used (expected ${WEIGHT_MIN_KG} to ${WEIGHT_MAX_KG} kg).` }); return; }
     if (d.ambiguous) ambiguousDates += 1;
     const row = { line, date: d.date, weightKg: kg };
     const old = byDate.get(row.date);

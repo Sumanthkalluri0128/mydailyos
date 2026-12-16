@@ -11,6 +11,7 @@ import WeightReveal, { useWeightRevealed } from "../components/WeightReveal";
 import { WeightInsights } from "../components/CoachCards";
 import WeightScales from "../components/WeightScales";
 
+import { WEIGHT_MIN_KG, WEIGHT_MAX_KG, WEIGHT_RANGE_TEXT, isValidWeightKg } from "../utils/weightRange";
 const LAST_SCALE_KEY = "ff:lastWeightScale";
 const readLast = () => { try { return localStorage.getItem(LAST_SCALE_KEY) || ""; } catch { return ""; } };
 const writeLast = (v) => { try { localStorage.setItem(LAST_SCALE_KEY, v); } catch { /* private mode */ } };
@@ -96,10 +97,9 @@ function WeightPage({ onBack }) {
     const numericWeight = Number(weight);
 
     if (
-      !Number.isFinite(numericWeight) ||
-      numericWeight <= 0
+      !isValidWeightKg(numericWeight)
     ) {
-      notify("Please enter a valid weight.", "error");
+      notify(WEIGHT_RANGE_TEXT, "error");
       return;
     }
 
@@ -333,7 +333,7 @@ function WeightPage({ onBack }) {
         <div className="wt-log-head"><h2>Log today</h2><span className="wt-date">{today}</span></div>
         <div className="wt-stepper">
           <button type="button" onClick={() => nudge(-0.1)} aria-label="Down 0.1 kg">−</button>
-          <label><input type="number" inputMode="decimal" min="1" step="0.1" placeholder="0.0" value={weight} onChange={(e) => setWeight(e.target.value)} /><span>kg</span></label>
+          <label><input type="number" inputMode="decimal" min={WEIGHT_MIN_KG} max={WEIGHT_MAX_KG} step="0.1" placeholder="0.0" value={weight} onChange={(e) => setWeight(e.target.value)} /><span>kg</span></label>
           <button type="button" onClick={() => nudge(0.1)} aria-label="Up 0.1 kg">+</button>
         </div>
         {scales.length > 1 && (

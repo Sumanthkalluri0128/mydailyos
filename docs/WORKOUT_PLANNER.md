@@ -18,6 +18,12 @@ server under the person's account, so the web app and the phone show the same pl
 * **Planning never adds calories** and never creates an exercise-log entry, so nothing is counted twice.
 * Repeat: `POST /repeat {from, weeks 1..12, pattern:[{dow 1..7, kind, title, minutes}], clientId}`. Starts with the week of `from`; days before `from`/today
   are skipped; the same request twice adds nothing (ids are `seriesId:date:slot`). "Remove the rest of this repeat" deletes a series from a date on.
+* **No duplicates.** The same workout is one with the same day + kind + name (name cleaned the way it is saved). `POST /` and `POST /repeat` use the same
+  rule as copy-week and transfer: if the person already has it, nothing is added and the existing one is returned unchanged (done and skipped ones too):
+  `POST /` answers `200 { alreadyInPlan: true, message: "Already in your plan", item }`; `POST /repeat` answers `{ created, alreadyThere }` (`200` when
+  nothing was new). A `clientId` that was already used is checked first and returns its item with `alreadyInPlan: false` (an offline replay, not a notice),
+  even if that item was renamed or moved since. Web and phone show an info notice, not an error (`workoutPlanView` `addedMessage` / `plannedMessage`).
+  Not enforced by a database index (older plans may already hold doubles), so two requests at the very same instant could still both add.
 * Copy a week skips what is already there (same day + kind + name) and resets status. Moving remembers the original day ("moved from ...").
 * Limits: 93 days per request, 21 workouts per repeated week, 200 per repeat call, 3000 per person, 30 exercises per workout.
 * Private to the person; included in the account export (`workoutPlan`) and deleted with the account.

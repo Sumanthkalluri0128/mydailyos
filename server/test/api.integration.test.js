@@ -459,7 +459,9 @@ test('security: malformed input is rejected cleanly, headers present, login is r
 });
 
 test('steps count toward calories burned automatically; health logs validate; one steps value per day', { skip }, async () => {
-  await call('PATCH', '/api/profile', { token: ctx.alice, body: { currentWeightKg: 80 } });
+  // Alice has weigh-ins, so PATCH ignores a weight now; this test is about steps, so set the number it multiplies by directly.
+  const { userId } = (await call('GET', '/api/profile', { token: ctx.alice })).profile;
+  await require('../models/Profile').updateOne({ userId }, { $set: { currentWeightKg: 80 } });
   const d = plus(-3);
   assert.equal((await call('POST', '/api/health-logs', { token: ctx.alice, body: { type: 'steps', date: d, value: -1 } })).status, 400);
   assert.equal((await call('POST', '/api/health-logs', { token: ctx.alice, body: { type: 'nope', date: d, value: 5 } })).status, 400);

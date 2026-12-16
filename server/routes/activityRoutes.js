@@ -1,7 +1,8 @@
 const express = require('express');
+const { bodyKg, NEEDS_WEIGHT } = require('../lib/bodyWeight');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 const Activity = require('../models/Activity');
 const ActivityLog = require('../models/ActivityLog');
-const Profile = require('../models/Profile');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
 const { createOnce } = require('../lib/idempotent');
@@ -96,12 +97,13 @@ router.post('/logs', wrap(async (req, res) => {
   const activity = await Activity.findById(v.objectId(String(req.body?.activityId || ''), 'activityId')).select('name category met').lean();
   if (!activity) throw new HttpError(404, 'Activity not found');
 
-  let weight = v.number(req.body?.weightKg, 'weightKg', { min: 1, max: 700, required: false, def: 0 });
-  if (!weight) weight = Number((await Profile.findOne({ userId: req.user.id }).lean())?.currentWeightKg || 70);
+  let weight = v.number(req.body?.weightKg, 'weightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG, required: false, def: 0 });
+  if (!weight) weight = await bodyKg(req.user.id);
 
   // Optional manual calories (e.g. from a smartwatch). Blank/absent -> estimate from MET x weight x time.
   const manual = v.number(req.body?.caloriesBurned, 'caloriesBurned', { min: 0, max: 20000, required: false, def: undefined });
   const hasManual = manual !== undefined;
+  if (!weight && !hasManual) throw new HttpError(400, `${NEEDS_WEIGHT} Or type the calories yourself.`);
 
   const { doc, duplicate } = await createOnce(ActivityLog, req.user.id, clientId, {
     activityId: activity._id, date, activityName: activity.name, category: activity.category,
@@ -129,7 +131,7 @@ router.post('/import', body(s.object({ sessions: s.array(s.object({}, { passthro
     ? await ActivityLog.find({ userId: req.user.id, source: { $ne: 'healthconnect' }, date: { $gte: dates[0], $lte: dates[dates.length - 1] } }).select('date category durationMinutes').lean()
     : [];
   fresh.sort((x, y) => (y.durationMinutes - x.durationMinutes) || (x.startMs - y.startMs));
-  const weight = Number((await Profile.findOne({ userId: req.user.id }).lean())?.currentWeightKg || 70);
+  const weight = await bodyKg(req.user.id);
   const acts = await Activity.find({ name: { $in: [...new Set(fresh.map((f) => f.activityName))] } }).lean();
   const byName = new Map(acts.map((a) => [a.name, a]));
   // Your own entries cover the LONGEST matching watch session first, looking at the sessions already imported and the new ones together, so the result is the
@@ -147,6 +149,7 @@ router.post('/import', body(s.object({ sessions: s.array(s.object({}, { passthro
     const a = byName.get(f.activityName) || byName.get(FALLBACK);
     if (!a) { skipped.push({ clientId: f.clientId, reason: 'no-activity' }); continue; }
     if (skipFresh.has(f.clientId)) { skipped.push({ clientId: f.clientId, reason: 'logged-by-you' }); continue; }
+    if (!weight) { skipped.push({ clientId: f.clientId, reason: 'no-weight' }); continue; } // imported by a later sync, once a weight exists
     const { doc, duplicate } = await createOnce(ActivityLog, req.user.id, f.clientId, {
       activityId: a._id, date: f.date, activityName: a.name, category: a.category, durationMinutes: f.durationMinutes, weightKg: weight, met: a.met,
       caloriesBurned: estimateBurn(a.met, weight, f.durationMinutes), caloriesSource: 'estimated',
@@ -167,7 +170,7 @@ router.post('/gym-sync', body(s.object({
 })), wrap(async (req, res) => {
   const { entries, removeIds } = planSync(req.body);
   if (!entries.length && !removeIds.length) return res.json({ success: true, synced: [], removed: 0 });
-  const profileKg = Number((await Profile.findOne({ userId: req.user.id }).select('currentWeightKg').lean())?.currentWeightKg) || 70;
+  const profileKg = await bodyKg(req.user.id);   // 0 = not known: the calories here are the device's own
   const names = [...new Set(entries.map((e) => e.catalogueName))];
   const acts = await Activity.find({ name: { $in: names } }).lean();
   const byName = new Map(acts.map((a) => [a.name, a]));
@@ -199,7 +202,7 @@ router.patch('/logs/:id', wrap(async (req, res) => {
   const oldDate = log.date;
   if (req.body?.durationMinutes !== undefined) {
     log.durationMinutes = v.number(req.body.durationMinutes, 'durationMinutes', { min: 1, max: 1440 });
-    if (req.body.caloriesBurned === undefined) { log.caloriesBurned = estimateBurn(log.met, log.weightKg, log.durationMinutes); log.caloriesSource = 'estimated'; } // the number follows the minutes again
+    if (req.body.caloriesBurned === undefined && log.weightKg > 0) { log.caloriesBurned = estimateBurn(log.met, log.weightKg, log.durationMinutes); log.caloriesSource = 'estimated'; } // the number follows the minutes again
   }
   if (req.body?.caloriesBurned !== undefined) { log.caloriesBurned = v.number(req.body.caloriesBurned, 'caloriesBurned', { min: 0, max: 20000 }); log.caloriesSource = 'manual'; } // typed by the person: say so, and keep it
   if (req.body?.date !== undefined) {

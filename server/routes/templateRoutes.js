@@ -1,8 +1,9 @@
 // Workout templates: save a routine ("Push day") and log all of it in one tap.
 const express = require('express');
+const { bodyKg, NEEDS_WEIGHT } = require('../lib/bodyWeight');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 const Activity = require('../models/Activity');
 const ActivityLog = require('../models/ActivityLog');
-const Profile = require('../models/Profile');
 const WorkoutTemplate = require('../models/WorkoutTemplate');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
@@ -78,8 +79,9 @@ router.post('/:id/log', wrap(async (req, res) => {
     if (existing.length) return res.json({ success: true, logs: existing, duplicate: true });
   }
 
-  let weight = v.number(req.body.weightKg, 'weightKg', { min: 1, max: 500, required: false, def: 0 });
-  if (!weight) weight = Number((await Profile.findOne({ userId: req.user.id }).lean())?.currentWeightKg || 70);
+  let weight = v.number(req.body.weightKg, 'weightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG, required: false, def: 0 });
+  if (!weight) weight = await bodyKg(req.user.id);
+  if (!weight) throw new HttpError(400, NEEDS_WEIGHT);
 
   // Workout mode sends `results` (sets done per exercise, by position). Without it, the template is logged as planned.
   const results = Array.isArray(req.body.results) ? req.body.results : null;

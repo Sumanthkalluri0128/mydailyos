@@ -67,3 +67,34 @@ test('matchItems: several Gym log rows add up; a plan with no minutes needs 10 l
   assert.equal(P.matchItems([it('a', 'd1', 'strength', 0)], [log('d1', 'Strength', 10)]).size, 1);
   assert.equal(P.matchItems([it('a', 'd1', 'strength', 60)], [log('d1', 'Strength', 'abc'), log('d1', 'Strength', -5)]).size, 0);
 });
+
+// ---- the "same workout" rule: same day + kind + title (the same key copy-week and transfer use)
+const w = (date, kind, title) => ({ date, kind, title });
+test('planKey: day + kind + title decide; minutes, note and exercises do not', () => {
+  assert.equal(P.planKey(w('d1', 'strength', 'Push')), P.planKey({ ...w('d1', 'strength', 'Push'), minutes: 90, note: 'x', exercises: [{ name: 'a' }], status: 'done', seriesId: 's-1' }));
+  for (const other of [w('d2', 'strength', 'Push'), w('d1', 'cardio', 'Push'), w('d1', 'strength', 'Pull'), w('d1', 'strength', 'push')]) assert.notEqual(P.planKey(other), P.planKey(w('d1', 'strength', 'Push')));
+});
+test('newOnly: skips what the person already has, and repeats inside the list', () => {
+  const existing = [w('d1', 'strength', 'Push'), w('d2', 'rest', 'Rest day')];
+  const items = [w('d1', 'strength', 'Push'), w('d1', 'strength', 'Pull'), w('d1', 'strength', 'Pull'), w('d2', 'rest', 'Rest day'), w('d3', 'cardio', 'Run')];
+  const r = P.newOnly(items, existing);
+  assert.deepEqual(r.fresh.map(P.planKey), ['d1|strength|Pull', 'd3|cardio|Run']);
+  assert.equal(r.alreadyThere, 3);
+  assert.equal(items.length, 5, 'the input is not changed'); assert.equal(existing.length, 2);
+  assert.deepEqual(P.newOnly([], existing), { fresh: [], alreadyThere: 0 });
+  assert.equal(P.newOnly(items, null).fresh.length, 4, 'no existing list is fine');
+});
+test('newOnly: an item made by an earlier try of the same request is skipped first, even if it was edited since', () => {
+  const items = [{ ...w('d1', 'strength', 'Push'), slot: 0 }, { ...w('d2', 'cardio', 'Run'), slot: 1 }];
+  const replayed = (it) => it.slot === 0;                     // slot 0 was made before; the person renamed it to "Push edited" so the key no longer matches
+  const r = P.newOnly(items, [w('d1', 'strength', 'Push edited')], replayed);
+  assert.deepEqual(r.fresh.map((i) => i.slot), [1]); assert.equal(r.alreadyThere, 1);
+});
+test('overlapping patterns on real dates: the second only adds what the first lacks', () => {
+  const A = P.expandPattern({ pattern: [{ dow: 1, kind: 'strength', title: 'Push' }, { dow: 3, kind: 'strength', title: 'Pull' }], from: '2026-12-21', weeks: 2, today: '2026-12-16' });
+  const B = P.expandPattern({ pattern: [{ dow: 1, kind: 'strength', title: 'Push' }, { dow: 3, kind: 'strength', title: 'Pull' }, { dow: 5, kind: 'cardio', title: 'Run' }], from: '2026-12-21', weeks: 3, today: '2026-12-16' });
+  assert.equal(A.length, 4); assert.equal(B.length, 9);
+  const r = P.newOnly(B, A);
+  assert.equal(r.fresh.length, 5); assert.equal(r.alreadyThere, 4);
+  assert.deepEqual(P.newOnly(A, A), { fresh: [], alreadyThere: 4 }, 'the same pattern twice adds nothing');
+});

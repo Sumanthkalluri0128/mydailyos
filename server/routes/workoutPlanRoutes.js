@@ -50,32 +50,47 @@ router.get('/', wrap(async (req, res) => {
   res.json({ success: true, items: out, days });
 }));
 
+// Add one workout. Same clientId twice (an offline replay or a double tap that carries an id) = one item. Without a clientId, the same day + kind +
+// title as a workout the person already has returns that workout unchanged (done and skipped ones included) and says so: no error, no second row.
 router.post('/', wrap(async (req, res) => {
+  const uid = req.user.id;
   const date = v.date(req.body?.date, 'date');
   assertNotPast(date, todayOf(req.body?.today));
   const fields = P.cleanItem(req.body);
-  await guardCap(req.user.id, 1);
-  const { doc, duplicate } = await createOnce(WorkoutPlanItem, req.user.id, v.clientId(req.body?.clientId), { ...fields, date });
-  res.status(duplicate ? 200 : 201).json({ success: true, item: present(doc, false) });
+  const clientId = v.clientId(req.body?.clientId);
+  if (clientId) {                                                   // the same request again: the add the person already made, so no notice
+    const replay = await WorkoutPlanItem.findOne({ userId: uid, clientId });
+    if (replay) return res.status(200).json({ success: true, alreadyInPlan: false, item: present(replay, false) });
+  }
+  const same = await WorkoutPlanItem.findOne({ userId: uid, date, kind: fields.kind, title: fields.title }).sort({ createdAt: 1 });
+  if (same) return res.status(200).json({ success: true, alreadyInPlan: true, message: 'Already in your plan', item: present(same, false) });
+  await guardCap(uid, 1);
+  const { doc, duplicate } = await createOnce(WorkoutPlanItem, uid, clientId, { ...fields, date });
+  res.status(duplicate ? 200 : 201).json({ success: true, alreadyInPlan: false, item: present(doc, false) });
 }));
 
-// Repeat a week: [{dow 1..7, kind, title, minutes, exercises}] for 1..12 weeks from the week of `from`. The same request twice adds nothing twice.
+// Repeat a week: [{dow 1..7, kind, title, minutes, exercises}] for 1..12 weeks from the week of `from`. The same request twice adds nothing twice
+// (same clientId), and a workout the person already has on a day (same day + kind + title, whoever made it) is not added again: `alreadyThere`
+// counts those. Existing workouts are never changed, whatever their status.
 router.post('/repeat', wrap(async (req, res) => {
+  const uid = req.user.id;
   const from = v.date(req.body?.from, 'from');
   const today = todayOf(req.body?.today);
   const items = P.expandPattern({ pattern: req.body?.pattern, from, weeks: req.body?.weeks, today });
   const seriesId = v.clientId(req.body?.clientId) || `s-${Date.now().toString(36)}`;
-  await guardCap(req.user.id, items.length);
-  const have = new Set((await WorkoutPlanItem.find({ userId: req.user.id, seriesId }).select('clientId').lean()).map((x) => x.clientId));
+  const cidOf = (it) => `${seriesId}:${it.date}:${it.slot}`;
+  const dates = items.map((i) => i.date).sort();
+  const have = new Set((await WorkoutPlanItem.find({ userId: uid, seriesId }).select('clientId').lean()).map((x) => x.clientId));
+  const existing = items.length ? await WorkoutPlanItem.find({ userId: uid, date: { $gte: dates[0], $lte: dates[dates.length - 1] } }).select('date kind title').lean() : [];
+  const { fresh } = P.newOnly(items, existing, (it) => have.has(cidOf(it)));
+  if (fresh.length) await guardCap(uid, fresh.length);              // only what would really be added counts towards the cap
   let created = 0;
-  for (const it of items) {
-    const cid = `${seriesId}:${it.date}:${it.slot}`;
-    if (have.has(cid)) continue;
+  for (const it of fresh) {
     const { slot, ...fields } = it;
-    const { duplicate } = await createOnce(WorkoutPlanItem, req.user.id, cid, { ...fields, seriesId });
+    const { duplicate } = await createOnce(WorkoutPlanItem, uid, cidOf(it), { ...fields, seriesId });
     if (!duplicate) created += 1;
   }
-  res.status(created ? 201 : 200).json({ success: true, created, seriesId });
+  res.status(created ? 201 : 200).json({ success: true, created, alreadyThere: items.length - created, seriesId });
 }));
 
 // Copy one week's workouts onto another week. What is already there (same day + kind + title) is not added again.

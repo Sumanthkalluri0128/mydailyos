@@ -96,7 +96,7 @@ export default function SessionView({ day, st, setActive, swaps, sessions, week,
         <p className="wp-muted">{`Day ${day.n}: ${day.title}`}</p>
         <div className="wp-tiles3">
           <div><small>Duration</small><b>{mins}</b><em>min</em></div>
-          <div><small>Burned</small><b>{draft.kcal}</b><em>kcal est.</em></div>
+          <div><small>Burned</small><b>{draft.kcal ?? "…"}</b><em>{draft.kcal == null ? "add your weight" : "kcal est."}</em></div>
           <div><small>Exercises</small><b>{exDone}/{exList.length || 0}</b><em>{setsDone(draft)} sets</em></div>
         </div>
         <h3 className="wp-h">Muscles trained</h3>

@@ -79,3 +79,18 @@ export function weekTotals(items) {
 
 /** Items of one day, in the order shown (rest days last). */
 export const itemsOn = (items, date) => (items || []).filter((i) => i.date === date).sort((a, b) => (a.kind === 'rest') - (b.kind === 'rest'));
+
+/**
+ * What the planner says when a workout is already there. The server answers { alreadyInPlan } for one added workout and { created, alreadyThere }
+ * for a repeated week; nothing is created and nothing fails, so the message is calm (an info notice, not an error).
+ */
+export const ALREADY_IN_PLAN = 'Already in your plan';
+export const wasAlready = (j) => !!j && (j.alreadyInPlan === true || (j.created === 0 && Number(j.alreadyThere) > 0));
+/** After "Add to plan". */
+export const addedMessage = (j) => (wasAlready(j) ? ALREADY_IN_PLAN : 'Workout planned');
+/** After "Plan ahead" (repeat a week). Some may be new and some already there. */
+export function plannedMessage(j) {
+  const made = Number(j && j.created) || 0, there = Number(j && j.alreadyThere) || 0;
+  if (!made && there) return ALREADY_IN_PLAN;
+  return `Planned ${made} workouts${there ? ` (${there} already in your plan)` : ''}`;
+}

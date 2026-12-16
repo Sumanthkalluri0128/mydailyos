@@ -17,6 +17,9 @@ const { weightPoints } = require('../lib/weightData');
 const { loadProfileView } = require('../lib/profileLoad');
 const { addDays } = require('../lib/dates');
 const { clampFilter } = require('../lib/analysisWindow');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
+const { saveWeighIn, hasWeighIn } = require('../lib/weighIn');
+const { scalesOf } = require('../lib/weightData');
 const recentWeights = (uid, profile) => weightPoints(uid, clampFilter(profile, { date: { $gte: addDays(todayUtc(), -400) } }));   // fresh start: no weigh-in before the reset day
 
 const router = express.Router();
@@ -30,7 +33,7 @@ function parseUpdate(body = {}) {
   if (body.age !== undefined) set.age = v.nullableNumber(body.age, 'age', { min: 1, max: 120 });
   if (body.sex !== undefined) set.sex = v.oneOf(body.sex, 'sex', ['male', 'female', 'other', ''], '');
   if (body.heightCm !== undefined) set.heightCm = v.nullableNumber(body.heightCm, 'heightCm', { min: 50, max: 250 });
-  if (body.currentWeightKg !== undefined) set.currentWeightKg = v.nullableNumber(body.currentWeightKg, 'currentWeightKg', { min: 1, max: 700 });
+  if (body.currentWeightKg !== undefined) set.currentWeightKg = v.nullableNumber(body.currentWeightKg, 'currentWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
   if (body.activityLevel !== undefined) set.activityLevel = v.oneOf(body.activityLevel, 'activityLevel', ACTIVITY);
   if (body.activityMode !== undefined) set.activityMode = v.oneOf(body.activityMode, 'activityMode', ['auto', 'manual']);
   if (body.onboarded !== undefined) set.onboarded = v.bool(body.onboarded, 'onboarded');
@@ -47,7 +50,7 @@ function parseUpdate(body = {}) {
     if (g.bodyType !== undefined) set['goals.bodyType'] = v.oneOf(g.bodyType, 'bodyType', ['', 'lean', 'athletic', 'muscular', 'balanced'], '');
     if (g.coachAuto !== undefined) { set['goals.coachAuto'] = v.oneOf(g.coachAuto, 'coachAuto', ['off', 'safe'], 'safe'); set['goals.coachAutoChosen'] = true; } // the switch was touched: from now on it means what it says
     if (g.weeklyPaceKg !== undefined) set['goals.weeklyPaceKg'] = v.number(g.weeklyPaceKg, 'weeklyPaceKg', { min: 0.1, max: 1 });
-    if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', { min: 1, max: 700 });
+    if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
   }
   const u = body.units;
   if (u && typeof u === 'object') {
@@ -68,6 +71,13 @@ router.get('/', wrap(async (req, res) => {
 
 router.patch('/', wrap(async (req, res) => {
   const set = parseUpdate(req.body);
+  // Weight has one source of truth, the WeightLog. A weight sent here counts only as the FIRST one (no weigh-in yet), and then becomes today's
+  // weigh-in too. With any weigh-in it is ignored, so a form loaded earlier can never put an old weight back. An empty value never clears it.
+  let firstKg = 0;
+  if (set.currentWeightKg !== undefined) {
+    if (set.currentWeightKg !== null && !(await hasWeighIn(req.user.id))) firstKg = set.currentWeightKg;
+    else delete set.currentWeightKg;
+  }
   // Keep a short history of target changes (shown as one calm line and under Targets).
   const before = Object.keys(set).some((k) => k.startsWith('goals.')) ? await Profile.findOne({ userId: req.user.id }).select('goals').lean() : null;
   const history = before ? diffTargets(before.goals || {}, set, req.body?.today || todayUtc(), 'you asked for it') : [];
@@ -84,6 +94,7 @@ router.patch('/', wrap(async (req, res) => {
     } catch (_) { /* keep the number as typed */ }
   }
   if (set.age !== undefined) set.ageSetAt = todayUtc(); // the age advances by itself from the day it was saved
+  const firstDate = firstKg ? (req.body?.today ? v.date(req.body.today, 'today') : todayUtc()) : '';
   const update = { $set: set };
   if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };
   const profile = await Profile.findOneAndUpdate(
@@ -91,6 +102,10 @@ router.patch('/', wrap(async (req, res) => {
     update,
     { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
   );
+  if (firstKg) {
+    const cur = await scalesOf(req.user.id);
+    await saveWeighIn(req.user.id, { date: firstDate, weightKg: firstKg, scaleId: cur.referenceId }, cur);
+  }
   await markDailyDirty(CoachState, req.user.id);   // new goals / body numbers: today's daily decision is re-worked on the next look
   // In auto mode the saved calorie goal mirrors the plan, so exports and other readers never see a stale number.
   const saved = (await refreshStoredTarget(Profile, profile)) || profile;

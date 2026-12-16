@@ -1,6 +1,7 @@
 // Strength and training: progression, programs ("training arcs"), today's suggestion, guided sessions, quick workouts.
 // The rules live in lib/strength, lib/programs, lib/workoutSuggest and lib/guided; this file only reads and writes data.
 const express = require('express');
+const { bodyKg, NEEDS_WEIGHT } = require('../lib/bodyWeight');
 const Activity = require('../models/Activity');
 const ActivityLog = require('../models/ActivityLog');
 const HealthLog = require('../models/HealthLog');
@@ -24,8 +25,7 @@ const { reconcileHealthConnect } = require('../lib/hcReconcile');
 const router = express.Router();
 router.use(requireAuth);
 
-const profileOf = (userId) => Profile.findOne({ userId }).select('currentWeightKg goals').lean();
-const weightOf = (p) => Number(p?.currentWeightKg) || 70;
+const profileOf = (userId) => Profile.findOne({ userId }).select('goals').lean();
 const catalogueMap = async () => new Map((await Activity.find({ muscles: { $exists: true, $ne: [] } }).select('name muscles').lean()).map((a) => [a.name, a]));
 
 // Everything the strength screen needs in one call: power level, lifts, weekly muscle volume, deload hints.
@@ -200,7 +200,8 @@ router.post('/workout/log', wrap(async (req, res) => {
     if (!a) throw new HttpError(404, `Unknown exercise: ${String(e.activityName).slice(0, 60)}`);
     return { activityId: a._id, activityName: a.name, category: a.category, met: a.met, durationMinutes: e.durationMinutes, sets: e.sets };
   });
-  const weight = weightOf(await profileOf(req.user.id));
+  const weight = await bodyKg(req.user.id);
+  if (!weight) throw new HttpError(400, NEEDS_WEIGHT);
   const built = buildLogs({ userId: req.user.id, items, date, weightKg: weight, label: `Workout: ${name}`, clientId });
   const records = await recordsBroken(req.user.id, built.map((b) => ({ activityName: b.activityName, sets: b.sets })));
   const logs = await ActivityLog.insertMany(built);
@@ -227,7 +228,8 @@ router.post('/guided/log', wrap(async (req, res) => {
   }
   const a = await Activity.findOne({ name: G.ACTIVITY_NAME[kind] }).lean();
   if (!a) throw new HttpError(404, 'Activity not found');
-  const weight = weightOf(await profileOf(req.user.id));
+  const weight = await bodyKg(req.user.id);
+  if (!weight) throw new HttpError(400, NEEDS_WEIGHT);
   const log = await ActivityLog.create({
     userId: req.user.id, activityId: a._id, date, activityName: a.name, category: a.category, durationMinutes: minutes, weightKg: weight,
     met: a.met, caloriesBurned: estimateBurn(a.met, weight, minutes), notes: `Guided ${kind}`, clientId,

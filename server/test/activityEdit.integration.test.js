@@ -21,6 +21,7 @@ test.before(async () => {
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
   alice = (await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-edit@test.dev', password: 'password123' })).token;
+  await call(alice, 'PATCH', '/api/profile', { currentWeightKg: 70 });   // no default weight: a new account has none until it gives one
   bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-edit@test.dev', password: 'password123' })).token;
   const Activity = require('../models/Activity');
   await Activity.create({ name: 'Strength Training', category: 'Strength', met: 5 });

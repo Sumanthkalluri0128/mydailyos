@@ -65,7 +65,7 @@ async function logToExercise(rec, day, weightKg) {
   const j = await r.json().catch(() => ({}));
   const act = (j.activities || []).find((a) => a.name === name);
   if (!act) return { outcome: "rejected", reason: "The exercise type for this workout is missing on the server." };
-  const body = { date: rec.date, activityId: act._id, durationMinutes: Math.max(1, rec.minutes), weightKg, caloriesBurned: rec.kcal, notes: `${rec.title} (Workout Plans)`, clientId: `wp-${rec.id}` };
+  const body = { date: rec.date, activityId: act._id, durationMinutes: Math.max(1, rec.minutes), weightKg: weightKg || undefined, ...(rec.kcal != null ? { caloriesBurned: rec.kcal } : {}), notes: `${rec.title} (Workout Plans)`, clientId: `wp-${rec.id}` };
   const w = await apiFetch(`${API_URL}/api/activities/logs`, { method: "POST", body: JSON.stringify(body) });
   return w.ok ? { outcome: "ok" } : failure(w);
 }
@@ -117,7 +117,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
   const smartOn = smartFlag && !customPlan && smartUsable(smart.data, today) && st.source !== "classic";
   const body = smart.data && smart.data.plan && smart.data.plan.ready ? { chosen: smart.data.chosen, plan: smart.data.plan } : null;
   const mainKg = mainKgNow(useMainWeight());   // the weight from the main Weight page always wins; the plan's own copy is only a fallback
-  const weightKg = mainKg || (body && body.plan.body && body.plan.body.weightKg) || st.weightKg;
+  const weightKg = mainKg || (body && body.plan.body && body.plan.body.weightKg) || null;   // no guessed weight
   // Every finished workout, wherever it was done: this browser's own plus the ones the server has (phone, another browser). Today, the week strip, the streak
   // and the totals all read THIS list; before, they read only this browser's own, so a workout finished on the phone left "0" and "Start workout" here.
   const hiddenKey = `${Object.keys(st.liftDel || {}).join(",")}|${(st.pendingDeletes || []).map((d) => d.clientId).join(",")}`;
@@ -741,7 +741,7 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
             <h2>{PLAN.name} Plan</h2>
             <ul className="wp-goals">{PLAN.goals.map((g) => <li key={g}>✓ {g}</li>)}</ul>
             <div className="wp-chips on-dark">
-              <Chip tone="glass">{weightKg} kg</Chip>{profile && profile.heightCm ? <Chip tone="glass">{profile.heightCm} cm</Chip> : null}<Chip tone="glass">{PLAN.profile.steps} steps</Chip><Chip tone="glass">{nutritionRows(profile)[0][1]}</Chip>
+              <Chip tone="glass">{weightKg ? `${weightKg} kg` : "Add your weight"}</Chip>{profile && profile.heightCm ? <Chip tone="glass">{profile.heightCm} cm</Chip> : null}<Chip tone="glass">{PLAN.profile.steps} steps</Chip><Chip tone="glass">{nutritionRows(profile)[0][1]}</Chip>
             </div>
             <div className="wp-hero-cta">
               <Chip tone="ok">Week {plan.week} · {plan.phase.label}</Chip>
@@ -874,7 +874,7 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
       <div className="wp-stats">
         <div><small>Workouts</small><b>{sum.workouts}</b></div>
         <div><small>Total time</small><b>{sum.minutes}<span> min</span></b></div>
-        <div><small>Calories</small><b>~{sum.kcal.toLocaleString()}</b></div>
+        <div><small>Calories</small><b>{sum.kcal ? `~${sum.kcal.toLocaleString()}` : "–"}</b></div>
         <div><small>Lifted</small><b>{sum.volume.toLocaleString()}<span> kg</span></b></div>
       </div>
       {all.length > 0 && <HistoryProgress list={list} prev={prevList} everything={all} today={today} range={range} />}
@@ -887,7 +887,7 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
             <li key={s.id} className={open === s.id ? "open" : ""}>
               <button type="button" className="wp-hist-row" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
                 <span className="wp-ok" aria-hidden="true">✓</span>
-                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}{s.from === "server" && <span className="wp-badge-src" title="Saved on your account from another device or browser">synced</span>}</b><small>{s.minutes} min · ~{s.kcal} kcal{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
+                <span className="wp-item-t"><b>{prettyDate(s.date)} · {s.title}{s.from === "server" && <span className="wp-badge-src" title="Saved on your account from another device or browser">synced</span>}</b><small>{s.minutes} min{s.kcal != null ? ` · ~${s.kcal} kcal` : ""}{s.feel ? ` · ${FEEL_LABEL[s.feel] || s.feel}` : ""}</small></span>
                 <span className="wp-go" aria-hidden="true">{open === s.id ? "⌄" : "›"}</span>
               </button>
               {st.failed && st.failed[s.id] && (

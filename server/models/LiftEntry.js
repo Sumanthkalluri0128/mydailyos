@@ -4,6 +4,7 @@
 //   weightKg  what the person typed (the number every progression rule reads).   totalKg  what that moved in one rep, in all (worked out on the device).
 // Written for every finished workout whichever plan it came from (Smart, Classic or a personal plan). Private to the person: in export and deletion.
 const mongoose = require('mongoose');
+const { WEIGHT_MAX_KG } = require('../lib/weightRange');
 
 const setSchema = new mongoose.Schema({
   reps: { type: Number, min: 0, max: 1000, default: 0 },
@@ -27,7 +28,7 @@ const schema = new mongoose.Schema({
   mode: { type: String, enum: ['each', 'total', 'bw', 'assist', 'none'], default: 'total' },
   hands: { type: Number, min: 0, max: 2, default: 0 },
   timed: { type: Boolean, default: false },
-  bodyKg: { type: Number, min: 0, max: 500, default: 0 },
+  bodyKg: { type: Number, min: 0, max: WEIGHT_MAX_KG, default: 0 },
   sets: { type: [setSchema], default: [] },
   topKg: { type: Number, min: 0, max: 1000, default: 0 },         // heaviest typed weight of the day
   volumeKg: { type: Number, min: 0, default: 0 },                 // sum of totalKg x reps

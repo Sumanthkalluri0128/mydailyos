@@ -1,7 +1,7 @@
 import { notify } from "../utils/notify";
 import Buddy from "../motion/Buddy";
 import { apiFetch } from "../config/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config";
 import DataControls from "../components/DataControls";
 import CharacterSettings from "../components/CharacterSettings";
@@ -16,6 +16,30 @@ import { PersonalInfoCard } from "../components/profile/PersonalInfoCard";
 import { BodyProfileCard } from "../components/profile/BodyProfileCard";
 import { DailyGoalsCard } from "../components/profile/DailyGoalsCard";
 import { WeightGoalCard } from "../components/profile/WeightGoalCard";
+import { postWeighIn } from "../utils/weighIn";
+import { splitProfileSave, saveWithWeighIn } from "../utils/profileSave";
+
+// The PATCH shape of a form. Used twice: for the form as loaded and as saved, so only real changes are sent.
+function toBody(form) {
+  const num = (x) => (x === "" || x === null || x === undefined ? null : Number(x));
+  return {
+    name: form.name,
+    age: num(form.age),
+    sex: form.sex,
+    heightCm: num(form.heightCm),
+    currentWeightKg: num(form.currentWeightKg),
+    activityLevel: form.activityLevel,
+    goals: {
+      calorieMode: form.calorieMode,
+      weeklyPaceKg: Number(form.weeklyPaceKg) || 0.5,
+      ...(form.calorieMode === "manual" && Number(form.calorieTarget) >= 500 ? { calorieTarget: Number(form.calorieTarget) } : {}),
+      proteinTarget: num(form.proteinTarget),
+      waterTargetMl: Number(form.waterTargetMl),
+      stepsTarget: Number(form.stepsTarget),
+      targetWeightKg: num(form.targetWeightKg),
+    },
+  };
+}
 
 function ProfilePage({ onBack }) {
   const [form, setForm] = useState({
@@ -34,6 +58,8 @@ function ProfilePage({ onBack }) {
     stepsTarget: 10000,
     targetWeightKg: "",
   });
+  const loaded = useRef(null);          // the form as it was loaded (PATCH shape)
+  if (loaded.current === null) loaded.current = toBody(form);
 
   // The saved profile as the server holds it: activity mode, the 7-day activity reading, measured maintenance, your calorie floor.
   // The preview below must use them, or it shows a number the app is not actually using.
@@ -110,7 +136,7 @@ function ProfilePage({ onBack }) {
         const profile = data.profile;
         setLive({ activityMode: profile.activityMode, autoActivity: profile.autoActivity, measuredTdee: profile.measuredTdee, ageSetAt: profile.ageSetAt, calorieFloor: profile.goals?.calorieFloor });
 
-        setForm({
+        const next = {
           name: profile.name || "",
 
           age:
@@ -165,7 +191,9 @@ function ProfilePage({ onBack }) {
 
           // Read-only here (chosen on the Body plan page); only used for the link's wording. The save below never sends it.
           bodyType: profile.goals?.bodyType || "",
-        });
+        };
+        loaded.current = toBody(next);
+        setForm(next);
       }
     } catch (error) {
       console.error(
@@ -207,100 +235,31 @@ function ProfilePage({ onBack }) {
     try {
       setLoading(true);
 
-      const response = await apiFetch(
-        `${API_URL}/api/profile`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name: form.name,
+      // Only what was changed on this screen is sent; a changed weight is saved as today's weigh-in.
+      const after = toBody(form);
+      const { weightKg, patch } = splitProfileSave(loaded.current, after);
 
-            age:
-              form.age === ""
-                ? null
-                : Number(form.age),
+      await saveWithWeighIn({
+        weightKg,
+        patch,
+        postWeight: postWeighIn,
+        patchProfile: async (body) => {
+          const response = await apiFetch(`${API_URL}/api/profile`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          const data = await response.json();
+          if (!data.success) throw new Error(data.message || "Failed to save profile.");
+          return data;
+        },
+      });
+      loaded.current = after;
 
-            sex: form.sex,
+      notify("Profile saved successfully.", "success");
 
-            heightCm:
-              form.heightCm === ""
-                ? null
-                : Number(form.heightCm),
-
-            currentWeightKg:
-              form.currentWeightKg === ""
-                ? null
-                : Number(
-                    form.currentWeightKg
-                  ),
-
-            activityLevel:
-              form.activityLevel,
-
-            goals: {
-              calorieMode: form.calorieMode,
-
-              weeklyPaceKg: Number(form.weeklyPaceKg) || 0.5,
-
-              ...(form.calorieMode === "manual" && Number(form.calorieTarget) >= 500
-                ? { calorieTarget: Number(form.calorieTarget) }
-                : {}),
-
-              proteinTarget:
-                form.proteinTarget === "" || form.proteinTarget === null || form.proteinTarget === undefined
-                  ? null
-                  : Number(form.proteinTarget),
-
-              waterTargetMl:
-                Number(
-                  form.waterTargetMl
-                ),
-
-              stepsTarget:
-                Number(
-                  form.stepsTarget
-                ),
-
-              targetWeightKg:
-                form.targetWeightKg === ""
-                  ? null
-                  : Number(
-                      form.targetWeightKg
-                    ),
-            },
-          }),
-        }
-      );
-
-      const data =
-        await response.json();
-
-      if (data.success) {
-        notify(
-          "Profile saved successfully.",
-          "success"
-        );
-
-        // Return to Dashboard so the
-        // Dashboard reloads the latest Profile.
-        onBack();
-      } else {
-        notify(
-          data.message ||
-            "Failed to save profile."
-        , "error");
-      }
+      // Return to Dashboard so the
+      // Dashboard reloads the latest Profile.
+      onBack();
     } catch (error) {
-      console.error(
-        "Failed to save profile:",
-        error
-      );
-
-      notify(
-        "Could not connect to the backend."
-      , "error");
+      console.error("Failed to save profile:", error);
+      notify(error.message || "Could not connect to the backend.", "error");
     } finally {
       setLoading(false);
     }

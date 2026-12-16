@@ -2,6 +2,7 @@
 // The apps send a workout once it is finished (safe to send twice: one row per workout and exercise). The Smart program keeps using /api/body-plan/session
 // to adapt; this is the place to LOOK at your lifts over time, whichever plan they came from.
 const express = require('express');
+const { isValidWeightKg } = require('../lib/weightRange');
 const LiftEntry = require('../models/LiftEntry');
 const BodyPlanSession = require('../models/BodyPlanSession');
 const ActivityLog = require('../models/ActivityLog');
@@ -56,7 +57,7 @@ router.post('/', wrap(async (req, res) => {
   if (date > addDays(todayUtc(), 1)) throw new HttpError(400, 'A workout cannot be in the future');
   const sessionId = text(b.sessionId, 80).replace(/[^\w.:-]/g, '-');
   if (!sessionId) throw new HttpError(400, 'sessionId is required');
-  const ctx = { sessionId, date, planId: text(b.planId, 60), title: v.string(b.title, 'title', { max: 80 }), bodyKg: clamp(b.bodyKg, 0, 500) };
+  const ctx = { sessionId, date, planId: text(b.planId, 60), title: v.string(b.title, 'title', { max: 80 }), bodyKg: isValidWeightKg(b.bodyKg) ? Number(b.bodyKg) : 0 };
   const rows = (Array.isArray(b.exercises) ? b.exercises : []).slice(0, MAX_EXERCISES).map((e) => cleanExercise(e || {}, ctx)).filter(Boolean);
   if (!rows.length) return res.json({ success: true, saved: 0 });
   await LiftEntry.bulkWrite(rows.map((row) => ({

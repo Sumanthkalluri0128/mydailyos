@@ -25,6 +25,7 @@ test.before(async () => {
   await new Promise((r) => { server = createApp({ allowedOrigins: [] }).listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
   token = (await call('POST', '/api/auth/signup', { body: { name: 'Ov', email: 'ov@test.dev', password: 'password123' } })).token;
+  await call('PATCH', '/api/profile', { body: { currentWeightKg: 70 } });   // no default weight: a new account has none until it gives one
 });
 test.after(async () => { if (skip) return; await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await new Promise((r) => server.close(r)); await dbHelper.stop(); });
 

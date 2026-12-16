@@ -149,6 +149,10 @@ function ExercisePage({ onBack }) {
       notify("Calories burned must be a number (or leave it blank).", "error");
       return;
     }
+    if (calories === "" && !(Number(weight) || profileWeight)) {
+      notify("Add your weight on the Weight page, or type the calories yourself.", "error");
+      return;
+    }
 
     setLoading(true);
 
@@ -294,8 +298,8 @@ function ExercisePage({ onBack }) {
   })();
   const chosen = activities.find((a) => a._id === selectedActivity);
   const estimate =
-    chosen && Number(duration) > 0
-      ? estimateBurn(chosen.met, Number(weight) || profileWeight || 70, Number(duration))
+    chosen && Number(duration) > 0 && (Number(weight) || profileWeight) > 0
+      ? estimateBurn(chosen.met, Number(weight) || profileWeight, Number(duration))
       : 0;
 
   const byDay = history.reduce((m, log) => {
@@ -383,6 +387,7 @@ function ExercisePage({ onBack }) {
           <div className="form-group">
             <label>Weight</label>
             <p className="xl-muted" style={{ margin: 0 }}>{weight ? `${weight} kg` : "Not logged yet"} · taken from your Weight page (Home)</p>
+            {!weight && !profileWeight && <p className="xl-muted" role="status">Add your weight on the Weight page to get a calorie estimate, or type the calories yourself.</p>}
           </div>
 
 

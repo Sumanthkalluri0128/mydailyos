@@ -1,4 +1,5 @@
 // Goals & journey: the person's own short / long-term goals plus XP, daily quests, weekly missions and milestones.
+const { isValidWeightKg, WEIGHT_RANGE_TEXT } = require('../lib/weightRange');
 const express = require('express');
 const Goal = require('../models/Goal');
 const Profile = require('../models/Profile');
@@ -35,6 +36,12 @@ function parseGoal(body = {}, today, { partial = false } = {}) {
   return out;
 }
 
+/** A weight goal's start and target are body weights: the shared range applies to them too. */
+function checkWeightGoal(goal, changed) {
+  if (goal.metric !== 'weight') return;
+  for (const k of ['target', 'startValue']) if (changed[k] !== undefined && changed[k] !== null && !isValidWeightKg(changed[k])) throw new HttpError(400, WEIGHT_RANGE_TEXT);
+}
+
 // GET /api/goals/journey?today=YYYY-MM-DD — level, quests, missions, streak, weekly chapter, weight journey and my goals with live progress.
 router.get('/journey', wrap(async (req, res) => {
   const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
@@ -62,6 +69,7 @@ router.post('/', wrap(async (req, res) => {
   const today = req.body?.today ? v.date(req.body.today, 'today') : todayUtc();
   if ((await Goal.countDocuments({ userId: req.user.id, done: false, archivedAt: null })) >= 30) throw new HttpError(400, 'You can have up to 30 active goals — finish or delete one first');
   const data = parseGoal(req.body, today);
+  checkWeightGoal(data, data);
   if (data.deadline && data.deadline < data.startDate) throw new HttpError(400, 'The deadline must be after the start date');
   if (data.metric === 'weight' && !data.startValue) {
     const profile = await Profile.findOne({ userId: req.user.id }).select('currentWeightKg').lean();
@@ -78,6 +86,7 @@ router.patch('/:id', wrap(async (req, res) => {
   if (!goal) throw new HttpError(404, 'Goal not found');
   const data = parseGoal(req.body, today, { partial: true });
   Object.assign(goal, data);
+  checkWeightGoal(goal, data);
   if (data.done === true && !goal.doneAt) goal.doneAt = today;
   if (data.done === false) goal.doneAt = '';
   if (goal.deadline && goal.deadline < goal.startDate) throw new HttpError(400, 'The deadline must be after the start date');

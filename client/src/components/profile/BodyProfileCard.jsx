@@ -1,6 +1,8 @@
 // The "Body Profile" card of the profile page. Split out of ProfilePage.jsx; it gets everything it needs as props.
 
 
+import { WEIGHT_MIN_KG, WEIGHT_MAX_KG } from "../../utils/weightRange";
+
 export function BodyProfileCard(props) {
   const { form, handleChange } = props;
   return (
@@ -31,8 +33,8 @@ export function BodyProfileCard(props) {
       <input
         type="number"
         name="currentWeightKg"
-        min="1"
-        max="500"
+        min={WEIGHT_MIN_KG}
+        max={WEIGHT_MAX_KG}
         step="0.1"
         value={form.currentWeightKg}
         onChange={handleChange}

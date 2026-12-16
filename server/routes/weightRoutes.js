@@ -1,42 +1,22 @@
 const express = require('express');
 const WeightLog = require('../models/WeightLog');
 const Profile = require('../models/Profile');
-const { refreshStoredTarget } = require('../lib/profileEnergy');
-const CoachState = require('../models/CoachState');
-const { markCoachDirty, markDailyDirty } = require('../lib/coachDirty');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
-const { createOnce } = require('../lib/idempotent');
 const v = require('../lib/validate');
 const mongoose = require('mongoose');
 const { parseCursor, applyCursor, pageSize, finishPage } = require('../lib/paginate');
 const W = require('../lib/weightScales');
-const { scalesOf, latestWeightKg, relearn } = require('../lib/weightData');
+const { scalesOf, relearn } = require('../lib/weightData');
+const { pickScale, sidFilter, syncProfileWeight, saveWeighIn } = require('../lib/weighIn');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 
 const router = express.Router();
 router.use(requireAuth);
 
-// Analysis always reads calibrated weights (lib/weightData.js). Anything that changes a reading, a scale or an offset ends here:
-// the profile's current weight follows the newest calibrated weigh-in, the calorie plan and both coaches re-read.
-async function syncProfileWeight(userId) {
-  const latest = await latestWeightKg(userId);
-  const profile = await Profile.findOneAndUpdate({ userId }, { $set: { currentWeightKg: latest } }, { upsert: true, new: true });
-  await refreshStoredTarget(Profile, profile); // a new weight moves the calorie plan
-  await markCoachDirty(CoachState, userId);    // the weekly coach re-reads its signals (a fast trend is re-checked today, not next week)
-  await markDailyDirty(CoachState, userId);    // ... and today's daily decision is re-worked from the new trend
-}
-
 const saveScales = (uid, scales, referenceId) => Profile.updateOne({ userId: uid }, { $set: { weightScales: scales, referenceScaleId: referenceId } }, { upsert: true });
-const mainFilter = (id) => (id === W.MAIN_ID ? { $in: ['', W.MAIN_ID, null] } : id);
-const sidFilter = (id) => ({ scaleId: mainFilter(id) });
 const view = (log, scales) => W.calibrate([log.toObject ? log.toObject() : log], scales)[0];
 const scalePayload = (s) => ({ scales: s.scales, referenceId: s.referenceId });
-
-/** The scale a request means. Missing or unknown (deleted on another device while this write waited offline) = the reference scale. */
-function pickScale(raw, cur) {
-  const id = raw === undefined || raw === null ? '' : String(raw);
-  return cur.scales.some((s) => s.id === id) ? id : cur.referenceId;
-}
 
 // ---------------------------------------------------------------- scales
 router.get('/scales', wrap(async (req, res) => {
@@ -147,7 +127,7 @@ router.get('/date/:date', wrap(async (req, res) => {
 router.post('/', wrap(async (req, res) => {
   const uid = req.user.id;
   const date = v.date(req.body?.date);
-  const weightKg = Math.round(v.number(req.body?.weightKg, 'weightKg', { min: 1, max: 700 }) * 100) / 100;
+  const weightKg = Math.round(v.number(req.body?.weightKg, 'weightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG }) * 100) / 100;
   const notes = v.string(req.body?.notes, 'notes', { max: 300 });
   const clientId = v.clientId(req.body?.clientId);
   const cur = await scalesOf(uid);
@@ -158,23 +138,8 @@ router.post('/', wrap(async (req, res) => {
     if (replay) return res.json({ success: true, log: view(replay, cur.scales), duplicate: true, ...scalePayload(cur) });
   }
 
-  const existing = await WeightLog.find({ userId: uid, date, ...sidFilter(scaleId) }).sort({ createdAt: -1 });
-  let log;
-  let updated = false;
-  if (existing.length) {
-    log = existing[0];
-    log.weightKg = weightKg;
-    log.scaleId = scaleId;
-    if (req.body?.notes !== undefined) log.notes = notes;
-    if (clientId) log.clientId = clientId;
-    await log.save();
-    if (existing.length > 1) await WeightLog.deleteMany({ _id: { $in: existing.slice(1).map((x) => x._id) } });
-    updated = true;
-  } else {
-    ({ doc: log } = await createOnce(WeightLog, uid, clientId, { date, weightKg, notes, scaleId }));
-  }
-  const learned = await relearn(uid);
-  await syncProfileWeight(uid);
+  const notesGiven = req.body?.notes !== undefined ? notes : undefined;
+  const { log, updated, learned } = await saveWeighIn(uid, { date, weightKg, notes: notesGiven, scaleId, clientId }, cur);
   res.status(updated ? 200 : 201).json({ success: true, log: view(log, learned.scales), updated, ...scalePayload(learned) });
 }));
 
@@ -184,7 +149,7 @@ router.patch('/:id', wrap(async (req, res) => {
   const log = await WeightLog.findOne({ _id: v.objectId(req.params.id), userId: uid });
   if (!log) throw new HttpError(404, 'Weight log not found');
   const cur = await scalesOf(uid);
-  if (req.body?.weightKg !== undefined) log.weightKg = Math.round(v.number(req.body.weightKg, 'weightKg', { min: 1, max: 700 }) * 100) / 100;
+  if (req.body?.weightKg !== undefined) log.weightKg = Math.round(v.number(req.body.weightKg, 'weightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG }) * 100) / 100;
   if (req.body?.notes !== undefined) log.notes = v.string(req.body.notes, 'notes', { max: 300 });
   if (req.body?.scaleId !== undefined) {
     const sid = String(req.body.scaleId);

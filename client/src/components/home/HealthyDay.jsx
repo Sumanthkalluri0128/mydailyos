@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../config/api";
 import { getLocalDate } from "../../utils/date";
 import { notify } from "../../utils/notify";
+import { keptMealsNote } from "../../utils/plannedDay";
 
 const MEAL = { breakfast: ["🌅", "Breakfast"], lunch: ["☀️", "Lunch"], dinner: ["🌙", "Dinner"], snacks: ["🍎", "Snacks"] };
 const DIETS = [["v", "🥦 Veg"], ["e", "🥚 Egg"], ["n", "🍗 Non-veg"]];
@@ -32,7 +33,7 @@ export default function HealthyDay({ onClose, onPlan }) {
       const r = await apiFetch(`/api/plan/diet-day/apply?today=${today}`, { method: "POST", body: JSON.stringify({ date, diet, variant }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.message);
-      notify(`Healthy day added to your planner for ${off ? "tomorrow" : "today"}.`, "success");
+      notify(`Healthy day added to your planner for ${off ? "tomorrow" : "today"}${keptMealsNote(j.skippedMeals) ? `. ${keptMealsNote(j.skippedMeals)}` : ""}.`, "success");
       onClose(); onPlan?.();
     } catch (e) { notify(e.message || "Could not add the plan.", "error"); } finally { setBusy(false); }
   };

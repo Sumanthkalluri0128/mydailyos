@@ -18,6 +18,8 @@ const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const FILES = [
   ['exerciseFigure.js', 'utils/exerciseFigure.js', 'utils/exerciseFigure.ts', NOCHECK],
   ['energy.js', 'utils/energy.js', 'utils/energy.ts', NOCHECK + BANNER + '__TYPES__', BANNER, 'lib/energy.js'],
+  ['weightRange.js', 'utils/weightRange.js', 'utils/weightRange.ts', NOCHECK, '', 'lib/weightRange.js'],
+  ['profileSave.js', 'utils/profileSave.js', 'utils/profileSave.ts', NOCHECK],
   ['netActivity.js', 'utils/netActivity.js', 'utils/netActivity.ts', NOCHECK],
   ['training.js', 'utils/training.js', 'utils/training.js', ''],
   ['recordSync.js', 'utils/recordSync.js', 'utils/recordSync.ts', NOCHECK],
@@ -47,7 +49,7 @@ for (const [name, web, phone, top0, webTop = '', server = null] of FILES) {
   if (/\bfrom\s+['"](react|react-native)['"]|require\(['"](react|react-native)['"]\)/.test(src)) { console.log(`REFUSED  ${name} imports react: shared code must be framework-free`); bad += 1; continue; }
   const phoneSrc = src.replace(/(from\s+['"]\.\/[\w-]+)\.js(['"])/g, '$1$2');   // the phone's bundler wants './muscleMap', the web's tests './muscleMap.js'
   const targets = [[W, web, webTop, src], [M, phone, top, phoneSrc]];
-  if (server) targets.push([S, server, BANNER, toCommonJs(src)]);
+  if (server) targets.push([S, server, BANNER.replace('energy.js', name), toCommonJs(src)]);
   for (const [base, rel, prefix, text] of targets) {
     const target = path.join(base, rel); const want = prefix + text;
     const missing = staleSource(name, src, target);

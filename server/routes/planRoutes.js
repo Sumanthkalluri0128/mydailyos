@@ -1,6 +1,7 @@
 // The north-star plan and everything that hangs under it: trend weight + corridor, the fat-loss score, over-day help,
 // outcome badges, pattern insights, the what-if simulator, rewards, events, maintenance breaks and the safety layer.
 const express = require('express');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 const { eventExtraMap } = require('../lib/eventExtra');
 const crypto = require('crypto');
 const Profile = require('../models/Profile');
@@ -36,6 +37,7 @@ const { computeStreaks } = require('../lib/streaks');
 const { startBreak, endBreak, breakExpired } = require('../lib/planState');
 const CoachState = require('../models/CoachState');
 const { clampFrom, clampFilter, foodDatesFor } = require('../lib/analysisWindow');
+const { loadDaySlots, protectedMeals, placeDayRows } = require('../lib/dayClear');
 
 const { s, body } = require('../lib/schema');
 const router = express.Router();
@@ -102,7 +104,7 @@ function avgIntake(days, today) {
 router.put('/', wrap(async (req, res) => {
   const today = todayOf(req); const uid = req.user.id;
   const profile = await ensureProfile(uid);
-  const targetKg = v.number(req.body?.targetKg, 'targetKg', { min: 20, max: 400 });
+  const targetKg = v.number(req.body?.targetKg, 'targetKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
   const byDate = req.body?.byDate ? v.date(req.body.byDate, 'byDate') : '';
   if (byDate && byDate <= today) throw new HttpError(400, 'Pick a date in the future');
   if (!(profile.currentWeightKg > 0)) throw new HttpError(400, 'Add your current weight first');
@@ -123,7 +125,7 @@ router.put('/', wrap(async (req, res) => {
 // Preview without saving: what pace and date would this goal mean?
 router.get('/preview', wrap(async (req, res) => {
   const today = todayOf(req); const profile = await ensureProfile(req.user.id);
-  const derived = derivePlan({ currentKg: profile.currentWeightKg, targetKg: v.number(req.query.targetKg, 'targetKg', { min: 20, max: 400 }), byDate: req.query.byDate ? v.date(req.query.byDate, 'byDate') : '', today, heightCm: profile.heightCm });
+  const derived = derivePlan({ currentKg: profile.currentWeightKg, targetKg: v.number(req.query.targetKg, 'targetKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG }), byDate: req.query.byDate ? v.date(req.query.byDate, 'byDate') : '', today, heightCm: profile.heightCm });
   res.json({ success: true, derived, startChoice: startChoice({ plan: profile.plan, currentKg: profile.currentWeightKg, today }) });
 }));
 
@@ -254,17 +256,25 @@ router.post('/rescue-day', wrap(async (req, res) => {
   ]);
   // Anything already logged on that day is fixed: those meals are not re-planned and their kcal / protein come off the day's budget.
   const eaten = logged.reduce((a, l) => ({ calories: a.calories + Number(l.nutritionTotal?.calories || 0), protein: a.protein + Number(l.nutritionTotal?.protein || 0) }), { calories: 0, protein: 0 });
-  const fixedMeals = [...new Set(logged.map((l) => l.mealType))];
+  // Same rule as Plan my week: an eaten meal is fixed, a LOCKED meal stays exactly as it is (and its kcal / protein stay on the day's budget).
+  const slots = await loadDaySlots({ MealPlan, FoodLog }, uid, date);
+  const fixedMeals = [...new Set([...logged.map((l) => l.mealType), ...slots.done])];
+  const lockedMeals = [...slots.locked].filter((m) => !fixedMeals.includes(m));
   const pc = await loadPlanContext(uid, { today, profile: core.profile });
   const safeFoods = pc.excluder.empty ? [...mine, ...shared] : pc.excluder.keep(pc.decorate([...mine, ...shared]), (f) => f.name, (f) => ({ ingredients: f.ingredients }));
   // The card's trimmed number (engine advice) wins when sent, but only inside the safe band: never below the floor, never above the normal target.
   const asked = Number(req.body?.goal);
   const dayTarget = Number.isFinite(asked) && asked > 0 ? Math.min(core.target, Math.max(core.floor, Math.round(asked))) : core.target;
-  const day = rescueDay({ foods: safeFoods, target: dayTarget, floor: core.floor, ranges: core.ranges, recentIds: new Set(recent.map((r) => String(r.foodId))), eaten, fixedMeals });
-  if (!day.plan.length) throw new HttpError(422, fixedMeals.length >= 4 ? 'Every meal of that day is already logged, so there is nothing left to plan.' : 'Not enough foods to build a plan yet. Log a few meals first');
-  await MealPlan.deleteMany({ userId: uid, date, rescue: true, logged: false });
-  const items = await MealPlan.insertMany(day.plan.map((p) => ({ userId: uid, date, rescue: true, mealType: p.mealType, foodId: p.foodId, foodName: p.foodName, quantity: p.quantity, servingUnit: p.servingUnit, calories: p.calories, protein: p.protein, fiber: p.fiber })));
-  res.status(201).json({ success: true, goal: day.goal, totalCalories: day.totalCalories, totalProtein: day.totalProtein, eatenCalories: day.eatenCalories, remaining: day.remaining, fixedMeals: day.fixedMeals, items });
+  const kept = protectedMeals(slots);
+  const day = rescueDay({
+    foods: safeFoods, target: dayTarget, floor: core.floor, ranges: core.ranges, recentIds: new Set(recent.map((r) => String(r.foodId))),
+    eaten: { calories: eaten.calories + slots.lockedTotals.calories, protein: eaten.protein + slots.lockedTotals.protein },
+    fixedMeals: [...new Set([...fixedMeals, ...kept])],
+  });
+  if (!day.plan.length) throw new HttpError(422, new Set([...fixedMeals, ...kept]).size >= 4 ? 'Every meal of that day is already logged or kept, so there is nothing left to plan.' : 'Not enough foods to build a plan yet. Log a few meals first');
+  // Make room: pending, unlocked rows of the meals about to be planned go (Plan my week, by hand or an earlier gentle day), plus any earlier gentle-day row.
+  const { items } = await placeDayRows({ MealPlan }, uid, slots, day.plan.map((p) => ({ userId: uid, date, rescue: true, mealType: p.mealType, foodId: p.foodId, foodName: p.foodName, quantity: p.quantity, servingUnit: p.servingUnit, calories: p.calories, protein: p.protein, fiber: p.fiber })), (p) => !!p.rescue);
+  res.status(201).json({ success: true, goal: day.goal, totalCalories: day.totalCalories, totalProtein: day.totalProtein, eatenCalories: Math.round(eaten.calories), remaining: day.remaining, fixedMeals, lockedMeals, lockedCalories: Math.round(slots.lockedTotals.calories), items });
 }));
 
 // ---- a balanced, varied healthy day built from a curated food pool (not limited to what the person has logged)
@@ -283,15 +293,19 @@ router.get('/diet-day', wrap(async (req, res) => { res.json({ success: true, ...
 router.post('/diet-day/apply', body(s.object({ date: s.date(), diet: s.string({ max: 1, oneOf: ['v', 'e', 'n'] }), variant: s.number({ min: 0, max: 50 }), today: s.date() })), wrap(async (req, res) => {
   const uid = req.user.id;
   const day = await dietDayFor(req, req.body || {});   // rebuilt on the server: never trusts client-sent items
-  await MealPlan.deleteMany({ userId: uid, date: day.date, why: 'Healthy day', logged: false });
+  // Same rule as Plan my week: eaten and locked meals keep their slot; pending, unlocked rows of the other meals are replaced.
+  const slots = await loadDaySlots({ MealPlan, FoodLog }, uid, day.date);
+  const kept = protectedMeals(slots);
+  const planMeals = day.meals.filter((m) => !kept.has(m.mealType));   // no stray foods are added to the person's list for a meal that is kept
   const rows = [];
-  for (const m of day.meals) for (const it of m.items) {
+  for (const m of planMeals) for (const it of m.items) {
     const food = await adoptFood(Food, uid, it.name);
     if (!food) continue;
     rows.push({ userId: uid, date: day.date, mealType: m.mealType, foodId: food._id, foodName: food.name, quantity: it.qty, servingUnit: food.servingUnit, calories: it.kcal, protein: it.protein, fiber: it.fiber, why: 'Healthy day' });
   }
-  const items = await MealPlan.insertMany(rows);
-  res.status(201).json({ success: true, date: day.date, count: items.length, totals: day.totals });
+  const { items } = await placeDayRows({ MealPlan }, uid, slots, rows, (p) => p.why === 'Healthy day');
+  const skippedMeals = day.meals.filter((m) => kept.has(m.mealType)).map((m) => m.mealType);
+  res.status(201).json({ success: true, date: day.date, count: items.length, totals: day.totals, skippedMeals });
 }));
 
 // ---- outcome badges, body composition

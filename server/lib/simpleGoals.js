@@ -1,6 +1,7 @@
 // Phase 3, Section B: ONE goal, ONE daily focus, ONE level, ONE badge shelf. Pure functions (no database).
 // Everything the person reads is written ONCE here (COPY and the strings below) and sent to web and mobile in the same payload,
 // so both apps show identical words and numbers. Wording is always positive; tests run every string through toneCheck.
+const { isValidWeightKg, WEIGHT_RANGE_TEXT } = require('./weightRange');
 const { addDays, diffDays, weekday } = require('./dates');
 const { corridorAt, corridorStatus } = require('./trendWeight');
 const { computeStreaks } = require('./streaks');
@@ -358,7 +359,7 @@ function checkTargetChange(key, raw, { profile = {}, floor = 1200 } = {}) {
       const h = Number(profile.heightCm);
       const b = bmi(x, h);
       if (b !== null && b < 18.5) return { ok: false, note: `For your height a healthy goal is at least ${r1(18.5 * ((h / 100) ** 2))} kg.`, value: r1(18.5 * ((h / 100) ** 2)) };
-      return x < 20 || x > 400 ? { ok: false, note: 'Please enter a weight between 20 and 400 kg.' } : { ok: true, value: r1(x) };
+      return !isValidWeightKg(x) ? { ok: false, note: WEIGHT_RANGE_TEXT } : { ok: true, value: r1(x) };
     }
     default: return { ok: false, note: 'That target cannot be changed here.' };
   }

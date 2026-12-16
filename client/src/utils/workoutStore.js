@@ -118,7 +118,8 @@ export const setsDone = (session) => (session.exercises || []).reduce((t, e) => 
 
 /** Rough burn of a session by its type (energy.sessionMet: lifting 5, conditioning 6, recovery 3.5, rest 2.5) from minutes and body weight; energy.estimateBurn counts only what the exercise burns. Same on the phone. */
 export function estimateKcal(day, minutes, weightKg) {
-  return Math.max(0, Math.round(estimateBurn(sessionMet(day && day.kind), Number(weightKg) || 70, Math.max(0, minutes))));
+  if (!(Number(weightKg) > 0)) return null;   // no guessed body weight: screens show "…" until it is known
+  return Math.max(0, Math.round(estimateBurn(sessionMet(day && day.kind), Number(weightKg), Math.max(0, minutes))));
 }
 
 export function summarize(sessions) {
@@ -255,14 +256,14 @@ export function finishActive(active, day, { swaps, weightKg, feel, notes, now = 
   return {
     id: active.id, planId: day.source === SMART_ID ? SMART_ID : day.source === CUSTOM_SOURCE && day.planId ? day.planId : PLAN_ID, date: active.date, dayId: day.id, title: `Day ${day.n}: ${day.title}`, startedAt: active.startedAt,
     ...(day.source === SMART_ID ? { sessionId: day.sessionId || "", way: day.way || "gym", pain: active.pain || [] } : {}),
-    minutes, kcal: activeKcal(active, day, { swaps, weightKg, now }) ?? 0, feel: feel || "", notes: String(notes || "").slice(0, 300),
+    minutes, kcal: activeKcal(active, day, { swaps, weightKg, now }), feel: feel || "", notes: String(notes || "").slice(0, 300),
     exercises, checks: Object.values(active.checks).filter(Boolean).length, checksTotal: items.length,
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------- storage
 const KEY = (owner) => `ff-wp-v1:${owner || "guest"}`;
-export const emptyState = () => ({ startDate: "", swaps: {}, favs: [], sessions: [], active: null, weightKg: 78, unit: "kg", synced: {}, source: "auto", way: {}, plans: [], pendingDeletes: [], failed: {} });  // failed: finished workouts the server refused, { id: { reason, at } }, shown in History with a Try again button // pendingDeletes: finished workouts deleted here whose server entry still has to go (see sessionDelete.js)
+export const emptyState = () => ({ startDate: "", swaps: {}, favs: [], sessions: [], active: null, weightKg: null, unit: "kg", synced: {}, source: "auto", way: {}, plans: [], pendingDeletes: [], failed: {} });  // failed: finished workouts the server refused, { id: { reason, at } }, shown in History with a Try again button // pendingDeletes: finished workouts deleted here whose server entry still has to go (see sessionDelete.js)
 
 export function loadState(owner) {
   try {

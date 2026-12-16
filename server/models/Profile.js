@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { weightInRange } = require('./weightValidator');
 
 const schema = new mongoose.Schema(
   {
@@ -7,7 +8,7 @@ const schema = new mongoose.Schema(
     age: { type: Number, min: 1, max: 120, default: null },
     sex: { type: String, enum: ['male', 'female', 'other', ''], default: '' },
     heightCm: { type: Number, min: 50, max: 250, default: null },
-    currentWeightKg: { type: Number, min: 1, max: 700, default: null },
+    currentWeightKg: { type: Number, validate: weightInRange('currentWeightKg'), default: null },
     activityLevel: {
       type: String,
       enum: ['sedentary', 'light', 'moderate', 'very_active', 'extra_active'],
@@ -36,7 +37,7 @@ const schema = new mongoose.Schema(
       waterTargetMl: { type: Number, min: 1, default: 3000 },
       stepsTarget: { type: Number, min: 1, default: 10000 },
       exerciseMinutesTarget: { type: Number, min: 1, default: 30 },
-      targetWeightKg: { type: Number, min: 1, default: null },
+      targetWeightKg: { type: Number, validate: weightInRange('goals.targetWeightKg'), default: null },
       // How fast to move toward the target weight, in kg per week (drives the calorie target).
       // The body the person is aiming for (chosen in the app). Drives protein/fat targets and the Body plan. '' = not chosen yet.
       bodyType: { type: String, enum: ['', 'lean', 'athletic', 'muscular', 'balanced'], default: '' },

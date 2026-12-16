@@ -30,4 +30,22 @@ function rowsFromTemplate(items, { from, today = '', taken = new Set(), excluder
   return { rows, skipped, keptMeals: kept.size };
 }
 
-module.exports = { itemsFromRows, rowsFromTemplate };
+/**
+ * Which meal slots a template may not fill, and which existing rows replace:true may remove.
+ *   existing   plan rows of the target days: { _id, date, mealType, logged, locked }
+ *   replace:false  every slot that already holds a plan row is taken (nothing is removed)
+ *   replace:true   a slot is freed only when NOTHING in it is eaten or locked; then its pending rows are removed.
+ *                  A slot with a logged or locked row stays taken as a whole (like Plan my week), so no row is added beside it.
+ * Returns { taken: Set('date|meal'), deleteIds: [_id] }.
+ */
+function slotsForApply(existing = [], { replace = false } = {}) {
+  const key = (e) => `${e.date}|${e.mealType}`;
+  const taken = new Set(existing.map(key));
+  if (!replace) return { taken, deleteIds: [] };
+  const blocked = new Set(existing.filter((e) => e.logged || e.locked).map(key));
+  const deleteIds = [];
+  for (const e of existing) { if (blocked.has(key(e))) continue; deleteIds.push(e._id); taken.delete(key(e)); }
+  return { taken, deleteIds };
+}
+
+module.exports = { itemsFromRows, rowsFromTemplate, slotsForApply };
