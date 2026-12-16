@@ -138,8 +138,11 @@ test('forgot: the answer does not wait for the mail to be sent', async () => {
   const base = globalThis.fetch;
   globalThis.fetch = async (u, init) => { if (String(u).startsWith('https://gmail.googleapis.com/')) await gate; return base(u, init); };
   try {
+    // Its own account and email: forgot is limited to 3 requests an hour per email (lib/authLimits.js), and pw@example.com has already used its 3 in the tests above.
+    const signup = await api('/api/auth/signup', { method: 'POST', body: { name: 'Slow Mail', email: 'slowmail@example.com', password: 'OldPassw0rd!' } });
+    assert.ok(signup.status < 300, `signup for the slow-mail account: ${signup.status}`);
     const t = Date.now();
-    const r = await Promise.race([api('/api/auth/forgot', { method: 'POST', body: { email: 'pw@example.com' } }), new Promise((res) => setTimeout(() => res('timeout'), 1500))]);
+    const r = await Promise.race([api('/api/auth/forgot', { method: 'POST', body: { email: 'slowmail@example.com' } }), new Promise((res) => setTimeout(() => res('timeout'), 1500))]);
     assert.notEqual(r, 'timeout', 'the response came back while the mail was still being sent');
     assert.equal(r.status, 200); assert.ok(Date.now() - t < 1500);
   } finally { release(); globalThis.fetch = slow; }
