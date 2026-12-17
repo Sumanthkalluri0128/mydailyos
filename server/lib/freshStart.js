@@ -20,7 +20,7 @@ const KEPT_LOGS = ['FoodLog', 'ActivityLog', 'WaterLog', 'WeightLog', 'HealthLog
 const KEPT_PROFILE = ['age', 'sex', 'heightCm', 'currentWeightKg', 'activityLevel', 'activityMode', 'units', 'calorieFloor', 'stepsTarget', 'waterTargetMl', 'exerciseMinutesTarget', 'weightScales (names, offsets, mode)', 'referenceScaleId', 'training preferences', 'notify', 'safety', 'tour', 'onboarded'];
 
 const INACTIVE_PLAN = {
-  'plan.active': false, 'plan.startKg': null, 'plan.startDate': '', 'plan.targetKg': null, 'plan.byDate': '', 'plan.paceKg': 0.5,
+  'plan.active': false, 'plan.startKg': null, 'plan.startDate': '', 'plan.byDate': '',
   'plan.focus': [], 'plan.rewards': [], 'plan.events': [], 'plan.breakUntil': '', 'plan.breakPrev': { mode: '', target: null }, 'plan.lastBreakEnd': '',
 };
 

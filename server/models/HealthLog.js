@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 
-// One collection for every simple measurement: steps, sleep, heart rate, blood pressure, glucose, body measurements.
+// One collection for every simple measurement: steps, sleep, heart rate, blood pressure, glucose, body measurements (cm) and body fat (%).
 // `value` is the main number (steps, hours, 1 to 5 energy score, bpm, systolic, mg/dL, cm; 'oil' = teaspoons of added oil/ghee that day); `value2` is the second number (diastolic).
-const TYPES = ['steps', 'sleep', 'heartRate', 'bloodPressure', 'glucose', 'waist', 'chest', 'hips', 'arm', 'thigh', 'neck', 'oil', 'energy'];
+const TYPES = ['steps', 'sleep', 'heartRate', 'bloodPressure', 'glucose', 'waist', 'chest', 'hips', 'arm', 'thigh', 'neck', 'shoulders', 'forearm', 'armL', 'armR', 'thighL', 'thighR', 'calf', 'bodyFat', 'oil', 'energy'];   // the tape types + bodyFat are defined once in lib/bodyTape.js
 
 const schema = new mongoose.Schema(
   {

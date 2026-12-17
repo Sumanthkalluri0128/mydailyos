@@ -5,7 +5,10 @@ const express = require('express');
 const CustomPlanSet = require('../models/CustomPlanSet');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, HttpError } = require('../lib/http');
+const v = require('../lib/validate');
 const { cleanPlans, cleanSource, forPhone, MAX_PLANS } = require('../lib/customPlans');
+
+const { syncPlanItems } = require('../lib/planSync');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -44,6 +47,11 @@ router.put('/', wrap(async (req, res) => {
   if (doc.source.startsWith('custom:') && !doc.plans.some((p) => `custom:${p.id}` === doc.source)) { doc.source = 'auto'; doc.sourceAt = now; }
   doc.markModified('plans');
   await doc.save();
+  // a write queued offline can carry an old date: the planner is only touched for a date that really is "today" somewhere now
+  if (body.today !== undefined) {
+    const today = v.date(body.today, 'today');
+    if (Math.abs(Date.parse(today) - Date.now()) < 2 * 86400000) await syncPlanItems(req.user, today);
+  }
   res.json(view(doc.toObject(), req.query.for === 'phone'));
 }));
 

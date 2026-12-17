@@ -7,7 +7,9 @@ const { createOnce } = require('../lib/idempotent');
 const { stepCalories, stepDistanceKm, weightOnOrBefore } = require('../lib/steps');
 const v = require('../lib/validate');
 const { weightPoints } = require('../lib/weightData');
-const { measureTrends, TYPES: BODY_TYPES } = require('../lib/measurements');
+const { measureTrends, TYPES: TREND_TYPES } = require('../lib/measurements');
+const { BODY_TYPES, RANGES: BODY_RANGES } = require('../lib/bodyTape');
+const { saveBodyReading } = require('../lib/tapeWrite');
 const { addDays, todayUtc } = require('../lib/dates');
 const CoachState = require('../models/CoachState');
 const { markCoachDirty } = require('../lib/coachDirty');
@@ -19,10 +21,11 @@ const { parseCursor, applyCursor, pageSize, finishPage } = require('../lib/pagin
 
 const RANGES = {
   steps: [0, 200000], sleep: [0.1, 24], heartRate: [20, 250], bloodPressure: [50, 260], glucose: [20, 800],
-  waist: [10, 300], chest: [10, 300], hips: [10, 300], arm: [5, 150], thigh: [10, 200], neck: [10, 100], oil: [0.25, 60], energy: [1, 5],
+  ...BODY_RANGES,   // every tape type and bodyFat: ONE range each, shared with the website and the phone (lib/bodyTape.js)
+  oil: [0.25, 60], energy: [1, 5],
 };
 const { decideSteps, cleanMeasuredAt } = require('../lib/stepsMerge');
-const ONE_PER_DAY = new Set(['steps', 'sleep', 'energy']); // re-saving the same day replaces the value (oil and measurements keep every entry)
+const ONE_PER_DAY = new Set(['steps', 'sleep', 'energy']); // re-saving the same day replaces the value (oil keeps every entry; measurements are one per day too, see lib/tapeWrite.js)
 
 router.get('/', wrap(async (req, res) => {
   const type = v.oneOf(req.query.type, 'type', HealthLog.TYPES);
@@ -40,10 +43,18 @@ router.get('/measure-trends', wrap(async (req, res) => {
   const days = Math.min(Math.max(parseInt(req.query.days, 10) || 90, 7), 730);
   const to = req.query.today ? v.date(req.query.today, 'today') : todayUtc(); const from = addDays(to, -days);
   const [logs, weights] = await Promise.all([
-    HealthLog.find({ userId: req.user.id, type: { $in: BODY_TYPES }, date: { $gte: from, $lte: to } }).select('type date value createdAt').lean(),
+    HealthLog.find({ userId: req.user.id, type: { $in: TREND_TYPES }, date: { $gte: from, $lte: to } }).select('type date value createdAt').lean(),
     weightPoints(req.user.id, { date: { $gte: from, $lte: to } }),
   ]);
   res.json({ success: true, from, to, ...measureTrends({ weights, logs: logs.map((l) => ({ ...l, at: l.createdAt && new Date(l.createdAt).toISOString() })) }) });
+}));
+
+// Every tape measurement and body fat, newest first (the Gym log reads its Body tab from here). ?from=&to= limit the days; default the last 2 years.
+router.get('/body', wrap(async (req, res) => {
+  const to = req.query.to ? v.date(req.query.to, 'to') : '9999-12-31';
+  const from = req.query.from ? v.date(req.query.from, 'from') : addDays(todayUtc(), -730);
+  const logs = await HealthLog.find({ userId: req.user.id, type: { $in: BODY_TYPES }, date: { $gte: from, $lte: to } }).select('type date value createdAt updatedAt').sort({ date: -1, createdAt: -1 }).limit(4000).lean();
+  res.json({ success: true, logs });
 }));
 
 // Latest reading of every type (for the Health overview).
@@ -81,6 +92,14 @@ router.post('/', wrap(async (req, res) => {
   const base = { type, date, value, value2, source, time: v.time(req.body?.time), notes: v.string(req.body?.notes, 'notes', { max: 300 }) };
   const clientId = v.clientId(req.body?.clientId);
 
+  if (BODY_TYPES.includes(type)) {
+    // Tape measurements and body fat: one reading per day, updated in place (lib/tapeWrite.js).
+    const saved = await saveBodyReading(HealthLog, req.user.id, { ...base, measuredAt: new Date(cleanMeasuredAt(req.body?.measuredAt)), clientId, onlyIfMissing: req.body?.onlyIfMissing === true });
+    if (!saved) throw new HttpError(409, 'Could not save this reading right now. Try again.');
+    if ((saved.created || saved.updated) && ['waist', 'neck', 'hips', 'bodyFat'].includes(type)) await markCoachDirty(CoachState, req.user.id);   // a new body measurement can change this week's decision
+    const { status, log, ...rest } = saved;
+    return res.status(status).json({ success: true, log, ...rest });
+  }
   if (ONE_PER_DAY.has(type)) {
     // A reading imported from a device never overwrites one the person typed in themselves.
     if (source === 'device' && type === 'sleep') {
@@ -100,7 +119,6 @@ router.post('/', wrap(async (req, res) => {
       { $set: base, $setOnInsert: { userId: req.user.id, ...(clientId ? { clientId } : {}) } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
-    if (type === 'waist' || type === 'neck' || type === 'hips') await markCoachDirty(CoachState, req.user.id);   // a new body measurement can change this week's decision
     return res.status(201).json({ success: true, log });
   }
   const { doc, duplicate } = await createOnce(HealthLog, req.user.id, clientId, base);

@@ -8,7 +8,8 @@
 //   * `alts` are the "pick ONE" alternatives from the sheets. They inherit sets / reps / targets from the original.
 
 import { EXTRAS } from "./libraryExtra.js";
-import { sortExercises } from "../utils/exerciseDetail.js";
+import { detailFor, sortExercises } from "../utils/exerciseDetail.js";
+import { CLASSIC_WEEK } from "../utils/activePlan.js";
 
 export const PLAN_ID = "lean-toned-7";
 export const SMART_ID = "smart"; // the server-built program (utils/unifiedPlan.js)
@@ -330,6 +331,38 @@ export function libraryList() {
   for (const e of EXTRAS) { const key = slug(e.name); if (!seen.has(key)) seen.set(key, { ...e }); }
   return sortExercises([...seen.values()], { groupFirst: true }); // muscle group order (chest, back, shoulders, arms, legs...), then A-Z
 }
+// The Classic week's exercises, sets and reps come from utils/activePlan.js (the phone's plan is the real one). The warm-up and cool-down checklists above stay.
+// NEW_ALTS: lifts that only the phone's week had (its own alternatives). WEB_ID: the few lifts this app has always saved under another id (kept, so their history stays attached).
+const WEB_ID = { rdl: "romanian-deadlift", "chest-press-machine": "machine-chest-press", "seated-db-press": "seated-db-shoulder-press", "overhead-triceps-ext": "overhead-triceps-extension",
+  "db-rdl": "romanian-deadlift--dumbbell-rdl", "seated-leg-curl": "leg-curl--seated-leg-curl-machine", "standing-calf-raise": "calf-raise--standing-calf-raise-with-support" };
+const NEW_ALTS = {
+  "treadmill-walk": ["Stationary Bike", "Elliptical", "Rowing Machine", "Brisk Walk"],
+  "leg-extension": ["Bodyweight Split Squat", "Sit to Stand", "Supported Split Squat"],
+  "reverse-lunge": ["Supported Reverse Lunge", "Step-up", "Bodyweight Split Squat"],
+  "bw-circuit": ["Kettlebell Circuit", "Battle Rope", "Med Ball Circuit", "Low-impact HIIT"],
+  "romanian-deadlift--dumbbell-rdl": ["Romanian Deadlift", "Kettlebell Deadlift", "Cable Pull-through", "Glute Bridge"],
+  "leg-curl--seated-leg-curl-machine": ["Lying Leg Curl", "Band Leg Curl", "Stability Ball Leg Curl"],
+  "calf-raise--standing-calf-raise-with-support": ["Seated Calf Raise", "Calf Raise", "Leg Press Calf Raise"],
+};
+{
+  const known = new Map();
+  for (const d of DAYS) for (const b of d.blocks) if (b.type === "sets") for (const e of b.items) { known.set(e.id, e); for (const a of e.alts) if (!known.has(a.id)) known.set(a.id, { ...e, ...a, alts: [] }); }
+  for (const d of DAYS) {
+    const real = CLASSIC_WEEK[d.dow - 1];
+    d.title = real.title; d.kind = real.kind;
+    if (!real.items.length) continue;
+    const items = real.items.map((r) => {
+      const id = WEB_ID[r.id] || r.id, old = known.get(id);
+      const unit = r.unit === "reps" ? "" : r.unit, targets = [r.cat.toLowerCase()];
+      const built = ex(id, old ? old.name : r.name, r.sets, r.reps, { targets, fig: id, unit, timed: !!unit, alts: NEW_ALTS[id] || [], steps: old ? [] : (detailFor({ name: r.name, cat: r.cat, unit, targets }).steps || []) });
+      return old ? { ...old, sets: r.sets, reps: r.reps, repsMin: built.repsMin, repsMax: built.repsMax, alts: old.alts.length ? old.alts : built.alts } : built;
+    });
+    const rest = d.blocks.filter((b) => b.type === "check" && b.id !== "activity" && b.id !== "corec");
+    const at = rest[0] && rest[0].id === "warm" ? 1 : 0;
+    d.blocks = [...rest.slice(0, at), { id: "main", type: "sets", title: "Main workout", items }, ...rest.slice(at)];
+  }
+}
+
 export const dayById = (id) => DAYS.find((d) => d.id === id) || null;
 export const dayForDow = (dow) => DAYS.find((d) => d.dow === dow) || DAYS[0];
 /** JS getDay() (0 = Sunday) -> plan dow (1 = Mon … 7 = Sun) */

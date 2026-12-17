@@ -1,4 +1,5 @@
 // Loads what the plan / fat-loss endpoints share: profile, daily history, weigh-ins, sleep, strength days and targets.
+const { planOf } = require('./weightGoal');
 const Profile = require('../models/Profile');
 const { weightPoints } = require('./weightData');
 const HealthLog = require('../models/HealthLog');
@@ -37,9 +38,9 @@ async function loadCore(uid, today, { historyDays = 60 } = {}) {
 
 /** The corridor plan object trendWeight expects, from the stored plan (or null when there is none). */
 function corridorPlan(profile) {
-  const pl = profile?.plan;
-  if (!pl || !pl.active || !(pl.startKg > 0) || !(pl.targetKg > 0)) return null;
-  return { startKg: pl.startKg, targetKg: pl.targetKg, startDate: pl.startDate, paceKgPerWeek: pl.paceKg || profile.goals?.weeklyPaceKg || 0.5 };
+  const pl = planOf(profile);
+  if (!pl.active || !(pl.startKg > 0) || !(pl.targetKg > 0)) return null;
+  return { startKg: pl.startKg, targetKg: pl.targetKg, startDate: pl.startDate, paceKgPerWeek: pl.paceKg };
 }
 
 module.exports = { loadCore, corridorPlan };

@@ -3,6 +3,7 @@
 // Everything is stored in kg and cm; screens convert to the person's unit at the edges (utils/units.ts).
 // Nothing in here (or in gymStore / gymShare) calls the API. The only automatic upload is utils/gymSyncRunner.ts: each exercise's name, sets, minutes and kcal.
 import { estimateBurn } from './energy';
+import { navyBodyFat as sharedNavyBodyFat } from './bodyTape';
 /** Tape-measure sites, in the order they are shown. `better` says which direction usually means progress (used for the colour of a change). */
 export const SITES = [
     { key: 'neck', label: 'Neck', hint: 'Just below the larynx' },
@@ -19,6 +20,14 @@ export const SITES = [
 ];
 export const SITE_LABEL = Object.fromEntries(SITES.map((s) => [s.key, s.label]));
 export const METRIC_LABEL = { weightKg: 'Body weight', bodyFat: 'Body fat', ...SITE_LABEL };
+/** The goal weight lives in the profile (goals.targetWeightKg), shared with Profile, North Star and Goals. The gym log keeps only its own targets
+ *  (body fat, tape, dates); any weightKg saved in an older gym goal is ignored. */
+export function withSharedWeight(goal, targetKg) {
+    const kg = Number(targetKg) > 0 ? Number(targetKg) : undefined;
+    if (goal)
+        return { ...goal, weightKg: kg };
+    return kg ? { startDate: '', weightKg: kg, sites: {} } : null; // no gym goal yet: progress counts from the first reading
+}
 export const round1 = (n) => Math.round(n * 10) / 10;
 export const round2 = (n) => Math.round(n * 100) / 100;
 // ------------------------------------------------------------------------------------------------ dates
@@ -271,25 +280,10 @@ export function changeOf(points) {
 export const bmi = (kg, cm) => (kg && cm && kg > 0 && cm > 0 ? round1(kg / ((cm / 100) ** 2)) : null);
 export const waistToHeight = (waist, cm) => (waist && cm ? round2(waist / cm) : null);
 export const waistToHip = (waist, hips) => (waist && hips ? round2(waist / hips) : null);
-/** US Navy body-fat estimate from tape measurements (same formula as the server's lib/bodyFat.js). An estimate for tracking change, not a medical measurement. */
+/** US Navy body-fat estimate from tape measurements. The ONE formula lives in utils/bodyTape.js (shared with the server and the phone), so the same input
+ *  gives the same number everywhere. Sex not set counts as male, as it does on the server. An estimate for tracking change, not a medical measurement. */
 export function navyBodyFat(a) {
-    const h = Number(a.heightCm), w = Number(a.waistCm), n = Number(a.neckCm), hip = Number(a.hipCm);
-    if (!(h > 0 && w > 0 && n > 0))
-        return null;
-    let bf;
-    if (a.sex === 'female') {
-        if (!(hip > 0) || w + hip - n <= 0)
-            return null;
-        bf = 495 / (1.29579 - 0.35004 * Math.log10(w + hip - n) + 0.221 * Math.log10(h)) - 450;
-    }
-    else {
-        if (a.sex !== 'male' || w - n <= 0)
-            return null;
-        bf = 495 / (1.0324 - 0.19077 * Math.log10(w - n) + 0.15456 * Math.log10(h)) - 450;
-    }
-    if (!Number.isFinite(bf))
-        return null;
-    return round1(Math.min(60, Math.max(3, bf)));
+    return sharedNavyBodyFat(a);
 }
 export const leanMassKg = (kg, fatPct) => (kg && fatPct && fatPct > 0 && fatPct < 100 ? round1(kg * (1 - fatPct / 100)) : null);
 // ------------------------------------------------------------------------------------------------ input parsing

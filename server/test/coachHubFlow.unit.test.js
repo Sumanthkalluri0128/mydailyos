@@ -349,9 +349,9 @@ test('a ladder pace change keeps the goal plan pace in step, and undo puts both 
   const st = new FakeState({ weekly: { decision: { action: 'LADDER_CUT', apply: { type: 'pace', weeklyPaceKg: 0.6, from: 0.5, calorieTarget: 2000 } } } });
   await routes.applyChange({ uid: 'u1', st, today: TODAY, dec: st.weekly.decision, auto: false }); await st.save();
   assert.equal(DB.profile.goals.weeklyPaceKg, 0.6);
-  assert.equal(DB.profile.plan.paceKg, 0.6);
+  assert.equal(require('../lib/weightGoal').planOf(DB.profile).paceKg, 0.6);   // the plan reads the one stored pace
   await routes.undoLast({ uid: 'u1', st: DB.state, today: TODAY });
-  assert.equal(DB.profile.goals.weeklyPaceKg, 0.5); assert.equal(DB.profile.plan.paceKg, 0.5);
+  assert.equal(DB.profile.goals.weeklyPaceKg, 0.5);
 });
 
 test('Home and the Coach page agree about a workout today: the page saves its answer, Home reuses it', async () => {

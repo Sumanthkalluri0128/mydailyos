@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import "./home.css";
 import "../homefocus.css";
 import HeroCard from "./HeroCard";
+import TodayWorkoutCard from "./TodayWorkoutCard";
 import ErrorBoundary from "../ErrorBoundary";
 const Safe = ({ name, children }) => <ErrorBoundary scope="home-card" name={name}>{children}</ErrorBoundary>;
 import { FirstWeekChecklist } from "../../tour/TourHost";
@@ -357,6 +358,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
       <section className="hd-week" aria-label="This week">
         {showCard("sidequest") && <Safe name="SideQuest"><SideQuest state={coachState} setState={setCoachState} reload={reloadCoach} /></Safe>}
         {!tone.gentle && <Safe name="CoachNextActionCard"><CoachNextActionCard /></Safe>}
+        <Safe name="TodayWorkoutCard"><TodayWorkoutCard onOpen={() => goTo("workouts")} /></Safe>
         {!tone.gentle && <Safe name="DayGuideCard"><DayGuideCard /></Safe>}
         {!tone.gentle && <Safe name="OverDayCard"><OverDayCard onPlan={() => goTo("planner")} /></Safe>}
       </section>

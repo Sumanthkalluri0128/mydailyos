@@ -38,7 +38,7 @@ test('freshStart writes exactly the reset fields, keeps the rest, never writes a
   assert.equal(out.analysisFrom, '2026-12-14');
   const s = profileSet;
   assert.equal(s.analysisFrom, '2026-12-14');
-  assert.deepEqual([s['plan.active'], s['plan.startKg'], s['plan.targetKg'], s['plan.startDate'], s['plan.byDate']], [false, null, null, '', '']);
+  assert.deepEqual([s['plan.active'], s['plan.startKg'], s['goals.targetWeightKg'], s['plan.startDate'], s['plan.byDate']], [false, null, null, '', '']);
   assert.deepEqual([s['plan.focus'], s['plan.rewards'], s['plan.events']], [[], [], []]);
   assert.deepEqual([s['plan.breakUntil'], s['plan.lastBreakEnd']], ['', '']);
   assert.deepEqual([s['goals.targetWeightKg'], s['goals.weeklyPaceKg'], s['goals.proteinTarget'], s['goals.calorieMode'], s['goals.bodyPlanStartedOn'], s['goals.bodyType']], [null, 0.5, null, 'auto', '', '']);

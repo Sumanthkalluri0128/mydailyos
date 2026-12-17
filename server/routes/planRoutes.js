@@ -1,5 +1,6 @@
 // The north-star plan and everything that hangs under it: trend weight + corridor, the fat-loss score, over-day help,
 // outcome badges, pattern insights, the what-if simulator, rewards, events, maintenance breaks and the safety layer.
+const { planOf } = require('../lib/weightGoal');
 const express = require('express');
 const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 const { eventExtraMap } = require('../lib/eventExtra');
@@ -36,6 +37,7 @@ const { oilKcal } = require('../lib/oil');
 const { computeStreaks } = require('../lib/streaks');
 const { startBreak, endBreak, breakExpired } = require('../lib/planState');
 const CoachState = require('../models/CoachState');
+const { markForecastStale } = require('../lib/coachDirty');
 const { clampFrom, clampFilter, foodDatesFor } = require('../lib/analysisWindow');
 const { loadDaySlots, protectedMeals, placeDayRows } = require('../lib/dayClear');
 
@@ -71,7 +73,7 @@ router.get('/', wrap(async (req, res) => {
     if (!(cs && cs.dietBreak && cs.dietBreak.to && cs.dietBreak.from <= today && cs.dietBreak.to >= today)) { await Profile.updateOne({ userId: uid }, { $set: endBreak(profile, today) }); profile = await ensureProfile(uid); }
   }
   const core = await loadCore(uid, today);
-  const plan = profile.plan || {};
+  const plan = planOf(profile);
   const { series } = trendInputs(core);
   const last = series[series.length - 1];
   const wp = plan.active && plan.startKg && plan.targetKg && last ? weightProgress({ startKg: plan.startKg, currentKg: planTrendKg(plan, core.weights, last.trendKg), targetKg: plan.targetKg, paceKgPerWeek: plan.paceKg }) : null;
@@ -114,12 +116,13 @@ router.put('/', wrap(async (req, res) => {
   const useSafe = req.body?.useSafeDate === true && derived.suggestedDate;
   const start = resolveStart({ plan: profile.plan, requested: req.body?.startMode, currentKg: profile.currentWeightKg, today });
   const set = {
-    'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate, 'plan.targetKg': targetKg,
-    'plan.byDate': useSafe ? derived.suggestedDate : byDate || derived.suggestedDate || '', 'plan.paceKg': derived.paceKg, 'plan.focus': derived.focus,
+    'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate,
+    'plan.byDate': useSafe ? derived.suggestedDate : byDate || derived.suggestedDate || '', 'plan.focus': derived.focus,
     'goals.targetWeightKg': targetKg, 'goals.weeklyPaceKg': derived.paceKg,
   };
   await Profile.updateOne({ userId: uid }, { $set: set }, { upsert: true });
-  res.json({ success: true, derived, plan: set, startMode: start.mode });
+  await markForecastStale(CoachState, req.user.id);
+  res.json({ success: true, derived, plan: { ...set, 'plan.targetKg': targetKg, 'plan.paceKg': derived.paceKg }, startMode: start.mode }); // response keeps its old shape
 }));
 
 // Preview without saving: what pace and date would this goal mean?
@@ -312,7 +315,7 @@ router.post('/diet-day/apply', body(s.object({ date: s.date(), diet: s.string({ 
 router.get('/outcomes', wrap(async (req, res) => {
   const today = todayOf(req); const uid = req.user.id;
   const core = await loadCore(uid, today, { historyDays: 200 });
-  const profile = core.profile; const plan = profile.plan || {};
+  const profile = core.profile; const plan = planOf(profile);
   const { series } = trendInputs(core);
   const last = series[series.length - 1];
   const rate = trendRate(series, today);

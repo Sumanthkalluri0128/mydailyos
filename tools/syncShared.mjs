@@ -19,6 +19,7 @@ const FILES = [
   ['exerciseFigure.js', 'utils/exerciseFigure.js', 'utils/exerciseFigure.ts', NOCHECK],
   ['energy.js', 'utils/energy.js', 'utils/energy.ts', NOCHECK + BANNER + '__TYPES__', BANNER, 'lib/energy.js'],
   ['weightRange.js', 'utils/weightRange.js', 'utils/weightRange.ts', NOCHECK, '', 'lib/weightRange.js'],
+  ['bodyTape.js', 'utils/bodyTape.js', 'utils/bodyTape.ts', NOCHECK, '', 'lib/bodyTape.js'],
   ['profileSave.js', 'utils/profileSave.js', 'utils/profileSave.ts', NOCHECK],
   ['netActivity.js', 'utils/netActivity.js', 'utils/netActivity.ts', NOCHECK],
   ['training.js', 'utils/training.js', 'utils/training.js', ''],
@@ -34,6 +35,7 @@ const FILES = [
   ['muscleMap.js', 'utils/muscleMap.js', 'utils/muscleMap.ts', NOCHECK],
   ['bodyFigure.js', 'utils/bodyFigure.js', 'utils/bodyFigure.ts', NOCHECK],
   ['muscleProgress.js', 'utils/muscleProgress.js', 'utils/muscleProgress.ts', NOCHECK],
+  ['activePlan.js', 'utils/activePlan.js', 'utils/activePlan.ts', NOCHECK, '', 'lib/activePlan.js'],
   ...['en', 'hi', 'ta', 'te'].map((l) => [`i18n/${l}.json`, `i18n/${l}.json`, `i18n/${l}.json`, '']),
 ];
 // Safety: a translation copy that has keys the shared source lacks is NEWER than the source. Never overwrite it (that would delete translations).

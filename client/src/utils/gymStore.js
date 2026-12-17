@@ -7,6 +7,7 @@
 // Otherwise data leaves only when the person clicks a download button (gymDownload.js).
 import { useMemo, useSyncExternalStore } from "react";
 import { getMainWeight, overlayBody, useMainWeight } from "./mainWeight";
+import { useMainTape } from "./mainTape";
 import { cleanBody, cleanEntry, sane } from "./gymClean";
 import { applyRecords } from "./gymRecords";
 import { currentOwner } from "./cacheOwner";
@@ -63,8 +64,9 @@ export function consumeBulkRecords() { const b = bulkRecords; bulkRecords = fals
 export function useGymStore() {
   const raw = useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => { follow(); return state; }, () => EMPTY);
   const main = useMainWeight();
-  // Body weight is never kept in the Gym log: it is the weight from the main Weight page (see utils/mainWeight.js).
-  return useMemo(() => ({ ...raw, body: overlayBody(raw.body, main) }), [raw, main]);
+  const tape = useMainTape();
+  // Body weight, tape measurements and body fat are never kept in the Gym log: they come from the main Weight page and the shared body store (utils/mainWeight.js, utils/mainTape.js).
+  return useMemo(() => ({ ...raw, body: overlayBody(raw.body, main, undefined, tape) }), [raw, main, tape]);
 }
 /** The log as the screens see it (weight from the main page). The sync of the log itself keeps using getGym(), so main weights are never copied into it. */
 export const getGymView = () => { const g = getGym(); return { ...g, body: overlayBody(g.body, getMainWeight()) }; };export const gymId = (p = "g") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

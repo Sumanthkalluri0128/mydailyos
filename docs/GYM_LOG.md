@@ -2,6 +2,8 @@
 
 Log exercises (sets x reps x weight), body weight and tape measurements, set a body goal, see progress, and download everything.
 
+**Body measurements are not kept here any more.** Tape measurements and body fat live in ONE store, the server's HealthLog, shared with the Health page and the Body plan (see `BODY_STORE.md`); body weight comes from the main Weight page. What follows about data staying on the device applies to everything else in the Gym log (exercises, goal, note, profile).
+
 **Privacy:** by default all data stays on the device, in a copy that belongs to the signed-in account (phone: AsyncStorage key `flexfit_gymlog_v2:<email>`; web: localStorage, same key; the old shared `flexfit_gymlog_v1` is adopted once by the first account that opens the log and then removed). The log files themselves make no API call. Two things can leave the device, each from its own runner: (1) `gymSyncRunner`: each exercise's minutes and estimated calories, so Exercise and Home count them (always on); (2) `gymRecordRunner`: the log itself (exercises, body measurements, goal, profile) to the person's own account, **only after the person turns on Gym log > Export > "Sync across my devices"** (off by default, per account, per device). With it on the log is in the account export and is deleted with the account. Otherwise data leaves only via the Export buttons.
 
 

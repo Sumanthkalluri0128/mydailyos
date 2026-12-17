@@ -3,6 +3,8 @@
 // has its own weight box any more, so a weight can never disagree between screens.
 import { useMemo, useSyncExternalStore } from "react";
 import { isValidWeightKg } from "./weightRange.js";
+import { overlayTape } from "./bodyTape.js";
+import { getMainTape, useMainTape } from "./mainTape";
 
 let state = { points: [], profileKg: null };
 const listeners = new Set();
@@ -37,9 +39,10 @@ export function mainKgOn(date, s = state) {
 /** Today's main weight (the latest reading), or null when none is known. */
 export const mainKgNow = (s = state) => (s.points.length ? s.points[s.points.length - 1].weightKg : s.profileKg);
 
-/** Gym log body records with the weight taken ONLY from the main weight. Weights typed into the Gym log in the past are ignored.
+/** Gym log body records with the weight taken ONLY from the main weight, and tape measurements and body fat taken ONLY from the shared body store
+ *  (once the one-time migration has copied them). Weights typed into the Gym log in the past are ignored.
  *  Days that only have a main weight appear as read-only rows (fromMain: true). Nothing is written to the gym store. */
-export function overlayBody(body, s = state, today) {
+export function overlayBody(body, s = state, today, tape = getMainTape()) {
   const pts = s.points.length || s.profileKg == null ? s.points : [{ date: today || new Date().toISOString().slice(0, 10), weightKg: s.profileKg }];
   const w = new Map(pts.map((p) => [p.date, p.weightKg]));
   const out = [];
@@ -47,13 +50,14 @@ export function overlayBody(body, s = state, today) {
     const kg = w.get(b.date);
     const rec = { ...b, weightKg: kg };
     if (kg !== undefined) w.delete(b.date);
-    if (rec.weightKg === undefined && !rec.bodyFat && !Object.keys(rec.sites || {}).length) continue;   // an old weight-only record: nothing left once its own weight is ignored
+    if (rec.weightKg === undefined && !rec.bodyFat && !Object.keys(rec.sites || {}).length && !rec.note) continue;   // an old weight-only record: nothing left once its own weight is ignored
     out.push(rec);
   }
   for (const [date, kg] of w) out.push({ id: `main-${date}`, at: Date.parse(`${date}T12:00:00`) || 0, date, weightKg: kg, sites: {}, fromMain: true });
-  return out;
+  return overlayTape(out, tape.view, tape.keepLocal);   // tape and body fat come from the shared store the same way (utils/mainTape.js)
 }
 export function useMainBody(body) {
   const m = useMainWeight();
-  return useMemo(() => overlayBody(body, m), [body, m]);
+  const t = useMainTape();
+  return useMemo(() => overlayBody(body, m, undefined, t), [body, m, t]);
 }

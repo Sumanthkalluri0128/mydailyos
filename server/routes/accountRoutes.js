@@ -100,7 +100,7 @@ async function collectExport(userId) {
   ]);
   const readiness = await load('Readiness');
   const customPlanSet = (await load('CustomPlanSet', {}))[0] || null;   // the person's own workout plans and which one is in use
-  const workoutPlan = (await load('WorkoutPlanItem', { date: 1 })).map(({ date, kind, title, minutes, exercises, note, status, movedFrom }) => ({ date, kind, title, minutes, exercises, note, status, movedFrom }));   // planned workouts
+  const workoutPlan = (await load('WorkoutPlanItem', { date: 1 })).map(({ date, kind, title, minutes, exercises, note, status, movedFrom, planSource }) => ({ date, kind, title, minutes, exercises, note, status, movedFrom, planSource }));   // planned workouts
   const syncRecords = (await load('SyncRecord', { seq: 1 })).map(({ space, kind, rid, data, changedAt, deleted }) => ({ space, kind, rid, data, updatedAt: changedAt, deleted }));   // Gym log synced from the person's devices
   return { user, profile: profile[0] || null, foodLogs, activityLogs, waterLogs, weightLogs, tasks, habits, habitLogs, templates, customFoods, healthLogs, fasts, goals, foodPreferences: foodPrefs[0] || null, planTemplates, coachState: coachState[0] || null, medicines, medLogs, shareLink: shareLinks[0] || null, trainingProgram: trainingPrograms[0] || null, bodyPlanSessions, liftEntries, recipes, savedMeals, mealPlans, readiness, customPlans: customPlanSet, syncRecords, workoutPlan };
 }

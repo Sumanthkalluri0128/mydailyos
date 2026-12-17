@@ -13,6 +13,7 @@ import { buildIndex, searchExercises } from "../../utils/exerciseSearch";
 import { FigThumb } from "./bits";
 import { confirmAction } from "../../utils/confirm";
 import { notify } from "../../utils/notify";
+import { tellPlanLost } from "../../utils/planLost";
 import { COOL, TEMPLATES, WARM, dayEstimate, kitKcal, mainKcal, suggestWarmCool, templateDays, weekKcal } from "../../utils/planKit";
 import { MAX_ITEMS, MAX_KIT, MAX_PLANS, addItem, addKit, addPlan, clearDay, moveItem, newPlan, planFromDays, planFromTemplate, removeItem, removeKit, removePlan, renamePlan, setDayTitle, setWarmCool, sourceFor, trainingDays, transferDay, transferItems, updateItem, updateKit, MAX_ALTS, isRepsText, shiftReps, suggestAlts } from "../../utils/customPlans";
 
@@ -68,7 +69,7 @@ export default function PersonalPlans({ st, setSt, activeId, onUse, weightKg }) 
     if (!(await confirmAction(`“${p.name}” will be deleted. Workouts you already logged stay in History.`, { title: "Delete this plan?", confirmText: "Delete", cancelText: "Keep it" }))) return;
     setPlans((list) => removePlan(list, p.id));
     if (editId === p.id) setEditId(null);
-    if (activeId === p.id) setSt((s) => ({ ...s, source: "auto" })); // the plan you were using is gone: back to Smart (or Classic if Smart is not ready)
+    if (activeId === p.id) { setSt((s) => ({ ...s, source: "auto" })); tellPlanLost(p.id, p.name); } // the plan you were using is gone: back to Smart (or Classic if Smart is not ready)
   };
 
   if (editing) return <Editor plan={editing} kg={kg} setPlans={setPlans} onDone={() => setEditId(null)} onUse={() => { onUse(editing.id); setEditId(null); }} active={activeId === editing.id} />;

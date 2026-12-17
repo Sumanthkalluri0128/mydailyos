@@ -7,13 +7,17 @@ import { getLocalDate } from "../utils/date";
 import { stepCalories } from "../utils/energy";
 import GoalBar from "../components/GoalBar";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import TapeEntry from "../components/TapeEntry";
+import { BODY_TYPES, metaOf } from "../utils/bodyTape.js";
 
 const TABS = [
   { id: "steps", label: "👟 Steps", unit: "steps" }, { id: "sleep", label: "😴 Sleep", unit: "h" },
   { id: "heartRate", label: "❤️ Heart rate", unit: "bpm" }, { id: "bloodPressure", label: "🩺 Blood pressure", unit: "mmHg" },
-  { id: "glucose", label: "🩸 Glucose", unit: "mg/dL" }, { id: "waist", label: "📏 Waist", unit: "cm" },
-  { id: "chest", label: "Chest", unit: "cm" }, { id: "hips", label: "Hips", unit: "cm" }, { id: "arm", label: "Arm", unit: "cm" }, { id: "thigh", label: "Thigh", unit: "cm" },
+  { id: "glucose", label: "🩸 Glucose", unit: "mg/dL" },
+  // every body tab (tape measurements and body fat) comes from the one shared list (utils/bodyTape.js); the older tabs keep their names
+  ...["waist", "chest", "hips", "neck", "shoulders", "arm", "armL", "armR", "forearm", "thigh", "thighL", "thighR", "calf", "bodyFat"].map((id) => ({ id, label: { waist: "📏 Waist", arm: "Arm" }[id] || metaOf(id).label, unit: metaOf(id).unit })),
 ];
+const BODY_TABS = new Set(BODY_TYPES);
 
 async function call(path, options) {
   const r = await apiFetch(`${API_URL}${path}`, options);
@@ -36,7 +40,7 @@ function Bars({ logs, target }) {
 }
 
 export default function HealthPage({ onBack }) {
-  const [tab, setTab] = usePersistedChoice("health-tab", "steps", ["steps", "sleep", "heartRate", "bloodPressure", "glucose", "waist", "chest", "hips", "arm", "thigh"]);
+  const [tab, setTab] = usePersistedChoice("health-tab", "steps", TABS.map((t) => t.id));
   const [logs, setLogs] = useState([]);
   const [value, setValue] = useState("");
   const [value2, setValue2] = useState("");
@@ -99,6 +103,10 @@ export default function HealthPage({ onBack }) {
         </div>
       )}
 
+      {BODY_TABS.has(tab) ? (
+        // tape measurements and body fat: the same entry as the Body plan and the Gym log (one reading per day, saving again updates it)
+        <TapeEntry key={tab} className="health-form" date={today} types={tab === "bodyFat" ? [] : [tab]} withBodyFat={tab === "bodyFat"} saveLabel="Save reading" onSaved={load} />
+      ) : (
       <form onSubmit={save} className="health-form">
         {tab === "bloodPressure" ? (
           <>
@@ -111,6 +119,7 @@ export default function HealthPage({ onBack }) {
         <button type="submit">{tab === "steps" ? "Update steps" : "Save reading"}</button>
         {notice && <span role="status">{notice}</span>}
       </form>
+      )}
 
       <Bars logs={logs} target={tab === "steps" ? stepsTarget : null} />
 

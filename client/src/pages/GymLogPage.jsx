@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import "./gymlog.css";
 import ExerciseLogger from "../components/exercise/ExerciseLogger";
 import { getLocalDate } from "../utils/date";
+import { apiFetch } from "../config/api";
 import { notify } from "../utils/notify";
 import { confirmAction } from "../utils/confirm";
 import * as G from "../utils/gymMath";
@@ -13,6 +14,9 @@ import { useRecordSyncStatus, setRecordSync, syncRecordsNow, syncNoticePending, 
 import { clearGym, gymId, removeBody, removeEntry, replaceGym, saveBody, saveEntry, saveGoal, saveProfile, useGymStore } from "../utils/gymStore";
 import { downloadText, gymFileName, gymMime } from "../utils/gymDownload";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import { useTapeEntry, TapeFields } from "../components/TapeEntry";
+import { FORM_TYPES, bodyFatFrom } from "../utils/bodyTape.js";
+import { useMainTape } from "../utils/mainTape";
 
 const KG_PER_LB = 0.45359237;
 const toDisp = (kg, unit) => (unit === "lb" ? Math.round((kg / KG_PER_LB) * 10) / 10 : Math.round(kg * 10) / 10);
@@ -91,7 +95,7 @@ export default function GymLogPage({ onBack, onOpenWeight }) {
     <div className="gl-page">
       {onBack && <button type="button" className="gl-back" onClick={onBack}>‹ Back</button>}
       <h2 className="gl-title">Gym log</h2>
-      <p className="gl-muted gl-private">🔒 Body measurements and goals stay in this browser unless you turn on sync (Export tab). Each exercise you log (name, sets, minutes, calories) is also sent so Exercise and Home can count it.</p>
+      <p className="gl-muted gl-private">🔒 Goals stay in this browser unless you turn on sync (Export tab). Body measurements are saved to your account, the same ones as on the Health page. Each exercise you log (name, sets, minutes, calories) is also sent so Exercise and Home can count it.</p>
       <div className="gl-tabs" role="tablist">
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gl-tab ${tab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
@@ -109,47 +113,46 @@ function BodyTab({ onOpenWeight }) {
   const { body, profile } = useGymStore();
   const unit = profile.unit;
   const [date, setDate] = useState(getLocalDate());
-  const [bf, setBf] = useState(""); const [vals, setVals] = useState({}); const [note, setNote] = useState("");
+  const [note, setNote] = useState("");
   const [height, setHeight] = useState(profile.heightCm ? String(profile.heightCm) : "");
+  // Tape measurements and body fat live in the shared body store (the same one the Health page and the Body plan use): one entry helper for all of them.
+  const entry = useTapeEntry({ date, types: FORM_TYPES, withBodyFat: true });
+  const tape = useMainTape();
   const dayAll = body.find((b) => b.date === date);
-  const dayRec = dayAll && !dayAll.fromMain ? dayAll : undefined;   // a day that only has a main-page weight is not a gym-log record
+  const dayRec = dayAll && !dayAll.fromMain ? dayAll : undefined;   // a day that only has a main-page weight or shared measurements is not a gym-log record
   const dayKg = dayAll ? dayAll.weightKg : undefined;
-  const key = dayRec ? `${dayRec.id}:${dayRec.at}:${unit}` : `none:${date}:${unit}`;
-  useEffect(() => { // load the day's saved values into the form when the date (or the stored record) changes
-    setBf(dayRec?.bodyFat ? String(dayRec.bodyFat) : "");
-    const v = {}; if (dayRec) for (const s of G.SITES) if (dayRec.sites[s.key]) v[s.key] = String(dayRec.sites[s.key]);
-    setVals(v); setNote(dayRec?.note || "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const save = () => {
-    const fat = bf.trim() ? G.parseNum(bf, 2, 70) : null;
-    if (bf.trim() && fat === null) return notify("Body fat should be between 2 and 70 %.", "error");
-    const sites = {};
-    for (const s of G.SITES) { const t = vals[s.key]; if (!t || !t.trim()) continue; const n = G.parseNum(t, 5, 300); if (n === null) return notify(`Check ${s.label.toLowerCase()}: measurements are in cm (for example 82.5).`, "error"); sites[s.key] = n; }
-    if (fat === null && !Object.keys(sites).length) return notify("Fill in at least one number.", "error");
-    saveBody({ date, bodyFat: fat ?? undefined, sites, note: note.trim() || undefined }) ? notify("Saved. See the trend in Progress.", "success") : notify("Your browser would not save this. Download a backup.", "error");
+  const hasDay = Object.keys(entry.saved).length > 0;
+  useEffect(() => { setNote(dayRec?.note || ""); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [date, dayRec?.id, dayRec?.note]);
+  const save = async () => {
+    const noteChanged = note.trim() && note.trim() !== (dayRec?.note || "");
+    if (!entry.hasChange && !noteChanged) return notify("Fill in at least one number.", "error");
+    if (entry.hasChange) {
+      const r = await entry.save();
+      if (!r.ok) return notify(r.message, "error");
+      if (r.queued) notify("Saved on this device. It will sync when you are online.", "success");
+    }
+    if (noteChanged && !saveBody({ date, sites: {}, note: note.trim() })) return notify("Your browser would not save the note. Download a backup.", "error");
+    notify("Saved. See the trend in Progress.", "success");
   };
-  const del = async (b) => { if (await confirmAction(prettyDate(b.date), { title: "Delete this entry?", confirmText: "Delete" })) removeBody(b.id); };
+  const del = async (b) => { if (await confirmAction(prettyDate(b.date), { title: "Delete this entry?", text: "Removes the note and anything not yet moved to your account. Measurements saved to your account stay: delete those on the Health page.", confirmText: "Delete" })) removeBody(b.id); };
   const wPts = G.seriesOf(body, "weightKg"), latestW = wPts.length ? wPts[wPts.length - 1].value : undefined;
   const lw = G.latestOf(body, "waist")?.value, ln = G.latestOf(body, "neck")?.value, lh = G.latestOf(body, "hips")?.value;
-  const loggedBf = G.latestOf(body, "bodyFat")?.value;
-  const est = G.navyBodyFat({ sex: profile.sex, heightCm: profile.heightCm, waistCm: lw, neckCm: ln, hipCm: lh });
-  const bmiV = G.bmi(latestW, profile.heightCm), lean = G.leanMassKg(latestW, loggedBf ?? est ?? undefined), wc = G.changeOf(wPts);
+  // ONE body-fat answer, the same rule the Body plan uses (utils/bodyTape.js bodyFatFrom): the logged value, unless the tape estimate rests on newer readings
+  const bfNow = bodyFatFrom({ sex: profile.sex, heightCm: profile.heightCm, latest: tape.view.latest });
+  const bmiV = G.bmi(latestW, profile.heightCm), lean = G.leanMassKg(latestW, bfNow?.pct), wc = G.changeOf(wPts);
   const sorted = [...body].sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1));
   return (
     <>
       <DateBar date={date} onChange={setDate} />
-      <Card title="Measurements" sub={`Fill in only what you measured. Tape measurements in cm.${dayRec ? " Editing this day’s entry." : ""}`}>
+      <Card title="Measurements" sub={`Fill in only what you measured. Tape measurements in cm. Saved to your account, so they also show on the Health page and in your Body plan.${hasDay ? " Editing this day’s entry." : ""}`}>
         <div className="gl-grid2">
           <div className="gl-field"><span className="gl-label">Body weight</span><p className="gl-muted" style={{ margin: 0 }}><b>{dayKg ? fmtW(dayKg, unit) : latestW ? `${fmtW(latestW, unit)} (latest)` : "Not logged yet"}</b> · comes from your Weight page (Home).{onOpenWeight ? <> <button type="button" className="gl-link" onClick={onOpenWeight}>Log weight</button></> : null}</p></div>
-          <Field label="Body fat % (optional)" value={bf} onChange={setBf} placeholder={loggedBf ? String(loggedBf) : "%"} />
+          <TapeFields entry={entry} variant="gl" only={["bodyFat"]} display="contents" />
         </div>
         <h4 className="gl-h4">Tape measurements (cm)</h4>
-        <div className="gl-grid2">
-          {G.SITES.map((s) => <Field key={s.key} label={s.label} value={vals[s.key] || ""} onChange={(t) => setVals((v) => ({ ...v, [s.key]: t }))} placeholder={G.latestOf(body, s.key) ? String(G.latestOf(body, s.key).value) : "cm"} />)}
-        </div>
+        <TapeFields entry={entry} variant="gl" only={FORM_TYPES} />
         <Field label="Note (optional)" value={note} onChange={setNote} placeholder="Morning, fasted…" inputMode="text" />
-        <Btn kind="primary" onClick={save}>{dayRec ? "Update this day" : "Save measurements"}</Btn>
+        <Btn kind="primary" onClick={save} disabled={entry.busy}>{hasDay ? "Update this day" : "Save measurements"}</Btn>
       </Card>
       <Card title="About you" sub="Used for BMI and the body-fat estimate. Stays in this browser unless you turn on sync (Export tab).">
         <span className="gl-label">Weight unit</span>
@@ -164,7 +167,7 @@ function BodyTab({ onOpenWeight }) {
           <div className="gl-stats">
             {latestW !== undefined && <Stat l="Body weight" v={fmtW(latestW, unit)} sub={wc.sinceStart !== null ? `${wc.sinceStart > 0 ? "+" : ""}${toDisp(wc.sinceStart, unit)} ${unit} since first entry` : undefined} />}
             {bmiV !== null && <Stat l="BMI" v={String(bmiV)} sub="Rough guide only" />}
-            {loggedBf !== undefined ? <Stat l="Body fat (logged)" v={`${loggedBf}%`} /> : est !== null ? <Stat l="Body fat (tape estimate)" v={`${est}%`} sub="US Navy method" /> : null}
+            {bfNow ? <Stat l={bfNow.source === "logged" ? "Body fat (logged)" : "Body fat (tape estimate)"} v={`${bfNow.pct}%`} sub={bfNow.source === "tape" ? "US Navy method" : undefined} /> : null}
             {lean !== null && <Stat l="Lean mass" v={fmtW(lean, unit)} />}
             {G.waistToHeight(lw, profile.heightCm) !== null && <Stat l="Waist ÷ height" v={String(G.waistToHeight(lw, profile.heightCm))} sub="Under 0.5 is a good aim" />}
             {G.waistToHip(lw, lh) !== null && <Stat l="Waist ÷ hips" v={String(G.waistToHip(lw, lh))} />}
@@ -190,7 +193,10 @@ function BodyTab({ onOpenWeight }) {
 
 // ------------------------------------------------------------------------------------------------ PROGRESS
 function ProgressTab() {
-  const { entries, body, goal, profile } = useGymStore();
+  const { entries, body, goal: saved, profile } = useGymStore();
+  const [sharedKg, setSharedKg] = useState(null);
+  useEffect(() => { apiFetch("/api/profile").then((r) => (r.ok ? r.json() : null)).then((j) => setSharedKg(j?.profile?.goals?.targetWeightKg || null)).catch(() => {}); }, []);
+  const goal = G.withSharedWeight(saved, sharedKg);
   const unit = profile.unit, t = getLocalDate();
   const [metric, setMetric] = useState("weightKg");
   const [range, setRange] = useState(90);
@@ -201,11 +207,21 @@ function ProgressTab() {
     setGw(goal?.weightKg ? String(Math.round(toDisp(goal.weightKg, unit) * 100) / 100) : ""); setGf(goal?.bodyFat ? String(goal.bodyFat) : ""); setGd(goal?.targetDate || "");
     const v = {}; for (const s of G.SITES) if (goal?.sites[s.key]) v[s.key] = String(goal.sites[s.key]); setGs(v); setEditing(true);
   };
-  const saveG = () => {
+  const saveG = async () => {
     const sites = {}; for (const s of G.SITES) { const n = G.parseNum(gs[s.key], 5, 300); if (n) sites[s.key] = n; }
     const weightKg = gw.trim() ? parseW(gw, unit) : null, bodyFat = gf.trim() ? G.parseNum(gf, 2, 70) : null;
     const validDate = /^\d{4}-\d{2}-\d{2}$/.test(gd.trim()) && G.dayNum(gd.trim()) > G.dayNum(t);
-    saveGoal({ startDate: goal?.startDate || t, targetDate: validDate ? gd.trim() : undefined, weightKg: weightKg || undefined, bodyFat: bodyFat || undefined, sites });
+    // The goal weight is saved to the profile, and only when the field was edited, so a unit round-trip never rewrites it.
+    if (gw.trim() !== (goal?.weightKg ? String(Math.round(toDisp(goal.weightKg, unit) * 100) / 100) : "")) {
+      if (gw.trim() && !weightKg) return notify("Check your target weight: enter it as a number.", "error");
+      try {
+        const r = await apiFetch("/api/profile", { method: "PATCH", body: JSON.stringify({ goals: { targetWeightKg: weightKg || null } }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.message || "Try again.");
+        setSharedKg(weightKg || null);
+      } catch (e) { return notify(`Could not save your goal weight. ${e.message}`, "error"); }
+    }
+    saveGoal({ startDate: saved?.startDate || t, targetDate: validDate ? gd.trim() : undefined, bodyFat: bodyFat || undefined, sites });
     setEditing(false); notify("Goal saved. Progress is measured from your first reading on or after the start date.", "success");
   };
   const ALL = ["weightKg", "bodyFat", ...G.SITES.map((s) => s.key)];
@@ -240,13 +256,13 @@ function ProgressTab() {
             <Field label="Target date (optional)" type="date" inputMode="text" value={gd} onChange={setGd} />
             <h4 className="gl-h4">Target measurements (cm, optional)</h4>
             <div className="gl-grid2">{G.SITES.map((s) => <Field key={s.key} label={s.label} value={gs[s.key] || ""} onChange={(v) => setGs((o) => ({ ...o, [s.key]: v }))} placeholder="cm" />)}</div>
-            <div className="gl-row"><Btn kind="primary" onClick={saveG}>Save goal</Btn><Btn onClick={() => setEditing(false)}>Cancel</Btn>{goal && <Btn kind="danger" onClick={() => { saveGoal(null); setEditing(false); }}>Remove goal</Btn>}</div>
+            <div className="gl-row"><Btn kind="primary" onClick={saveG}>Save goal</Btn><Btn onClick={() => setEditing(false)}>Cancel</Btn>{saved && <Btn kind="danger" onClick={() => { saveGoal(null); setEditing(false); }}>Remove gym goal</Btn>}</div>
           </>
         ) : !goal || !progress.length && !ALL.some((k) => targetOf(k)) ? (
           <p className="gl-muted">No goal yet. Click “Set goal” to add a target weight, body fat or measurements, then log your weight on the Weight page and your measurements in the Body tab.</p>
         ) : (
           <>
-            <p className="gl-muted">Started {prettyDate(goal.startDate)}{goal.targetDate ? ` · aiming for ${prettyDate(goal.targetDate)}` : ""}{!progress.length ? " · log your weight on the Weight page to see progress" : ""}</p>
+            <p className="gl-muted">{goal.startDate ? `Started ${prettyDate(goal.startDate)}` : "Counted from your first reading"}{goal.targetDate ? ` · aiming for ${prettyDate(goal.targetDate)}` : ""} · Goal weight is shared with your Profile{!progress.length ? " · log your weight on the Weight page to see progress" : ""}</p>
             {progress.map((p) => (
               <div className="gl-goal" key={p.key}>
                 <div className="gl-between"><b>{G.METRIC_LABEL[p.key]}</b><b style={{ color: p.reached ? "var(--success)" : undefined }}>{p.reached ? "Goal reached 🎉" : `${p.pct}%`}</b></div>

@@ -36,7 +36,7 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
 
   const load = useCallback(async () => {
     try {
-      const r = await apiFetch(`/api/workout-plan?from=${from}&to=${to}`);
+      const r = await apiFetch(`/api/workout-plan?from=${from}&to=${to}&today=${getLocalDate()}`);
       const j = await r.json();
       if (!r.ok || !j.success) throw new Error(j.message || "load failed");
       setData({ items: j.items, days: j.days }); setState("ok");

@@ -44,8 +44,8 @@ export function cleanBody(b) {
         out.bodyFat = f;
     if (str(b.note))
         out.note = str(b.note);
-    if (!out.weightKg && !out.bodyFat && !Object.keys(sites).length)
-        return null;
+    if (!out.weightKg && !out.bodyFat && !Object.keys(sites).length && !out.note)
+        return null; // a note alone is kept: tape and body fat now live in the shared body store
     return out;
 }
 export function sane(raw) {

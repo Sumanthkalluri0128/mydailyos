@@ -10,6 +10,8 @@ const { createOnce } = require('../lib/idempotent');
 const { diffDays, addDays, todayUtc } = require('../lib/dates');
 const v = require('../lib/validate');
 const P = require('../lib/workoutPlanner');
+const { syncPlanItems, dismiss } = require('../lib/planSync');
+const CustomPlanSet = require('../models/CustomPlanSet');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -27,7 +29,7 @@ function range(req) {
   if (from > to || diffDays(from, to) > MAX_RANGE) throw new HttpError(400, `Range must be 1–${MAX_RANGE} days`);
   return { from, to };
 }
-const present = (it, matched) => ({ _id: it._id, date: it.date, kind: it.kind, title: it.title, minutes: it.minutes, exercises: it.exercises || [], note: it.note || '', status: it.status, movedFrom: it.movedFrom || '', seriesId: it.seriesId || '', matched: !!matched, done: it.status === 'done' || !!matched });
+const present = (it, matched) => ({ _id: it._id, date: it.date, kind: it.kind, title: it.title, minutes: it.minutes, exercises: it.exercises || [], note: it.note || '', status: it.status, movedFrom: it.movedFrom || '', seriesId: it.seriesId || '', planSource: it.planSource || '', matched: !!matched, done: it.status === 'done' || !!matched });
 
 async function guardCap(uid, adding) {
   if ((await WorkoutPlanItem.countDocuments({ userId: uid })) + adding > P.MAX_ITEMS_PER_PERSON) throw new HttpError(400, 'Your plan is full. Delete some old workouts first.');
@@ -35,6 +37,8 @@ async function guardCap(uid, adding) {
 
 router.get('/', wrap(async (req, res) => {
   const { from, to } = range(req);
+  // ?today= asks for the planner to be brought in step with the active plan first (older apps do not send it)
+  if (req.query.today) await syncPlanItems(req.user, v.date(req.query.today, 'today'));
   const items = await WorkoutPlanItem.find({ userId: req.user.id, date: { $gte: from, $lte: to } }).sort({ date: 1, createdAt: 1 }).lean();
   const logs = items.length ? await ActivityLog.find({ userId: req.user.id, date: { $gte: from, $lte: to } }).select('date category durationMinutes').lean() : [];
   const matched = P.matchItems(items.map((i) => ({ id: i._id, date: i.date, kind: i.kind, minutes: i.minutes, status: i.status })), logs);
@@ -47,7 +51,8 @@ router.get('/', wrap(async (req, res) => {
     else if (i.done) d.done += 1;
     else d.planned += 1;
   }
-  res.json({ success: true, items: out, days });
+  const set = req.query.today ? await CustomPlanSet.findOne({ userId: req.user.id }).select('dismissed').lean() : null;
+  res.json({ success: true, items: out, days, dismissed: (set && set.dismissed) || [] });
 }));
 
 // Add one workout. Same clientId twice (an offline replay or a double tap that carries an id) = one item. Without a clientId, the same day + kind +
@@ -100,7 +105,7 @@ router.post('/copy-week', wrap(async (req, res) => {
   const uid = req.user.id, shift = diffDays(fromStart, toStart);
   const src = await WorkoutPlanItem.find({ userId: uid, date: { $gte: fromStart, $lte: addDays(fromStart, 6) } }).lean();
   const floor = todayOf(req.body?.today) || addDays(todayUtc(), -1);
-  const wanted = src.map(({ _id, createdAt, updatedAt, __v, clientId, doneAt, ...rest }) => ({ ...rest, date: addDays(rest.date, shift), status: 'planned', movedFrom: '', seriesId: '' })).filter((d) => d.date >= floor);
+  const wanted = src.map(({ _id, createdAt, updatedAt, __v, clientId, doneAt, planSource, ...rest }) => ({ ...rest, date: addDays(rest.date, shift), status: 'planned', movedFrom: '', seriesId: '' })).filter((d) => d.date >= floor);
   const have = await WorkoutPlanItem.find({ userId: uid, date: { $gte: toStart, $lte: addDays(toStart, 6) } }).select('date kind title').lean();
   const keyOf = (i) => `${i.date}|${i.kind}|${i.title}`;
   const taken = new Set(have.map(keyOf));
@@ -142,7 +147,7 @@ router.post('/transfer', wrap(async (req, res) => {
     }
   }
   await guardCap(uid, docs.length);
-  for (const { it, date } of toMove) { if (!it.movedFrom) it.movedFrom = it.date; it.date = date; await it.save(); }
+  for (const { it, date } of toMove) { await dismiss(uid, it); it.planSource = ''; if (!it.movedFrom) it.movedFrom = it.date; it.date = date; await it.save(); }
   if (docs.length) await WorkoutPlanItem.insertMany(docs);
   res.status(docs.length || toMove.length ? 201 : 200).json({ success: true, copied: docs.length, moved: toMove.length, skipped });
 }));
@@ -151,6 +156,9 @@ router.post('/transfer', wrap(async (req, res) => {
 router.patch('/:id', wrap(async (req, res) => {
   const item = await WorkoutPlanItem.findOne({ _id: v.objectId(req.params.id), userId: req.user.id });
   if (!item) throw new HttpError(404, 'Workout not found');
+  const before = { planSource: item.planSource, date: item.date };
+  const content = () => JSON.stringify([item.date, item.kind, item.title, item.minutes, item.note, (item.exercises || []).map((e) => [e.name, e.sets, e.reps, e.kg])]);
+  const was = content();
   Object.assign(item, P.cleanItem(req.body, { partial: true }));
   if (req.body?.date !== undefined) {
     const date = v.date(req.body.date, 'date');
@@ -160,7 +168,10 @@ router.patch('/:id', wrap(async (req, res) => {
     const status = v.oneOf(req.body.status, 'status', ['planned', 'done', 'skipped']);
     item.status = status; item.doneAt = status === 'done' ? new Date() : null;
   }
+  const changed = !!before.planSource && content() !== was;
+  if (changed) item.planSource = '';
   await item.save();
+  if (changed) await dismiss(req.user.id, before);
   res.json({ success: true, item: present(item, false) });
 }));
 
@@ -171,8 +182,9 @@ router.delete('/series/:seriesId', wrap(async (req, res) => {
 }));
 
 router.delete('/:id', wrap(async (req, res) => {
-  const r = await WorkoutPlanItem.deleteOne({ _id: v.objectId(req.params.id), userId: req.user.id });
-  if (!r.deletedCount) throw new HttpError(404, 'Workout not found');
+  const item = await WorkoutPlanItem.findOneAndDelete({ _id: v.objectId(req.params.id), userId: req.user.id });
+  if (!item) throw new HttpError(404, 'Workout not found');
+  await dismiss(req.user.id, item);
   res.json({ success: true });
 }));
 

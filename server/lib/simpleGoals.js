@@ -380,7 +380,7 @@ function diffTargets(oldGoals = {}, set = {}, today, reason = 'You changed it') 
 
 /** One calm line for the newest change in the last 14 days, in positive words. */
 function updatedLine(history = [], today) {
-  const h = [...history].filter((x) => x && x.date && diffDays(x.date, today) <= 14 && diffDays(x.date, today) >= 0).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const h = [...history].filter((x) => x && x.date && x.reason !== 'merged' && diffDays(x.date, today) <= 14 && diffDays(x.date, today) >= 0).sort((a, b) => b.date.localeCompare(a.date))[0];
   if (!h) return '';
   const why = h.reason && h.reason !== 'You changed it' ? h.reason : 'you asked for it';
   return `Updated your ${h.label.toLowerCase()} target to ${h.to}${h.key === 'targetWeightKg' ? ' kg' : ''} because ${why}.`;

@@ -1,4 +1,5 @@
 // Loads what the one-goal / one-focus / one-level / one-shelf screen needs and builds it with lib/simpleGoals.js.
+const { planOf } = require('./weightGoal');
 const Profile = require('../models/Profile');
 const FoodLog = require('../models/FoodLog');
 const HealthLog = require('../models/HealthLog');
@@ -39,7 +40,7 @@ async function loadSimple(uid, today) {
   const series = smoothTrend(weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })));
   const last = series[series.length - 1] || null;
   const rate = trendRate(series, today);
-  const plan = p.plan || {};
+  const plan = planOf(p);
 
   // Progress counts from where THIS plan started (see planTrendKg), not from the first weigh-in ever.
   const goalTrend = planTrendKg(plan, weightRows, last?.trendKg ?? null);

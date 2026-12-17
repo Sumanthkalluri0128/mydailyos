@@ -47,7 +47,7 @@ Windows PowerShell: `$env:TEST_MONGO_URI="mongodb://127.0.0.1:27099"; npm test`
 
 - Every test process uses its own database named `flexfit_test_<pid>` on that server (the database name in your URI is ignored), because the tests call `dropDatabase()` and `node --test` runs files in parallel. Your real databases are never touched. Still, never put the URI of production data in `TEST_MONGO_URI`.
 - Without `TEST_MONGO_URI` and without `mongodb-memory-server`, the Mongo tests skip with a message instead of failing.
-- The first `npm test` after this change should show every test passing except the known failures listed in `CHANGES_v88b.md`.
+- The first `npm test` after this change should show every test passing except the known failures listed in [`docs/CHANGES_v88b.md`](../docs/CHANGES_v88b.md).
 
 ## Render
 

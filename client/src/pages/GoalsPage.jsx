@@ -200,11 +200,12 @@ export default function GoalsPage({ onBack }) {
             <h3>New {form.kind === "short" ? "short" : "long"}-term goal</h3>
             <label>Name<input value={form.title} maxLength={120} placeholder="e.g. Get stronger" onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
             <label>What counts?
-              <select value={form.metric} onChange={(e) => { const m = METRICS.find((x) => x.id === e.target.value); setForm({ ...form, metric: m.id, target: m.def }); }}>
+              <select value={form.metric} onChange={(e) => { const m = METRICS.find((x) => x.id === e.target.value); setForm({ ...form, metric: m.id, target: m.id === "weight" ? data?.goalWeightKg || "" : m.def }); }}>
                 {METRICS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </label>
             <label>Target{form.metric === "weight" ? " (kg)" : ""}<input type="number" step="any" min="0.1" required value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
+            {form.metric === "weight" && <small>This is your one goal weight. Changing it here also changes it in Profile and North Star.</small>}
             <label>Deadline<input type="date" min={today} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></label>
             <div className="gp-actions"><button type="button" onClick={() => setForm(null)}>Cancel</button><button className="primary" type="submit">Save goal</button></div>
           </form>
@@ -220,7 +221,7 @@ function GoalCard({ g, onDone, onDelete, onManual, onUndo }) {
     <div className={`gp-card ${g.done ? "is-done" : ""}`}>
       <div className="gp-row"><b>{g.title}</b><span className={`gp-badge gp-${tone}`}>{label}</span></div>
       <Bar pct={p.pct} tone={tone === "bad" ? "bad" : tone === "warn" ? "warn" : tone === "ok" ? "ok" : "mid"} />
-      <small>{g.metric === "weight" ? <WeightReveal compact reaction={false} text={`${p.value} kg now · goal ${p.target} kg`} /> : `${p.value.toLocaleString()} / ${p.target.toLocaleString()} ${unit}`} · {p.pct}%{p.daysLeft !== null && !g.done ? (p.daysLeft >= 0 ? ` · ${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} left` : " · deadline passed") : ""}</small>
+      <small>{g.metric === "weight" ? <WeightReveal compact reaction={false} text={p.target ? `${p.value} kg now · goal ${p.target} kg` : `${p.value} kg now · no goal weight set`} /> : `${p.value.toLocaleString()} / ${p.target.toLocaleString()} ${unit}`} · {p.pct}%{p.daysLeft !== null && !g.done ? (p.daysLeft >= 0 ? ` · ${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} left` : " · deadline passed") : ""}</small>
       <div className="gp-actions">
         {g.metric === "custom" && !g.done && onManual && <><button type="button" onClick={() => onManual(Math.max(0, p.value - 1))}>−1</button><button type="button" onClick={() => onManual(p.value + 1)}>＋1</button></>}
         {!g.done && onDone && <button type="button" onClick={onDone}>Mark done</button>}

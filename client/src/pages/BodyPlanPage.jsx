@@ -11,9 +11,9 @@ import { getLocalDate } from "../utils/date";
 import { notify } from "../utils/notify";
 import { Section, Lines, TrainingSetup, Analysis } from "./TrainingSections";
 import { usePersistedChoice } from "../utils/persistedChoice";
+import TapeEntry from "../components/TapeEntry";
 
 const ICON = { lean: "🌿", athletic: "🏃", muscular: "🏋️", balanced: "🧘" };
-const TAPE_LABEL = { waist: "Waist", neck: "Neck", hips: "Hips", chest: "Chest", arm: "Upper arm", thigh: "Thigh" };
 
 async function call(path, options) {
   const r = await apiFetch(path, options);
@@ -36,7 +36,6 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
   const [d, setD] = useState(seed);
   const [err, setErr] = useState("");
   const [pick, setPick] = useState(seed ? seed.chosen || "" : "");
-  const [vals, setVals] = useState({});
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = usePersistedChoice("bodyplan-tab", "eating", ["eating", "me", "more"], startTab);
   const [prefs, setPrefs] = useState(() => prefsOf(seed && seed.plan)); // the training setup being edited; previewed on the server, saved with "Use this plan"
@@ -72,15 +71,6 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
   const choose = (id) => { setPick(id); load(id, prefs); };
   const isCurrent = d.chosen === pick;
 
-  const saveTape = async () => {
-    const entries = Object.entries(vals).filter(([, v]) => Number(v) > 0);
-    if (!entries.length) return;
-    setBusy(true);
-    try {
-      for (const [type, v] of entries) await call("/api/health-logs", { method: "POST", body: JSON.stringify({ type, date: getLocalDate(), value: Number(v), source: "manual" }) });
-      setVals({}); notify("Saved. Your plan is updated with these measurements.", "success"); await load(pick, prefs);
-    } catch (e) { notify(`Could not save: ${e.message}`, "error"); } finally { setBusy(false); }
-  };
   const apply = async () => {
     setBusy(true);
     try {
@@ -177,13 +167,9 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
                 {plan.tape.length > 0 && (
                   <div className="bp-tape">
                     <p className="bp-muted">Add tape measurements (cm). More readings make the plan more exact.</p>
-                    {plan.tape.map((m) => (
-                      <label key={m.type} className="bp-field">
-                        <span>{TAPE_LABEL[m.type] || m.type} (cm)</span>
-                        <input type="number" inputMode="decimal" min="1" step="0.1" value={vals[m.type] || ""} placeholder={m.how} onChange={(e) => setVals((x) => ({ ...x, [m.type]: e.target.value }))} />
-                      </label>
-                    ))}
-                    <button type="button" className="bp-btn ghost" onClick={saveTape} disabled={busy || !Object.values(vals).some((v) => Number(v) > 0)}>{busy ? "Saving…" : "Save measurements"}</button>
+                    <TapeEntry
+                      date={getLocalDate()} types={plan.tape.map((m) => m.type)} hints={Object.fromEntries(plan.tape.map((m) => [m.type, m.how]))} saveLabel="Save measurements"
+                      onResult={(r) => { if (r.ok) { notify("Saved. Your plan is updated with these measurements.", "success"); load(pick, prefs); } else notify(`Could not save: ${r.message}`, "error"); }} />
                   </div>
                 )}
               </div>

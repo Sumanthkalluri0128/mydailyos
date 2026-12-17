@@ -66,13 +66,13 @@ test('maintain goals never get an offer', () => {
   assert.equal(make({ p: profile({ goals: { targetWeightKg: 90 } }), currentKg: 90 }), null);
 });
 
-test('undo remembers the target date and plan pace only for changes that touched them', () => {
+test('undo remembers the target date only for changes that touched them', () => {
   const p = { goals: { stepsTarget: 10000 }, plan: { active: true, byDate: '2027-02-01', paceKg: 0.5 } };
   assert.deepEqual(Object.keys(H.snapshotGoals(p)).sort(), ['calorieMode', 'calorieTarget', 'stepsTarget', 'weeklyPaceKg']);
   const snap = H.snapshotGoals(p, { withPlan: true });
   assert.equal(snap.planByDate, '2027-02-01');
   const set = H.restoreSet(snap);
-  assert.equal(set['plan.byDate'], '2027-02-01'); assert.equal(set['plan.paceKg'], 0.5);
+  assert.equal(set['plan.byDate'], '2027-02-01'); assert.equal('plan.paceKg' in set, false);                       // pace lives only in goals
   assert.equal(H.restoreSet({ ...snap, planByDate: '' })['plan.byDate'], '');            // "there was no date" is put back too
   assert.equal(H.describeChange({ type: 'targetDate', from: '2027-02-01', byDate: '2027-06-01' }), 'Target date 2027-02-01 to 2027-06-01');
   assert.equal(H.autoSafe({ type: 'targetDate', byDate: '2027-06-01' }, { target: 2000, floor: 1500 }), false);   // never applied by itself

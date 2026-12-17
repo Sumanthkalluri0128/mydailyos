@@ -1,5 +1,6 @@
 // The numbers every screen shows about the saved profile, worked out ONCE here (targets) and in the shared energy model (progress).
 // GET and PATCH /api/profile return them beside the profile, so Home, Progress, My Plan, the widget and the coach read the same values.
+const { planOf } = require('./weightGoal');
 const { resolveTargets, weightProgress } = require('./energy');
 const { planTrendKg, smoothTrend } = require('./trendWeight');
 
@@ -7,12 +8,12 @@ const cleanRows = (weightRows) => (weightRows || []).filter((w) => w && w.date &
 
 /** Goal weight and pace, the same everywhere: the active plan's, else the ones in the profile. No weigh-ins needed. */
 function goalTargets(profile, e = null) {
-  const plan = profile?.plan || {};
-  const onPlan = !!(plan.active && plan.startKg > 0 && plan.targetKg > 0);
+  const plan = planOf(profile);
+  const onPlan = !!(plan.active && plan.startKg > 0);
   return {
     onPlan,
-    targetKg: onPlan ? plan.targetKg : (Number(profile?.goals?.targetWeightKg) || null),
-    paceKg: onPlan && plan.paceKg > 0 ? plan.paceKg : ((e && e.pace) || Number(profile?.goals?.weeklyPaceKg) || null),
+    targetKg: plan.targetKg,
+    paceKg: Number(profile?.goals?.weeklyPaceKg) || (e && e.pace) || null, // the pace the person chose, on every screen
   };
 }
 
@@ -22,7 +23,7 @@ function goalTargets(profile, e = null) {
  */
 function goalContext(profile, weightRows = [], e = null) {
   const rows = cleanRows(weightRows);
-  const plan = profile?.plan || {};
+  const plan = planOf(profile);
   const g = goalTargets(profile, e);
   const last = rows.length ? rows[rows.length - 1].weightKg : null;
   let nowKg;

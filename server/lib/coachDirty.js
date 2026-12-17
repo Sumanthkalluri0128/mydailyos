@@ -9,4 +9,8 @@ async function markCoachDirty(CoachState, uid) {
 async function markDailyDirty(CoachState, uid) {
   try { await CoachState.updateOne({ userId: uid, daily: { $ne: null }, 'daily.dirty': { $ne: true } }, { $set: { 'daily.dirty': true } }); } catch { /* the next day catches it */ }
 }
-module.exports = { markCoachDirty, markDailyDirty };
+/** The goal weight or pace changed: the cached weekly decision's forecast is redone on the next look. */
+async function markForecastStale(CoachState, uid) {
+  try { await CoachState.updateOne({ userId: uid, 'weekly.decision': { $ne: null } }, { $set: { 'weekly.decision.forecastStale': true } }); } catch { /* the next weekly review redoes it */ }
+}
+module.exports = { markCoachDirty, markDailyDirty, markForecastStale };

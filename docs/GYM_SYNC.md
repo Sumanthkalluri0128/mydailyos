@@ -22,7 +22,7 @@ Every safety rail below is unchanged (the first sync only adds, an empty device 
    records and more than half of what is known are **restored**, not deleted. "Clear all" and "Restore from backup" (done on purpose) are sent.
 3. An edit made after the last sync is never overwritten by a pull; it is pushed and the newest edit wins on the server.
 4. A record the server already has in that exact form is not sent again; an interrupted sync keeps its progress batch by batch.
-5. One body measurement per day: if two devices measured the same day, the newest stays on both.
+5. One body record per day (now only its note and any not-yet-moved old measurements: tape and body fat moved to the shared body store, `BODY_STORE.md`): if two devices wrote the same day, the newest stays on both.
 6. Records are private to the person, included in the account export (`syncRecords`) and removed with the account.
 
 ## Per-account storage

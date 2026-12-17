@@ -7,6 +7,7 @@
 const { expectedEnergy, resolveTargets, BODY_TYPES, waterTargetMl, KCAL_PER_KG } = require('./energy');
 const { trainingPlan } = require('./trainingPlan');
 const { navyBodyFat } = require('./bodyFat');
+const { bodyFatFrom } = require('./bodyTape');
 const { maxSafeWeeklyLossKg } = require('./trendWeight');
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -45,8 +46,13 @@ const DEFICIT_MICROS = [
   { id: 'zinc', label: 'Zinc', why: 'Recovery and immunity', foods: 'pumpkin seeds, chickpeas, nuts, eggs, meat, whole grains' },
 ];
 
-/** Body fat %: tape (US Navy) when waist + neck (+ hips for women) are known, otherwise an estimate from BMI, age and sex. */
-function bodyFatNow({ sex, age, heightCm, weightKg, measures = {} }) {
+/** Body fat %: ONE answer (lib/bodyTape.js bodyFatFrom): the logged body fat, unless the tape estimate rests on newer readings; then the tape (US Navy) estimate
+ *  when waist + neck (+ hips for women) are known; otherwise an estimate from BMI, age and sex. `latest` = { type: { value, date } } (with dates, so a logged value can be compared with the tape). */
+function bodyFatNow({ sex, age, heightCm, weightKg, measures = {}, latest = null }) {
+  if (latest) {
+    const f = bodyFatFrom({ sex: sex === 'female' ? 'female' : 'male', heightCm, latest });
+    if (f) return { pct: f.pct, source: f.source };
+  }
   const navy = navyBodyFat({ sex: sex === 'female' ? 'female' : 'male', heightCm, waistCm: measures.waist, neckCm: measures.neck, hipCm: measures.hips });
   if (navy !== null) return { pct: navy, source: 'tape' };
   const bmi = weightKg / ((heightCm / 100) ** 2);
@@ -65,10 +71,11 @@ const bandFor = (type, sex) => {
 /**
  * @param o.profile   Profile-like: sex, age, heightCm, currentWeightKg, activityLevel, goals
  * @param o.type      'lean' | 'athletic' | 'muscular' | 'balanced'
- * @param o.measures  latest tape readings in cm: { waist, neck, hips, chest, arm, thigh } (any may be missing)
+ * @param o.measures  latest tape readings in cm: { waist, neck, hips, chest, arm, armL, armR, thigh, thighL, thighR ... } (any may be missing)
+ * @param o.latest    optional { type: { value, date } } for the same types plus bodyFat, so a logged body fat can be used
  * @param o.prefs     training setup (place, level, days, minutes, equipment, limits, focus): see lib/trainingPlan sanitizePrefs
  */
-function bodyPlan({ profile = {}, type, measures = {}, prefs, fresh = false } = {}) {
+function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fresh = false } = {}) {
   if (!TYPES[type]) return { ready: false, reason: 'pick-type', message: 'Choose the body you are aiming for to get a plan.' };
   const w = num(profile.currentWeightKg), h = num(profile.heightCm), age = num(profile.age);
   const sex = profile.sex === 'male' || profile.sex === 'female' ? profile.sex : 'other';
@@ -82,7 +89,7 @@ function bodyPlan({ profile = {}, type, measures = {}, prefs, fresh = false } = 
 
   const t = TYPES[type];
   const m = Object.fromEntries(Object.entries(measures).map(([k, x]) => [k, num(x)]).filter(([, x]) => x > 0));
-  const bf = bodyFatNow({ sex, age, heightCm: h, weightKg: w, measures: m });
+  const bf = bodyFatNow({ sex, age, heightCm: h, weightKg: w, measures: m, latest });
   const [bfLo, bfHi] = bandFor(type, sex);
   const bfGoal = r1((bfLo + bfHi) / 2);
   const bmi = w / ((h / 100) ** 2);
@@ -142,8 +149,8 @@ function bodyPlan({ profile = {}, type, measures = {}, prefs, fresh = false } = 
   if (!m.neck) tape.push({ type: 'neck', how: 'Just below the larynx, tape level, looking straight ahead' });
   if (sex !== 'male' && !m.hips) tape.push({ type: 'hips', how: 'Around the widest part of your hips and bottom, feet together' });
   if (!m.chest) tape.push({ type: 'chest', how: 'Around the fullest part of your chest, arms relaxed' });
-  if (!m.arm) tape.push({ type: 'arm', how: 'Relaxed upper arm at its widest point' });
-  if (!m.thigh) tape.push({ type: 'thigh', how: 'Upper thigh, just below the hip crease' });
+  if (!m.arm && !m.armL && !m.armR) tape.push({ type: 'arm', how: 'Relaxed upper arm at its widest point' });
+  if (!m.thigh && !m.thighL && !m.thighR) tape.push({ type: 'thigh', how: 'Upper thigh, just below the hip crease' });
 
   const shape = [];
   if (waistNow) {

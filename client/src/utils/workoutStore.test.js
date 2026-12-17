@@ -19,11 +19,11 @@ test("plan data: 7 days, every strength exercise has steps and 3-4 alternatives,
       assert.ok(e.repsMin > 0 && e.repsMax >= e.repsMin);
     }
   }
-  for (const i of allItems()) { assert.ok(!ids.has(i.id), `duplicate id ${i.id}`); ids.add(i.id); }
+  for (const i of allItems()) { const key = `${i.dayId || ""}|${i.id}`; assert.ok(!ids.has(key), `duplicate id ${key}`); ids.add(key); } // the phone week repeats a lift on two days (plank, treadmill walk)
 });
-test("plan data matches the sheet: Upper A has 6 lifts, Lower A 5, Upper B 6, Lower B 5", () => {
+test("plan data matches the sheet: the phone week: Upper A 7, Lower A 8, Upper B 7, Lower B 8", () => {
   const n = (id) => DAYS.find((d) => d.id === id).blocks.find((b) => b.id === "main").items.length;
-  assert.deepEqual([n("d1"), n("d2"), n("d4"), n("d5")], [6, 5, 6, 5]);
+  assert.deepEqual([n("d1"), n("d2"), n("d4"), n("d5")], [7, 8, 7, 8]);
 });
 test("findExercise resolves an alternative and inherits sets/reps from the original", () => {
   const alt = findExercise("incline-pushup--wall-push-up");
@@ -43,10 +43,10 @@ test("extra set on main lifts only from week 5", () => {
   assert.equal(setsFor(sq, 4), 3); assert.equal(setsFor(sq, 5), 4); assert.equal(setsFor(cu, 6), 2);
 });
 test("progression: top of range everywhere -> heavier; otherwise +1 rep; first time -> light", () => {
-  const press = findExercise("db-shoulder-press"); // 3 x 8-12, upper
+  const press = findExercise("db-shoulder-press"); // 3 x 10-12, upper
   assert.equal(suggestNext(press, []).first, true);
   const up = suggestNext(press, [sess(MON, "d1", [ex("db-shoulder-press", [[20, 12], [20, 12], [20, 12]])])]);
-  assert.deepEqual([up.w, up.r, !!up.up], [22, 8, true]);
+  assert.deepEqual([up.w, up.r, !!up.up], [22, 10, true]);
   const more = suggestNext(press, [sess(MON, "d1", [ex("db-shoulder-press", [[20, 10], [20, 9], [20, 8]])])]);
   assert.deepEqual([more.w, more.r], [20, 11]);
   const leg = findExercise("leg-press");
@@ -71,7 +71,7 @@ test("newActive prefills from history and a swap; finishActive keeps only ticked
   const hist = [sess("2026-10-26", "d1", [ex("db-shoulder-press", [[20, 12], [20, 12], [20, 12]])])];
   const a = newActive(d1, { week: 6, sessions: hist, swaps: { "incline-pushup": "incline-pushup--knee-push-up" }, today: MON, now: 1000 });
   assert.equal(a.sets["db-shoulder-press"].length, 4);            // week 6: extra set on a main lift
-  assert.deepEqual([a.sets["db-shoulder-press"][0].w, a.sets["db-shoulder-press"][0].r], [22, 8]);
+  assert.deepEqual([a.sets["db-shoulder-press"][0].w, a.sets["db-shoulder-press"][0].r], [22, 10]);
   a.sets["incline-pushup"][0] = { w: 0, r: 10, done: true };
   a.checks.d1w1 = true;
   const rec = finishActive(a, d1, { swaps: { "incline-pushup": "incline-pushup--knee-push-up" }, weightKg: 78, feel: "good", notes: "x", now: 1000 + 50 * 60000 });

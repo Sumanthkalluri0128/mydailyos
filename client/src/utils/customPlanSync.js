@@ -33,8 +33,14 @@ export function reconcile(local, remote) {
   } else { pushPlans = plansEdited; pushSource = sourceEdited; }
 
   // the plan in use must exist: otherwise back to the automatic choice (Smart, or Classic when Smart is not ready)
-  if (source.startsWith("custom:") && !plans.some((p) => `custom:${p.id}` === source)) { source = "auto"; if (sourceEdited || pushSource) pushSource = true; }
-  return { plans, source, pushPlans, pushSource };
+  if (source.startsWith("custom:") && !plans.some((p) => `custom:${p.id}` === source)) {
+    source = "auto";
+    if (sourceEdited || pushSource || (remote && remote.source === mySource)) pushSource = true; // the server must say the same as the screen
+  }
+  // the plan in use HERE was deleted (here or on another device): the page tells the person
+  const id = mySource.startsWith("custom:") ? mySource.slice(7) : "";
+  const gone = id && source === "auto" && (!plans.some((p) => p.id === id) || ((remote && remote.removed) || []).includes(id));
+  return { plans, source, pushPlans, pushSource, ...(gone ? { lost: { id, name: (mine.find((p) => p.id === id) || {}).name || "" } } : {}) };
 }
 
 /** The new `sync` after the screen and the server agree on `plans` and `source`; `meta` is the server answer that carries plansAt/sourceAt. */

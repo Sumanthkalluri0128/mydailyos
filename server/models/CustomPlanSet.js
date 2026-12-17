@@ -12,6 +12,7 @@ const schema = new mongoose.Schema({
   source: { type: String, default: 'auto', maxlength: 60 },
   plansAt: { type: Number, default: 0 },
   sourceAt: { type: Number, default: 0 },
+  dismissed: { type: [String], default: [] },   // "<planSource>|<date>" of generated planner items the person deleted or changed: not made again
 }, { timestamps: true });
 
 module.exports = mongoose.model('CustomPlanSet', schema);

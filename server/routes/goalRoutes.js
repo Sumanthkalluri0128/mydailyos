@@ -1,4 +1,5 @@
 // Goals & journey: the person's own short / long-term goals plus XP, daily quests, weekly missions and milestones.
+const { withGoalEffects, goalsWithTarget } = require('../lib/weightGoal');
 const { isValidWeightKg, WEIGHT_RANGE_TEXT } = require('../lib/weightRange');
 const express = require('express');
 const Goal = require('../models/Goal');
@@ -8,7 +9,10 @@ const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
 const { loadJourney } = require('../lib/journeyData');
 const { loadSimple } = require('../lib/simpleData');
-const { checkTargetChange } = require('../lib/simpleGoals');
+const { checkTargetChange, diffTargets } = require('../lib/simpleGoals');
+const CoachState = require('../models/CoachState');
+const { markDailyDirty, markForecastStale } = require('../lib/coachDirty');
+const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { GOAL_METRICS } = require('../lib/journey');
 const { todayUtc } = require('../lib/dates');
 
@@ -25,7 +29,7 @@ function parseGoal(body = {}, today, { partial = false } = {}) {
   if (!partial || has('title')) out.title = v.string(body.title, 'title', { max: 120, required: true });
   if (!partial || has('kind')) out.kind = v.oneOf(body.kind, 'kind', ['short', 'long'], 'short');
   if (!partial || has('metric')) out.metric = v.oneOf(body.metric, 'metric', METRICS, 'custom');
-  if (!partial || has('target')) out.target = v.number(body.target, 'target', { min: 0.01, max: 10000000 });
+  if (partial ? has('target') : body.metric !== 'weight' || (has('target') && body.target !== '')) out.target = v.number(body.target, 'target', { min: 0.01, max: 10000000 });
   if (has('startValue') && body.startValue !== null && body.startValue !== '') out.startValue = v.number(body.startValue, 'startValue', { min: 1, max: 700 });
   if (has('manualValue')) out.manualValue = v.number(body.manualValue, 'manualValue', { min: 0, max: 10000000, required: false, def: 0 });
   if (!partial || has('unit')) out.unit = v.string(body.unit, 'unit', { max: 20 });
@@ -43,9 +47,24 @@ function checkWeightGoal(goal, changed) {
 }
 
 // GET /api/goals/journey?today=YYYY-MM-DD — level, quests, missions, streak, weekly chapter, weight journey and my goals with live progress.
+/** A goal weight typed on the Goals page is saved to the profile, the one place it lives (with the same history and refresh as a Profile edit). */
+async function saveTargetWeight(uid, kg, today) {
+  const before = await Profile.findOne({ userId: uid }).select('goals').lean();
+  const set = withGoalEffects({ 'goals.targetWeightKg': kg });
+  const history = diffTargets(before?.goals || {}, set, today);
+  const update = { $set: set };
+  if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };
+  const saved = await Profile.findOneAndUpdate({ userId: uid }, update, { new: true, upsert: true, setDefaultsOnInsert: true });
+  await markForecastStale(CoachState, uid);
+  await markDailyDirty(CoachState, uid);
+  try { await refreshStoredTarget(Profile, saved); } catch (_) { /* the goal is saved either way */ }
+}
+const withTarget = async (uid, goal) => goalsWithTarget([goal.toObject ? goal.toObject() : goal], await Profile.findOne({ userId: uid }).select('goals').lean())[0];
+
 router.get('/journey', wrap(async (req, res) => {
   const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
-  res.json({ success: true, ...(await loadJourney(req.user.id, today)) });
+  const profile = await Profile.findOne({ userId: req.user.id }).select('goals').lean();
+  res.json({ success: true, ...(await loadJourney(req.user.id, today)), goalWeightKg: profile?.goals?.targetWeightKg || null });
 }));
 
 // GET /api/goals/simple?today=  the whole simplified screen: one goal, today's quests, one level, weekly score, badge shelves, targets, recap.
@@ -62,7 +81,8 @@ router.post('/check-target', body(s.object({ key: s.string({ max: 40 }), value: 
 }));
 
 router.get('/', wrap(async (req, res) => {
-  res.json({ success: true, goals: await Goal.find({ userId: req.user.id, archivedAt: null }).sort({ done: 1, deadline: 1, createdAt: -1 }).lean() });
+  const [goals, profile] = await Promise.all([Goal.find({ userId: req.user.id, archivedAt: null }).sort({ done: 1, deadline: 1, createdAt: -1 }).lean(), Profile.findOne({ userId: req.user.id }).select('goals').lean()]);
+  res.json({ success: true, goals: goalsWithTarget(goals, profile) });
 }));
 
 router.post('/', wrap(async (req, res) => {
@@ -76,8 +96,14 @@ router.post('/', wrap(async (req, res) => {
     data.startValue = profile?.currentWeightKg || null;
     if (!data.startValue) throw new HttpError(400, 'Add your current weight first so we can measure progress');
   }
+  const typed = data.metric === 'weight' ? data.target : undefined;
+  if (data.metric === 'weight') {
+    delete data.target;
+    if (typed === undefined && !(await Profile.findOne({ userId: req.user.id }).select('goals').lean())?.goals?.targetWeightKg) throw new HttpError(400, 'Enter your goal weight');
+  }
   const { doc: goal, duplicate } = await createUnlessSame(Goal, req.user.id, data, 'title');
-  res.status(duplicate ? 200 : 201).json({ success: true, goal, duplicate });
+  if (typed !== undefined && !duplicate) await saveTargetWeight(req.user.id, typed, today);
+  res.status(duplicate ? 200 : 201).json({ success: true, goal: await withTarget(req.user.id, goal), duplicate });
 }));
 
 router.patch('/:id', wrap(async (req, res) => {
@@ -90,8 +116,11 @@ router.patch('/:id', wrap(async (req, res) => {
   if (data.done === true && !goal.doneAt) goal.doneAt = today;
   if (data.done === false) goal.doneAt = '';
   if (goal.deadline && goal.deadline < goal.startDate) throw new HttpError(400, 'The deadline must be after the start date');
+  const typed = goal.metric === 'weight' ? data.target : undefined;
+  if (goal.metric === 'weight') goal.target = undefined;
   await goal.save();
-  res.json({ success: true, goal });
+  if (typed !== undefined) await saveTargetWeight(req.user.id, typed, today);
+  res.json({ success: true, goal: await withTarget(req.user.id, goal) });
 }));
 
 router.delete('/:id', wrap(async (req, res) => {

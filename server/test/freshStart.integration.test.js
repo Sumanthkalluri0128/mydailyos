@@ -89,7 +89,7 @@ test('resets derived state, keeps logs and kept profile fields, archives goals, 
 
   const p = await M.Profile.findOne({ userId: users.a }).lean();
   assert.equal(p.analysisFrom, RESET);
-  assert.equal(p.plan.active, false); assert.equal(p.plan.targetKg, null); assert.equal(p.plan.startKg, null); assert.equal(p.plan.startDate, ''); assert.equal(p.plan.byDate, '');
+  assert.equal(p.plan.active, false); assert.equal(p.plan.targetKg, undefined); assert.equal(p.goals.targetWeightKg, null); assert.equal(p.plan.startKg, null); assert.equal(p.plan.startDate, ''); assert.equal(p.plan.byDate, '');
   assert.deepEqual(p.plan.focus, []); assert.deepEqual(p.plan.rewards, []); assert.deepEqual(p.plan.events, []); assert.equal(p.plan.breakUntil, '');
   assert.equal(p.goals.targetWeightKg, null); assert.equal(p.goals.weeklyPaceKg, 0.5); assert.equal(p.goals.proteinTarget, null); assert.equal(p.goals.calorieMode, 'auto'); assert.equal(p.goals.bodyPlanStartedOn, ''); assert.equal(p.goals.bodyType, '');
   assert.equal(p.measuredTdee, null); assert.equal(p.autoActivity, null); assert.deepEqual(p.journey, { xpFloor: 0, earnedAt: {} }); assert.deepEqual(p.targetHistory, []);

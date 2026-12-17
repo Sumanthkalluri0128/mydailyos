@@ -15,6 +15,7 @@ const schema = new mongoose.Schema(
     status: { type: String, enum: ['planned', 'done', 'skipped'], default: 'planned' },
     doneAt: { type: Date, default: null },
     movedFrom: { type: String, default: '' },      // the day it was moved from, so the plan can show "moved"
+    planSource: { type: String, default: '', maxlength: 60 }, // set on items made from the active plan; cleared once the person changes one
     seriesId: { type: String, default: '', maxlength: 80 }, // items made by one "repeat for N weeks"
   },
   { timestamps: true }

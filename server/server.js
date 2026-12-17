@@ -51,6 +51,10 @@ mongoose
     // Everything below runs in the background; none of it blocks requests.
     // One cheap marker check per job; the bulk work runs only when the catalogue / index definitions changed since the last
     // successful run (lib/bootSeed.js). SEED_FOODS / SEED_ACTIVITIES = 'false' still switch seeding off; BOOT_FORCE=true re-runs all.
+    // One-time merge of the old plan.targetKg / plan.paceKg copies into goals. A no-op once every profile is done.
+    require('./lib/weightGoal').migrateWeightGoals({ Profile: require('./models/Profile'), CoachState: require('./models/CoachState') })
+      .then((n) => n && console.log(`Goal weight merge: ${n} profile(s)`))
+      .catch((e) => console.warn('Goal weight merge warning:', e.message));
     const boot = require('./lib/bootSeed');
     const t0 = Date.now();
     boot.runBootWork({

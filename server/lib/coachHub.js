@@ -48,7 +48,7 @@ function snapshotGoals(profile, { withPlan = false } = {}) {
   const out = { stepsTarget: g.stepsTarget ?? null, calorieMode: g.calorieMode ?? 'auto', calorieTarget: g.calorieTarget ?? null, weeklyPaceKg: g.weeklyPaceKg ?? null };
   // The target date and the plan pace are remembered ONLY by changes that touch them (lib/targetOffer.js), so undoing an unrelated change
   // can never put back an old date the person has since edited themselves.
-  if (withPlan) { out.planByDate = typeof pl.byDate === 'string' ? pl.byDate : ''; out.planPaceKg = pl.paceKg ?? null; }
+  if (withPlan) { out.planByDate = typeof pl.byDate === 'string' ? pl.byDate : ''; }
   return out;
 }
 /** Mongo $set that puts a snapshot back. Null fields are skipped so an undo never writes junk. */
@@ -60,7 +60,6 @@ function restoreSet(snap) {
   if (Number(snap.calorieTarget) > 0) set['goals.calorieTarget'] = Number(snap.calorieTarget);
   if (Number(snap.weeklyPaceKg) > 0) set['goals.weeklyPaceKg'] = Number(snap.weeklyPaceKg);
   if (typeof snap.planByDate === 'string' && 'planByDate' in snap) set['plan.byDate'] = snap.planByDate;      // '' puts back "no date"; older snapshots have no such key and are untouched
-  if (Number(snap.planPaceKg) > 0) set['plan.paceKg'] = Number(snap.planPaceKg);
   return set;
 }
 

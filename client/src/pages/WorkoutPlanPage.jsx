@@ -13,6 +13,8 @@ import { agreed, plansKey, reconcile } from "../utils/customPlanSync";
 import { resolveTargets } from "../utils/energy";
 import { currentOwner } from "../utils/cacheOwner";
 import { notify } from "../utils/notify";
+import { withEstimates } from "../utils/planEstimates";
+import { tellPlanLost } from "../utils/planLost";
 import { confirmAction } from "../utils/confirm";
 import { DAYS, GUIDE, PLAN, SMART_ID, FILTERS, MUSCLE_LABEL, dayById, findExercise, libraryList } from "../data/workoutPlan";
 import { addDays, fromStr, loadState, mondayOf, newActive, phaseFor, saveState, streak, summarize, totalsOfDay, volumeOf, weekNumber, weekStrip, elapsedSec, recordExercises } from "../utils/workoutStore";
@@ -131,7 +133,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
   const plan = useMemo(() => {
     if (smartOn) {
       const p = smart.data.plan, program = p.training.program;
-      const days = programToDays(program, { weightKg, adapt: p.adapt });
+      const days = withEstimates(programToDays(program, { weightKg, adapt: p.adapt }), program, weightKg);
       const strip = withServerDone(smartStrip(program, days, everySession, today));
       return {
         smart: true, name: "Smart program", days, strip, week: 0, phase: smartPhase(p.adapt), program, adapt: p.adapt || null, progression: smartProgression(program),
@@ -152,18 +154,19 @@ export default function WorkoutPlanPage({ startView, profile }) {
       };
     }
     const week = weekNumber(st.startDate, today);
-    const strip = withServerDone(weekStrip(st.sessions, today));
+    const days = withEstimates(DAYS, null, weightKg);
+    const strip = withServerDone(weekStrip(st.sessions, today, days));
     return {
-      smart: false, name: PLAN.name, days: DAYS, strip, week, phase: phaseFor(week), program: null, adapt: null, progression: GUIDE.progression,
+      smart: false, name: PLAN.name, days, strip, week, phase: phaseFor(week), program: null, adapt: null, progression: GUIDE.progression,
       run: streak(everySession, today),
-      goal: { done: strip.filter((c) => c.status === "done" && c.day.kind !== "rest").length, planned: DAYS.filter((d) => d.kind !== "rest").length },
-      find: findExercise, byId: dayById,
+      goal: { done: strip.filter((c) => c.status === "done" && c.day.kind !== "rest").length, planned: days.filter((d) => d.kind !== "rest").length },
+      find: findExercise, byId: (id) => days.find((d) => d.id === id) || null,
     };
   }, [smartOn, customPlan, smart.data, st.sessions, everySession, st.startDate, weightKg, today]);
   const library = useMemo(() => (plan.smart ? mergeLibrary(libraryList(), plan.days) : libraryList()), [plan]);
 
   const wayOf = (day) => (day.ways && day.ways[st.way[day.id]] ? st.way[day.id] : "gym");
-  const asWay = (day) => variantDay(day, wayOf(day));
+  const asWay = (day) => { const way = wayOf(day), out = variantDay(day, way); return way !== "gym" && day.wayNumbers && day.wayNumbers[way] ? { ...out, ...day.wayNumbers[way] } : out; };
   const setWay = (day, way) => setSt((s) => ({ ...s, way: { ...s.way, [day.id]: way } }));
   const todayCell = plan.strip.find((c) => c.isToday) || plan.strip[0];
   const todayDay = todayCell.day;
@@ -332,9 +335,10 @@ export default function WorkoutPlanPage({ startView, profile }) {
         if (!planPulled.current) { const g = await apiFetch("/api/custom-plans"); if (!g.ok) return; remote = await g.json(); planPulled.current = true; }
         const r = reconcile({ plans: st.plans || [], source: srcNow, sync: st.planSync }, remote);
         if (!remote && !r.pushPlans && !r.pushSource) return;
+        if (r.lost) tellPlanLost(r.lost.id, r.lost.name);
         let resp = null;
         if (r.pushPlans || r.pushSource) {
-          const body = {}; if (r.pushPlans) body.plans = r.plans; if (r.pushSource) body.source = r.source;
+          const body = { today: getLocalDate() }; if (r.pushPlans) body.plans = r.plans; if (r.pushSource) body.source = r.source;
           const w = await apiFetch("/api/custom-plans", { method: "PUT", body: JSON.stringify(body) });
           if (!w.ok) return; resp = await w.json();
         }
@@ -343,7 +347,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
         // if something was edited while this was in flight, leave it: the change starts another round
         setSt((x) => (plansKey(x.plans) !== planKeyNow || (x.source || "auto") !== srcNow ? x : { ...x, plans, source, planSync: agreed(plans, source, resp || remote) }));
       } catch { /* offline or the server is waking up: tried again when the page is shown or the connection returns */ } finally { planBusy.current = false; }
-    }, planPulled.current ? 1200 : 0);
+    }, planPulled.current && srcNow === ((st.planSync && st.planSync.source) || "auto") ? 1200 : 0); // a switch is sent at once
     return () => clearTimeout(t);
   }, [planKeyNow, srcNow, planTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

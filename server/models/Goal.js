@@ -8,7 +8,7 @@ const schema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 120 },
     kind: { type: String, enum: ['short', 'long'], default: 'short' },
     metric: { type: String, enum: ['workouts', 'logDays', 'waterDays', 'calorieDays', 'stepsTotal', 'weight', 'custom'], default: 'custom' },
-    target: { type: Number, required: true, min: 0.01, max: 10000000 },
+    target: { type: Number, required() { return this.metric !== 'weight'; }, min: 0.01, max: 10000000 },
     startValue: { type: Number, default: null }, // weight goals: the weight you started from
     manualValue: { type: Number, default: 0 },   // custom goals: what you've reached so far
     unit: { type: String, default: '', maxlength: 20 },

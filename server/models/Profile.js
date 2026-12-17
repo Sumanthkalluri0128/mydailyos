@@ -94,9 +94,7 @@ const schema = new mongoose.Schema(
       active: { type: Boolean, default: false },
       startKg: { type: Number, default: null },
       startDate: { type: String, default: '' },
-      targetKg: { type: Number, default: null },
       byDate: { type: String, default: '' },
-      paceKg: { type: Number, default: 0.5 },
       focus: { type: [String], default: [] }, // three weekly focus habit ids (see lib/northStar HABITS)
       // Rewards the person chose for themselves ("new shoes at 3 kg lost"). Never food.
       rewards: {

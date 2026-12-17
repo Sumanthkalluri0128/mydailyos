@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./fatloss.css";
 import { apiFetch } from "../config/api";
 import { getLocalDate } from "../utils/date";
@@ -18,6 +18,7 @@ export default function NorthStarPanel() {
   const today = getLocalDate();
   const [d, setD] = useState(null);
   const [targetKg, setTargetKg] = useState("");
+  const seenTarget = useRef("");   // the saved goal weight last shown in the field
   const [byDate, setByDate] = useState("");
   const [preview, setPreview] = useState(null);
   const [choice, setChoice] = useState(null);     // { keep, fresh } from the preview: an old start that a re-save would otherwise reset
@@ -30,7 +31,7 @@ export default function NorthStarPanel() {
     try {
       const r = await api("GET", `/api/plan?today=${today}`);
       setD(r);
-      if (r.plan.active) { setTargetKg((v) => v || String(r.plan.targetKg || "")); setByDate((v) => v || r.plan.byDate || ""); }
+      const saved = String(r.plan.targetKg || ""); const was = seenTarget.current; seenTarget.current = saved; setTargetKg((v) => (!v || v === was ? saved : v)); if (r.plan.active) setByDate((v) => v || r.plan.byDate || "");
     } catch { /* optional panel */ }
   }, [today]);
   useEffect(() => { load(); }, [load]);

@@ -143,7 +143,7 @@ function Suggestion({ onStart, onGuided }) {
   }, [minutes, equipment]);
   return (
     <div className="card tr-card">
-      <div className="md-head"><h3>Today's workout</h3>{s && <Buddy who={s.who} scene={s.scene} size={64} />}</div>
+      <div className="md-head"><h3>Extra session: suggestion</h3>{s && <Buddy who={s.who} scene={s.scene} size={64} />}</div>
       <div className="serving-chips" role="group" aria-label="Time available">
         {[10, 20, 40].map((m) => <button key={m} type="button" className={minutes === m ? "chip active" : "chip"} onClick={() => setMinutes(m)}>{m} min</button>)}
         <span className="tr-gap" />
@@ -208,7 +208,7 @@ function Routines({ activities, onStart, onLogged }) {
 
   return (
     <div className="card tr-card">
-      <div className="md-head"><h3>Routines</h3><button className="secondary-button" onClick={() => setForm({ name: "", items: [] })}>+ New routine</button></div>
+      <div className="md-head"><h3>Routines <small className="md-sub">· extra sessions, outside your active plan</small></h3><button className="secondary-button" onClick={() => setForm({ name: "", items: [] })}>+ New routine</button></div>
       {!list.length && !form && <BuddyEmpty scene="plan" size={84} title="No routines yet">Save a routine like Push day, with sets and reps, and run it step by step.</BuddyEmpty>}
       <ul className="tr-list">
         {list.map((t) => (
@@ -359,7 +359,7 @@ function Arcs({ onStart }) {
         </div>
       )}
       <div className="card tr-card">
-        <h3>Beginner training arcs</h3>
+        <h3>Beginner training arcs <small className="md-sub">· extra sessions, outside your active plan</small></h3>
         <p className="md-sub">Gradual weekly "episodes", three short sessions a week. {SAFETY_NOTE}</p>
         <ul className="tr-list">
           {programs.map((p) => (

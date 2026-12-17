@@ -1,5 +1,6 @@
 // Body measurement trends next to weight. Pure. `null` means "not enough data" and is never replaced by a guess.
-const TYPES = ['waist', 'hips', 'chest', 'arm', 'thigh'];
+const { TAPE_IDS } = require('./bodyTape');
+const TYPES = TAPE_IDS;   // every tape type (was waist, hips, chest, arm, thigh: neck and the Gym log sites were missing)
 const r1 = (x) => Math.round(x * 10) / 10;
 
 function series(rows) {                                  // one point per day (the latest entry of that day), oldest first

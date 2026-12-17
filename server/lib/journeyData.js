@@ -1,4 +1,5 @@
 // Loads everything the journey needs for one person (profile, goals, logs, weights) and builds it. Shared by the goals and album routes.
+const { planOf, goalsWithTarget } = require('./weightGoal');
 const Goal = require('../models/Goal');
 const Profile = require('../models/Profile');
 const { buildHistory, lifetimeTotals } = require('./progress');
@@ -45,7 +46,7 @@ async function loadJourney(uid, today) {
   const targets = targetsFor(profile);
   targets.extraByDate = await eventExtraMap(uid, days.map((d) => d.date), profile);
   attachDayBudgets(targets, days, profile);
-  const journey = buildJourney({ days, targets, today, totals, weights: weightRows.map((w) => Number(w.weightKg)), profile, progress: { plan: profile?.plan, trendKg: planTrendKg(profile?.plan, weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })), null) }, goals: goals.map((g) => ({ ...g, id: String(g._id) })) });
+  const journey = buildJourney({ days, targets, today, totals, weights: weightRows.map((w) => Number(w.weightKg)), profile, progress: { plan: planOf(profile), trendKg: planTrendKg(planOf(profile), weightRows.map((w) => ({ date: w.date, weightKg: Number(w.weightKg) })), null) }, goals: goalsWithTarget(goals, profile).map((g) => ({ ...g, id: String(g._id) })) });
   // ONE level and ONE quest list everywhere (Section B): the characters, the Home card and the Goals screen all read these.
   const foodDates = await foodDatesFor(uid, profile);
   const streak = S.streakSummary(foodDates, today);

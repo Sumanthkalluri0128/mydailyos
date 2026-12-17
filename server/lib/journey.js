@@ -177,7 +177,7 @@ function goalProgress(goal, days, t, today, latestWeightKg) {
     const s = Number(g.startValue), cur = value;
     const total = Math.abs(s - target);
     const moved = target < s ? s - cur : cur - s;
-    progress = total > 0 ? pct(moved, total) : 0;
+    progress = target > 0 && total > 0 ? pct(moved, total) : 0;
   } else progress = pct(value, target);
   const reached = progress >= 100 || g.done === true;
   const daysLeft = g.deadline ? diffDays(today, g.deadline) : null;
@@ -234,7 +234,7 @@ function buildJourney({ days, targets, today, totals, weights, profile, goals = 
   const pl = progress?.plan, onPlan = !!(pl && pl.active && pl.startKg > 0 && pl.targetKg > 0);
   const journey = weightJourney({
     startKg: onPlan ? pl.startKg : startW, currentKg: progress?.trendKg > 0 ? progress.trendKg : latestW,
-    targetKg: onPlan ? pl.targetKg : profile?.goals?.targetWeightKg, paceKgPerWeek: onPlan && pl.paceKg > 0 ? pl.paceKg : profile?.goals?.weeklyPaceKg,
+    targetKg: profile?.goals?.targetWeightKg, paceKgPerWeek: profile?.goals?.weeklyPaceKg,
   });
   const decorated = goals.map((g) => ({ ...g, progress: goalProgress(g, days, t, today, latestW) }));
   return {

@@ -1,4 +1,6 @@
 // Coaching part 1: rough day, 7-day experiments, weight-jump explainer, sleep-to-eating link, goal-date range, learning coach, treat allowance.
+const { planOf } = require('../lib/weightGoal');
+const { goalForecast } = require('../lib/goalForecast');
 const express = require('express');
 const CoachState = require('../models/CoachState');
 const Profile = require('../models/Profile');
@@ -417,7 +419,7 @@ async function applyChange({ uid, st, today, dec, auto = false, keepDecision = f
   const before = snapshotGoals(profile, { withPlan: touchesPlan });
   const prevDietBreak = st.dietBreak ? { kind: st.dietBreak.kind || '', from: st.dietBreak.from || '', to: st.dietBreak.to || '' } : null;
   const prevWeekly = JSON.parse(JSON.stringify({ ...(st.weekly || {}), ...(keepDecision ? {} : { decision: null }) }));     // ladder state before the change, restored by undo
-  const planOn = !!(profile && profile.plan && profile.plan.active);
+  const planOn = planOf(profile).active;
   let set = null;
   if (a.type === 'steps') set = { 'goals.stepsTarget': Math.min(12000, Math.round(Number(a.stepsTarget))) };
   else if (a.type === 'pace') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum'); set = { 'goals.weeklyPaceKg': Number(a.weeklyPaceKg) }; }
@@ -429,7 +431,7 @@ async function applyChange({ uid, st, today, dec, auto = false, keepDecision = f
     set = { 'plan.byDate': String(a.byDate) };
   } else throw new HttpError(400, 'Unknown change');
   // The goal plan's pace and the calorie pace must tell the same story, or the progress corridor and the calorie target disagree.
-  if (set && planOn) { const pk = Number(a.planPaceKg) > 0 ? Number(a.planPaceKg) : a.type === 'pace' ? Number(a.weeklyPaceKg) : 0; if (pk > 0) set['plan.paceKg'] = pk; }
+  if (set && planOn) { const pk = Number(a.planPaceKg) > 0 ? Number(a.planPaceKg) : a.type === 'pace' ? Number(a.weeklyPaceKg) : 0; if (pk > 0) { set['goals.weeklyPaceKg'] = pk; if (st.weekly && st.weekly.decision) { st.weekly.decision.forecastStale = true; st.markModified('weekly'); } } }
   if (set) { const p = await Profile.findOneAndUpdate({ userId: uid }, { $set: set }, { new: true, runValidators: true }); await refreshStoredTarget(Profile, p); }
   const e = expectedEnergy(profile);
   const entry = logEntry({ dec, today, auto, target: e ? e.calorieTarget : null });
@@ -509,7 +511,23 @@ async function refreshCheck(uid, today, st) {
 /** The weekly decision for the screen: cached for 7 days, re-checked early when something important changed (see lib/weeklyRefresh.js),
  *  otherwise worked out now (and auto-applied when the person allows it and it is safe). */
 const settled = (st, today) => { const w = st.weekly; return !!(w && w.decision && w.lastReview && diffDays(w.lastReview, today) >= 0 && diffDays(w.lastReview, today) < 7 && !w.dirty && w.sigCheckedOn === today); };
+/** The weekly decision is cached, but its forecast must name today's goal weight and pace: redo only the forecast when either changed. */
+async function forCurrentGoal(uid, today, decision) {
+  if (!decision || !decision.forecastStale) return decision;          // nothing changed: no extra read
+  const d = await loadDaily(uid, today);
+  const e = expectedEnergy(d.profile);
+  const trend = d.weights.length ? smoothTrend(d.weights).slice(-1)[0].trendKg : null;
+  const forecast = goalForecast({ currentKg: trend || d.profile.currentWeightKg, targetKg: d.profile.goals && d.profile.goals.targetWeightKg,
+    rateKgWk: decision.metrics ? decision.metrics.rateKgWk ?? null : null, planKgWk: e && e.direction === 'lose' ? e.pace : null, today });
+  await CoachState.updateOne({ userId: uid }, { $set: { 'weekly.decision.forecast': forecast, 'weekly.decision.forecastStale': false } });
+  return { ...decision, forecast };
+}
+
 async function weeklyView(uid, today) {
+  const view = await cachedWeeklyView(uid, today);
+  return { ...view, decision: await forCurrentGoal(uid, today, view.decision) };
+}
+async function cachedWeeklyView(uid, today) {
   // The common call (decided this week, nothing written since, signals already read today) is ONE read and takes no lock and writes nothing.
   // The lock, and the database lease behind it, are only paid when the coach actually has work to do.
   const st = await getState(uid);
@@ -618,6 +636,7 @@ async function undoLast({ uid, st, today }) {
   if (!undoView(st.autoUndo, today)) throw new HttpError(409, 'Nothing to undo');
   const u = st.autoUndo;
   const set = restoreSet(u.goals);
+  if (set['goals.weeklyPaceKg'] !== undefined && st.weekly && st.weekly.decision) { st.weekly.decision.forecastStale = true; st.markModified('weekly'); }
   if (Object.keys(set).length) { const p = await Profile.findOneAndUpdate({ userId: uid }, { $set: set }, { new: true, runValidators: true }); await refreshStoredTarget(Profile, p); }
   if (u.dietBreak !== undefined) st.dietBreak = u.dietBreak || { kind: '', from: '', to: '' };
   st.weekly = { ...(u.weekly || {}), decision: u.keepDecision && u.weekly ? u.weekly.decision : null, undoneOn: today };      // the coach will not auto-apply again for 14 days
@@ -733,7 +752,7 @@ function offerFor({ profile, st, decision, today, recovery = null, strength = nu
   const w = st.weekly || {};
   const pending = offersPaused(st, decision, today);
   const offer = targetOffer({
-    today, direction: e.direction, e, floor: calorieFloorOf(profile), plan: profile.plan || {}, forecast: decision.forecast, currentKg: profile.currentWeightKg,
+    today, direction: e.direction, e, floor: calorieFloorOf(profile), plan: planOf(profile), forecast: decision.forecast, currentKg: profile.currentWeightKg,
     adherence: decision.metrics ? decision.metrics.adherence : null,
     blockers: { recoveryLow: !!(recovery && recovery.low) || !!(decision.recovery && decision.recovery.low), strengthDown: !!(strength && strength.status === 'down'), dietBreak: dietBreakOn(st, today), underEating: decision.action === 'UNDER_EATING' },
     snoozedUntil: w.offerSnoozedUntil || '', pending,
@@ -852,7 +871,7 @@ async function buildBody(uid, today) {
   const m = decision && decision.metrics ? decision.metrics : {};
   const gc = goalContext(profile, d.weights, e);          // the same goal weight, "now" and pace as the goal card, Progress and the journey
   const nowKg = gc.nowKg, targetKg = gc.targetKg, pace = gc.paceKg;
-  const plan = profile.plan && profile.plan.active ? profile.plan : {};
+  const plan = planOf(profile).active ? planOf(profile) : {};
   const strengthStatus = x.strengthTrend ? x.strengthTrend.status : null;
   const rateKgWk = m.rateKgWk === undefined ? null : m.rateKgWk;
 

@@ -1,3 +1,4 @@
+const { withGoalEffects } = require('../lib/weightGoal');
 const express = require('express');
 const Profile = require('../models/Profile');
 const { requireAuth } = require('../middleware/auth');
@@ -7,7 +8,7 @@ const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { refreshMeasuredTdee } = require('../lib/measuredMaintenance');
 const { refreshAutoActivity } = require('../lib/dailyCoachData');
 const CoachState = require('../models/CoachState');
-const { markDailyDirty } = require('../lib/coachDirty');
+const { markDailyDirty, markForecastStale } = require('../lib/coachDirty');
 const { endBreak, breakExpired } = require('../lib/planState');
 const { todayUtc } = require('../lib/dates');
 const { diffTargets } = require('../lib/simpleGoals');
@@ -95,6 +96,7 @@ router.patch('/', wrap(async (req, res) => {
   }
   if (set.age !== undefined) set.ageSetAt = todayUtc(); // the age advances by itself from the day it was saved
   const firstDate = firstKg ? (req.body?.today ? v.date(req.body.today, 'today') : todayUtc()) : '';
+  withGoalEffects(set);
   const update = { $set: set };
   if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };
   const profile = await Profile.findOneAndUpdate(
@@ -106,6 +108,7 @@ router.patch('/', wrap(async (req, res) => {
     const cur = await scalesOf(req.user.id);
     await saveWeighIn(req.user.id, { date: firstDate, weightKg: firstKg, scaleId: cur.referenceId }, cur);
   }
+  if ('goals.targetWeightKg' in set || 'goals.weeklyPaceKg' in set) await markForecastStale(CoachState, req.user.id);
   await markDailyDirty(CoachState, req.user.id);   // new goals / body numbers: today's daily decision is re-worked on the next look
   // In auto mode the saved calorie goal mirrors the plan, so exports and other readers never see a stale number.
   const saved = (await refreshStoredTarget(Profile, profile)) || profile;

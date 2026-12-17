@@ -50,6 +50,7 @@ export function DailyGoalsCard(props) {
         <option value="0.75">0.75 — faster</option>
         <option value="1">1 — fastest</option>
       </select>
+      {plan?.paceCapped && <p>For safety your calories are set for {plan.pace} kg a week, slower than the pace you chose.</p>}
 
       <label>
         Protein Target (g) <small>(leave blank = automatic, matches My Plan)</small>

@@ -1,8 +1,10 @@
 // Body plan: GET builds the plan for the body goal the person picked (or previews another one); POST /apply saves that goal so every
 // calorie / macro / quest number in the app follows it. Both take the person's training setup (place, level, days, minutes, equipment,
 // limits, focus): GET previews it without saving, POST /apply saves it with the body goal.
+const { withGoalEffects } = require('../lib/weightGoal');
 const express = require('express');
 const CoachState = require('../models/CoachState');
+const { markForecastStale } = require('../lib/coachDirty');
 const { markCoachDirty } = require('../lib/coachDirty');
 const Profile = require('../models/Profile');
 const HealthLog = require('../models/HealthLog');
@@ -28,14 +30,16 @@ const { clampFrom, clampFilter, windowFor } = require('../lib/analysisWindow');
 const router = express.Router();
 router.use(requireAuth);
 
-const TAPE = ['waist', 'neck', 'hips', 'chest', 'arm', 'thigh'];
+const { TAPE_IDS, BODY_TYPES } = require('../lib/bodyTape');
 
-// Latest reading of each tape measurement (cm).
-async function latestMeasures(userId) {
-  const rows = await HealthLog.find({ userId, type: { $in: TAPE } }).sort({ date: -1, createdAt: -1 }).limit(120).lean();
-  const out = {};
-  for (const r of rows) if (out[r.type] === undefined) out[r.type] = r.value;
-  return out;
+// Latest reading of each tape measurement (cm), with its date, plus the logged body fat (%). One query for the whole body store.
+async function latestBody(userId) {
+  const rows = await HealthLog.find({ userId, type: { $in: BODY_TYPES } }).sort({ date: -1, createdAt: -1 }).limit(400).lean();
+  const latest = {};
+  for (const r of rows) if (latest[r.type] === undefined) latest[r.type] = { value: r.value, date: r.date };
+  const measures = {};
+  for (const t of TAPE_IDS) if (latest[t]) measures[t] = latest[t].value;
+  return { measures, latest };
 }
 
 const typeList = () => TYPE_IDS.map((id) => ({ id, label: TYPES[id].label, blurb: TYPES[id].blurb }));
@@ -69,12 +73,12 @@ async function build(userId, wanted, override, date, fresh = false) {
   // Reading the raw profile here made this page (and the phone's Body plan tab) disagree with the Home macros card.
   let profile = null;
   try { const fresh = await refreshAutoActivity(userId, today); profile = fresh ? (typeof fresh.toObject === 'function' ? fresh.toObject() : fresh) : null; } catch (_) { /* fall back to the stored profile */ }
-  const [stored, measures, hist] = await Promise.all([profile ? null : Profile.findOne({ userId }).lean(), latestMeasures(userId), history(userId, today)]);
+  const [stored, { measures, latest }, hist] = await Promise.all([profile ? null : Profile.findOne({ userId }).lean(), latestBody(userId), history(userId, today)]);
   profile = profile || stored;
   const chosen = profile?.goals?.bodyType || '';
   const type = wanted || chosen;
   const prefs = prefsFor(profile, override);
-  const plan = bodyPlan({ profile: profile || {}, type, measures, prefs, fresh });
+  const plan = bodyPlan({ profile: profile || {}, type, measures, latest, prefs, fresh });
   if (plan.ready) {
     // Adapt to what was really done. Never throws into the plan: if anything is odd, the person still gets the base program.
     try {
@@ -108,8 +112,8 @@ function progressRecordFor({ profile, plan, today, startMode }) {
   const weeks = Number(plan.goal.weeks) > 0 ? Number(plan.goal.weeks) : 0;
   const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + weeks * 7);
   return {
-    'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate, 'plan.targetKg': plan.goal.targetWeightKg,
-    'plan.paceKg': plan.goal.weeklyPaceKg, 'plan.byDate': weeks ? d.toISOString().slice(0, 10) : (old.byDate || ''),
+    'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate,
+    'plan.byDate': weeks ? d.toISOString().slice(0, 10) : (old.byDate || ''),
   };
 }
 
@@ -133,6 +137,7 @@ router.post('/apply', wrap(async (req, res) => {
   if (plan.safety.some((s) => s.id === 'underweight')) {
     // Underweight: save the body goal for macros but never set a weight-loss target.
     await Profile.updateOne({ userId: req.user.id }, { $set: { 'goals.bodyType': type, 'goals.targetWeightKg': null, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', ...(profile?.plan?.active ? { 'plan.active': false } : {}), ...trainingSet } });
+    await markForecastStale(CoachState, req.user.id);
     try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
     return res.json({ success: true, applied: { bodyType: type, targetWeightKg: null, training: !!sentTraining }, measures, plan });
   }
@@ -147,7 +152,9 @@ router.post('/apply', wrap(async (req, res) => {
   if (plan.mode === 'lose') set['goals.weeklyPaceKg'] = plan.goal.weeklyPaceKg;
   // Choosing a body goal also starts (or ends) the weight-progress record, so the Home and Progress cards follow it everywhere.
   Object.assign(set, progressRecordFor({ profile, plan, today: date || todayUtc(), startMode: req.body?.startMode }));
+  withGoalEffects(set);
   await Profile.updateOne({ userId: req.user.id }, { $set: set });
+  await markForecastStale(CoachState, req.user.id);
   try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
   res.json({ success: true, applied: { bodyType: type, targetWeightKg: set['goals.targetWeightKg'], weeklyPaceKg: set['goals.weeklyPaceKg'] ?? null, stepsTarget: plan.steps, training: !!sentTraining }, measures, plan });
 }));
@@ -259,4 +266,5 @@ router.delete('/session/:id', wrap(async (req, res) => {
 }));
 
 module.exports = router;
+module.exports.build = build;   // lib/planSync needs the same Smart program the app is shown
 module.exports.build = build;     // the coach hub reads today's adapted plan through the same function

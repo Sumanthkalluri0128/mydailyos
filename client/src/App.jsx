@@ -59,6 +59,7 @@ import { loadDash } from "./utils/dashDay";
 import { startGymSync } from "./utils/gymSyncRunner";
 import { setMainWeight } from "./utils/mainWeight";
 import { startRecordSync } from "./utils/gymRecordRunner";
+import { startTapeMigration } from "./utils/tapeMigration";
 import { API_URL } from "./config";
 
 
@@ -145,6 +146,7 @@ function App() {
   useEffect(() => { const f = () => setSyncTick((n) => n + 1); window.addEventListener("ff:refresh", f); return () => window.removeEventListener("ff:refresh", f); }, []);
   useEffect(() => startReturnRefetch(), []); // coming back to the tab (or back online) reloads Home, at most once every 20 s
   useEffect(() => { startRecordSync(); }, []); // the Gym log itself, across devices (only when the person turned it on)
+  useEffect(() => { startTapeMigration(); }, []); // tape measurements and body fat typed into the Gym log move once into the shared body store (safe to repeat)
   useEffect(() => { startGymSync(); }, []); // gym log exercises -> calories burned and exercise minutes on Exercise and Home
 
   useEffect(() => {
