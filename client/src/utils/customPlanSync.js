@@ -14,9 +14,10 @@ export const emptySync = () => ({ base: null, source: null, plansAt: 0, sourceAt
  * returns { plans, source, pushPlans, pushSource } - what the screen should hold, and what has to be sent.
  */
 export function reconcile(local, remote) {
-  const sync = local.sync || emptySync();
+  const sync = { ...(local.sync || emptySync()) };
+  if (sync.source === "smart") sync.source = "auto";
   const mine = Array.isArray(local.plans) ? local.plans : [];
-  const mySource = local.source || "auto";
+  const mySource = !local.source || local.source === "smart" ? "auto" : local.source;   // "smart" was saved by an older build: the server calls it "auto"
   const plansEdited = sync.base === null ? mine.length > 0 : plansKey(mine) !== sync.base;
   const sourceEdited = sync.source === null ? mySource !== "auto" : mySource !== sync.source;
 

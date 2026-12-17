@@ -268,7 +268,7 @@ export const emptyState = () => ({ startDate: "", swaps: {}, favs: [], sessions:
 export function loadState(owner) {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY(owner)) || "null");
-    if (raw && typeof raw === "object") return { ...emptyState(), ...raw, swaps: raw.swaps || {}, favs: raw.favs || [], sessions: Array.isArray(raw.sessions) ? raw.sessions : [], synced: raw.synced || {}, plans: cleanPlans(raw.plans), pendingDeletes: cleanPending(raw.pendingDeletes), failed: cleanFailed(raw.failed) };
+    if (raw && typeof raw === "object") return { ...emptyState(), ...raw, source: raw.source === "smart" ? "auto" : (raw.source || "auto"), swaps: raw.swaps || {}, favs: raw.favs || [], sessions: Array.isArray(raw.sessions) ? raw.sessions : [], synced: raw.synced || {}, plans: cleanPlans(raw.plans), pendingDeletes: cleanPending(raw.pendingDeletes), failed: cleanFailed(raw.failed) };
   } catch { /* corrupt or private mode: start fresh */ }
   return emptyState();
 }

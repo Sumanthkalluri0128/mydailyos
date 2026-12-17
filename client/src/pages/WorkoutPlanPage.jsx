@@ -387,7 +387,7 @@ export default function WorkoutPlanPage({ startView, profile }) {
     setSt((s) => (s.active?.pausedAt ? { ...s, active: { ...s.active, pausedMs: (s.active.pausedMs || 0) + (Date.now() - s.active.pausedAt), pausedAt: 0 } } : s));
     setRunning(true);
   };
-  const setSource = (source) => setSt((s) => ({ ...s, source }));
+  const setSource = (source) => setSt((s) => ({ ...s, source: source === "smart" ? "auto" : source }));   // the server only knows auto | classic | custom:<id>; "smart" was refused (400) so the choice never saved
 
   // "Not today": tells the smart plan, which slides the session along instead of leaving a hole
   const skipDay = async (day, reason) => {
