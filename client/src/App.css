@@ -3041,3 +3041,7 @@ select {
 .onboarding-more summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
 .onboarding-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .onboarding-grid input { min-width: 0; width: 100%; box-sizing: border-box; }
+
+/* Health checkboxes on the first-run screen: box beside its text (the column layout above is for text fields). */
+.onboarding-card fieldset label { display: flex !important; flex-direction: row; align-items: center; gap: 10px; min-height: 32px; }
+.onboarding-card fieldset input[type="checkbox"] { margin: 0 !important; padding: 0; flex: none; }

@@ -1,6 +1,7 @@
 // The north-star plan and everything that hangs under it: trend weight + corridor, the fat-loss score, over-day help,
 // outcome badges, pattern insights, the what-if simulator, rewards, events, maintenance breaks and the safety layer.
 const { planOf } = require('../lib/weightGoal');
+const { getState } = require('../lib/coachState');
 const { trackDietStart } = require('../lib/dietStart');
 const express = require('express');
 const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
@@ -181,7 +182,7 @@ router.delete('/events/:id', wrap(async (req, res) => {
 router.post('/break', body(s.object({ action: s.string({ max: 10, oneOf: ['start', 'end'] }), days: s.number({ min: 1, max: 14 }), today: s.date() })), wrap(async (req, res) => {
   const today = todayOf(req); const uid = req.user.id;
   const profile = await ensureProfile(uid);
-  const state = async () => (await CoachState.findOne({ userId: uid })) || new CoachState({ userId: uid });
+  const state = () => getState(uid);
   if (req.body?.action === 'end') {
     const set = endBreak(profile, today);
     if (set) await Profile.updateOne({ userId: uid }, { $set: set });

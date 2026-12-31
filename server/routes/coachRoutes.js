@@ -72,7 +72,7 @@ const { FLAG: DAILY_FLAG, chooseMessage, messageStatus } = require('../lib/daily
 const router = express.Router();
 router.use(requireAuth);
 
-const getState = async (uid) => (await CoachState.findOne({ userId: uid })) || new CoachState({ userId: uid });
+const { getState } = require('../lib/coachState');
 const plain = (d) => (d.toObject ? d.toObject() : d);
 const todayOf = (req) => (req.query?.today || req.body?.today ? v.date(req.query?.today || req.body?.today, 'today') : todayUtc());
 
