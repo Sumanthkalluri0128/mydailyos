@@ -25,6 +25,56 @@ router.get('/', wrap(async (req, res) => {
   res.json(view(doc, req.query.for === 'phone'));
 }));
 
+// One plan at a time (the phone's builder). Saving one plan never touches the others, so a device with an old list cannot delete or overwrite them.
+//   PUT    /api/custom-plans/:id { plan, base, today? }   base = the plan as this device last read it (null for a new one). 409 = changed elsewhere.
+//   DELETE /api/custom-plans/:id
+const same = (a, b) => JSON.stringify(cleanPlans([a])[0] || null) === JSON.stringify(cleanPlans([b])[0] || null);
+const CHANGED = 'This plan was changed on another device. Open it again to see the latest version.';
+
+async function saveAndSync(req, doc) {
+  doc.markModified('plans');
+  await doc.save();
+  if (req.body && req.body.today !== undefined) {
+    const today = v.date(req.body.today, 'today');
+    if (Math.abs(Date.parse(today) - Date.now()) < 2 * 86400000) await syncPlanItems(req.user, today);
+  }
+}
+
+router.put('/:id', wrap(async (req, res) => {
+  const next = cleanPlans([(req.body || {}).plan])[0];
+  if (!next || next.id !== req.params.id) throw new HttpError(400, 'Send the plan with the same id as the address');
+  const uid = req.user.id;
+  const doc = (await CustomPlanSet.findOne({ userId: uid })) || new CustomPlanSet({ userId: uid });
+  const at = doc.plans.findIndex((p) => p.id === next.id);
+  const base = req.body.base || null;
+  if (at >= 0) {
+    if (same(doc.plans[at], next)) return res.json(view(doc.toObject(), false));   // the same save sent twice
+    if (!base || !same(doc.plans[at], base)) throw new HttpError(409, CHANGED);
+    doc.plans[at] = next;
+  } else {
+    if (base || doc.removed.includes(next.id)) throw new HttpError(409, 'This plan was deleted on another device.');
+    if (doc.plans.length >= MAX_PLANS) throw new HttpError(400, `At most ${MAX_PLANS} plans`);
+    doc.plans.push(next);
+  }
+  doc.plansAt = Date.now();
+  await saveAndSync(req, doc);
+  res.json(view(doc.toObject(), false));
+}));
+
+router.delete('/:id', wrap(async (req, res) => {
+  const doc = await CustomPlanSet.findOne({ userId: req.user.id });
+  if (!doc) return res.json(view(null, false));
+  const id = String(req.params.id);
+  if (doc.plans.some((p) => p.id === id)) {
+    doc.plans = doc.plans.filter((p) => p.id !== id);
+    doc.removed = [...new Set([...doc.removed, id])].slice(-MAX_REMOVED);
+    doc.plansAt = Date.now();
+    if (doc.source === `custom:${id}`) { doc.source = 'auto'; doc.sourceAt = doc.plansAt; }
+    await saveAndSync(req, doc);
+  }
+  res.json(view(doc.toObject(), false));
+}));
+
 router.put('/', wrap(async (req, res) => {
   const body = req.body || {};
   const hasPlans = Array.isArray(body.plans), hasSource = body.source !== undefined;

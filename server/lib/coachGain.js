@@ -9,21 +9,31 @@
 //             "recomposition working: change nothing"; stable on every measure = steps first, never a surprise cut.
 const E = require('./energy');
 const { diffDays } = require('./dates');
+const { checkedOffer } = require('./offerPreview');
 
 const G = { capPctPerWeek: 0.5, ladderKcal: 150, trimKcal: 100, maxSurplus: 600, minSurplus: 50, driftPct: 0.25, adherenceMin: 0.75, stepsStep: 1500, stepsCap: 12000, trainingShare: 0.8, waistWeeks: 5 };
 const r2 = (x) => Math.round(x * 100) / 100;
 
-/** A calorie change for a gain/maintain plan, in the form the apply route understands. null when it would leave the safe band. */
-function calorieChangeGain(e, target, floor, delta) {
+/**
+ * A calorie change for a gain/maintain plan, in the form the apply route understands.
+ * `apply` is null with `blocked` 'band' (outside the safe band) or 'plan' (saving it would not give that number: see lib/offerPreview.js).
+ */
+function planCalorieChangeGain(e, target, floor, delta, profile) {
   const want = Math.round((target + delta) / 10) * 10;
-  if (want < floor) return null;
-  if (e.direction === 'gain' && (want > e.tdee + G.maxSurplus || want < e.tdee + G.minSurplus)) return null;
-  if (e.direction === 'maintain' && Math.abs(want - e.tdee) > 250) return null;
-  if (e.mode === 'manual' || e.direction === 'maintain') return { type: 'calorie', calorieTarget: want, from: target };
-  const pace = Math.round((((want - e.tdee) * 7) / E.KCAL_PER_KG) * 20) / 20;
-  if (pace < 0.1 || pace > 1) return null;
-  return { type: 'pace', weeklyPaceKg: pace, from: e.pace, calorieTarget: want };
+  const band = { apply: null, blocked: 'band' };
+  if (want < floor || (e.reason && want < e.tdee)) return band;
+  if (e.direction === 'gain' && (want > e.tdee + G.maxSurplus || want < e.tdee + G.minSurplus)) return band;
+  if (e.direction === 'maintain' && Math.abs(want - e.tdee) > 250) return band;
+  let change = { type: 'calorie', calorieTarget: want, from: target };
+  if (e.mode !== 'manual' && e.direction !== 'maintain') {
+    const pace = Math.round((((want - e.tdee) * 7) / E.KCAL_PER_KG) * 20) / 20;
+    if (pace < 0.1 || pace > 1) return band;
+    change = { type: 'pace', weeklyPaceKg: pace, from: e.pace, calorieTarget: want };
+  }
+  const apply = checkedOffer(profile, change, delta);
+  return apply ? { apply, blocked: '' } : { apply: null, blocked: 'plan' };
 }
+const calorieChangeGain = (e, target, floor, delta, profile) => planCalorieChangeGain(e, target, floor, delta, profile).apply;
 
 /**
  * @param c.direction 'gain' | 'maintain'     c.e expectedEnergy(profile)     c.target, c.floor
@@ -36,8 +46,9 @@ function calorieChangeGain(e, target, floor, delta) {
 function nonLoseDecision(c) {
   const { direction, e, target, floor, rate, wNow, st, today } = c;
   const out = (action, headline, messages, apply = null, patch = {}) => ({ action, headline, messages, apply, patch });
+  const noTap = `I cannot make that change with a tap, so your target stays ${target} kcal.`;
   if (rate === null || c.weighIns14 < 6) return out('NEED_DATA', 'Not enough weigh-ins yet', [`I need at least 6 weigh-ins in 14 days (you have ${c.weighIns14}). Weigh yourself each morning after the toilet and I will read the trend. Nothing changes until then.`]);
-  if (c.foodDays14 < 8) return out('NEED_FOOD_LOGS', 'Log your food on more days', [`Only ${c.foodDays14} of the last 14 days have food logged. Without it I cannot tell a plan problem from a logging problem, so nothing changes.`]);
+  if (c.foodDays14 < 8) return out('NEED_FOOD_LOGS', 'Log your food on more days', [`Only ${c.foodDays14} of the last 14 days are complete. ${8 - c.foodDays14} more complete days needed: tick "Day complete" when you have logged everything. Until then nothing changes.`]);
   const pct = wNow > 0 ? (rate / wNow) * 100 : 0;                  // % of body weight per week, + = gaining
 
   if (direction === 'gain') {
@@ -46,8 +57,8 @@ function nonLoseDecision(c) {
     const cap = Math.max(0.15, (G.capPctPerWeek / 100) * wNow);
     // 1. gaining faster than muscle can be built: the extra is fat
     if (rate > cap * 1.2 && rate > T + tol) {
-      const apply = calorieChangeGain(e, target, floor, -G.trimKcal);
-      return out('GAIN_TOO_FAST', 'Gaining faster than muscle can grow', [`Your trend is +${r2(rate)} kg a week, above about ${r2(cap)} kg (${G.capPctPerWeek}% of body weight). The extra is mostly fat.${apply ? ` Trim about ${G.trimKcal} kcal (a little less rice or ghee).` : ''}`], apply, { lastChange: apply ? today : st.lastChange });
+      const apply = calorieChangeGain(e, target, floor, -G.trimKcal, c.profile);
+      return out('GAIN_TOO_FAST', 'Gaining faster than muscle can grow', [`Your trend is +${r2(rate)} kg a week, above about ${r2(cap)} kg (${G.capPctPerWeek}% of body weight). The extra is mostly fat.${apply ? ` Trim about ${G.trimKcal} kcal (a little less rice or ghee).` : ` ${noTap}`}`], apply, { lastChange: apply ? today : st.lastChange });
     }
     // 2. not eating the plan: a behaviour problem, so the numbers stay
     if (c.avg7 !== null && c.avg7 < target * 0.9 && rate < T - tol) {
@@ -73,7 +84,8 @@ function nonLoseDecision(c) {
     const base = { slowWeeks: slow };
     if (slow < 2) return out('WAIT_ONE_MORE', 'Slightly slow: one more week', [`Your trend is +${r2(rate)} kg a week against ${r2(T)}. One slow week is noise, so I look again next week.`], null, base);
     if ((st.level || 0) <= 1) {
-      const apply = calorieChangeGain(e, target, floor, +G.ladderKcal);
+      const { apply, blocked } = planCalorieChangeGain(e, target, floor, +G.ladderKcal, c.profile);
+      if (blocked === 'plan') return out('RAISE_NOT_AVAILABLE', 'No calorie raise to apply', [`Progress is slow, but adding ${G.ladderKcal} kcal would not come out as ${G.ladderKcal} kcal: your plan's own limits (the safe gain pace, or easing near the goal) change the number. So there is no button and your target stays ${target} kcal.`], null, { ...base, level: (st.level || 0) + 1 });
       if (apply) return out('LADDER_RAISE', `Step ${(st.level || 0) + 1}: add ${G.ladderKcal} kcal`, [`Two slow weeks with good adherence and training. Add about ${G.ladderKcal} kcal a day, mostly carbs around training (a banana and curd, or an extra roti). Target becomes ${apply.calorieTarget} kcal.`], apply, { ...base, level: (st.level || 0) + 1 });
     }
     return out('REASSESS', 'Time to reassess', ['The surplus is already generous. Check logging accuracy (weigh food, oil by the ml), sleep, and whether stress or illness is eating the surplus. If the trend stays flat, ask a doctor about thyroid or digestion.'], null, { ...base, level: 3 });
@@ -97,8 +109,8 @@ function nonLoseDecision(c) {
   }
   // drifting off the maintenance line
   if (c.coolingDown) return out('WAIT_EFFECT', 'Give the last change time', [`You changed something ${diffDays(st.lastChange, today)} days ago. I wait for its effect before changing anything else.`]);
-  const apply = calorieChangeGain(e, target, floor, pct > 0 ? -G.trimKcal : +G.trimKcal);
-  return out(pct > 0 ? 'DRIFT_UP' : 'DRIFT_DOWN', pct > 0 ? 'Weight is drifting up' : 'Weight is drifting down', [`Your trend is ${pct > 0 ? '+' : ''}${r2(rate)} kg a week. To hold your weight, ${pct > 0 ? 'trim' : 'add'} about ${G.trimKcal} kcal a day.${apply && e.mode === 'auto' ? ' Your calories become a fixed number you can change in Profile.' : ''}`], apply, { lastChange: apply ? today : st.lastChange });
+  const apply = calorieChangeGain(e, target, floor, pct > 0 ? -G.trimKcal : +G.trimKcal, c.profile);
+  return out(pct > 0 ? 'DRIFT_UP' : 'DRIFT_DOWN', pct > 0 ? 'Weight is drifting up' : 'Weight is drifting down', [`Your trend is ${pct > 0 ? '+' : ''}${r2(rate)} kg a week. To hold your weight, ${pct > 0 ? 'trim' : 'add'} about ${G.trimKcal} kcal a day.${apply ? '' : ` ${noTap}`}${apply && e.mode === 'auto' ? ' Your calories become a fixed number you can change in Profile.' : ''}`], apply, { lastChange: apply ? today : st.lastChange });
 }
 
 module.exports = { G, nonLoseDecision, calorieChangeGain };

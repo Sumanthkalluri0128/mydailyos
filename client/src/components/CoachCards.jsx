@@ -27,7 +27,7 @@ export function useCoachState() {
 }
 
 // 0. One-tap sleep + energy check-in. Sleep hours from Health Connect (phone) count automatically, so then only energy is asked.
-export function CheckIn({ state, reload }) {
+export function CheckIn({ state, reload, button = false }) {
   const { t } = useT();
   const c = state?.checkin;
   const [busy, setBusy] = useState(false);
@@ -36,6 +36,7 @@ export function CheckIn({ state, reload }) {
   const send = async (body) => { setBusy(true); try { await post("/checkin", body); await reload(); } catch (e) { notify(e.message, "error"); } finally { setBusy(false); } };
   const haveSleep = c.sleepHours != null; const haveEnergy = c.energy != null;
   const done = haveEnergy && haveSleep;
+  if (button && !open) return <button type="button" className="chip" onClick={() => setOpen(true)}>{done ? "✓ " : ""}{t("daily.checkin")}</button>;
   if (done && !open) {
     return (
       <section className="cc-strip cc-checkin" aria-label="Today's check-in">

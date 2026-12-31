@@ -55,6 +55,12 @@ mongoose
     require('./lib/weightGoal').migrateWeightGoals({ Profile: require('./models/Profile'), CoachState: require('./models/CoachState') })
       .then((n) => n && console.log(`Goal weight merge: ${n} profile(s)`))
       .catch((e) => console.warn('Goal weight merge warning:', e.message));
+    require('./lib/dietPref').backfillDietPref()
+      .then((n) => n && console.log(`Diet copied to profiles: ${n}`))
+      .catch((e) => console.warn('Diet copy warning:', e.message));
+    require('./lib/healthFlags').backfillHealthFlags()
+      .then((n) => n && console.log(`Health flags copied to profiles: ${n}`))
+      .catch((e) => console.warn('Health flag copy warning:', e.message));
     const boot = require('./lib/bootSeed');
     const t0 = Date.now();
     boot.runBootWork({

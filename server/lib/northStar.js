@@ -80,6 +80,7 @@ function eventAdvice(events, today, target, floor = 1200) {
   for (const e of events || []) {
     const before = diffDays(today, e.startDate), after = diffDays(e.endDate, today);
     const room = Math.max(0, target - floor);
+    if (!room && (before >= 1 && before <= 3 || after >= 1 && after <= 4)) return { phase: 'none', adjust: 0, name: e.title, message: `Eat your normal plan around ${e.title}. Nothing to make up.` };
     if (before >= 1 && before <= 3) { const bank = Math.min(150, Math.round(room)); return { phase: 'before', name: e.title, adjust: -bank, message: `${e.title} is in ${before} day${before === 1 ? '' : 's'}. Eating about ${bank} kcal lighter each day until then banks a little room. Totally optional.` }; }
     if (before <= 0 && after <= 0) return { phase: 'during', name: e.title, adjust: 0, message: `Enjoy ${e.title}. Log roughly or not at all. One event does not decide your progress.` };
     if (after >= 1 && after <= 4) { const trim = Math.min(200, Math.round(room)); return { phase: 'after', name: e.title, adjust: -trim, message: `Back to normal after ${e.title}. About ${trim} kcal lighter for a few days balances it out, gently and with no pressure.` }; }

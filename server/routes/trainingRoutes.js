@@ -21,6 +21,8 @@ const { parseWorkoutText } = require('../lib/setText');
 const { LIB } = require('../lib/exerciseLibrary');
 const { estimateBurn } = require('../lib/energy');
 const { reconcileHealthConnect } = require('../lib/hcReconcile');
+const { flagFor } = require('../lib/flagFor');
+const { CHOICES_FLAG, ARC_CLOSED_MESSAGE } = require('../lib/workoutChoice');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -156,6 +158,8 @@ router.get('/programs/:id', wrap(async (req, res) => {
 }));
 
 router.post('/programs/start', wrap(async (req, res) => {
+  // workout-choices: an arc in progress can be finished (the routes below), but nothing new starts. Older apps show this message.
+  if (await flagFor(CHOICES_FLAG, req.user)) throw new HttpError(409, ARC_CLOSED_MESSAGE);
   const prog = P.getProgram(String(req.body.programId || ''));
   if (!prog) throw new HttpError(404, 'Program not found');
   const date = v.date(req.body.date);

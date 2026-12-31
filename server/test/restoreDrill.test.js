@@ -26,10 +26,14 @@ test('backup -> wipe -> restore brings every row back, with links intact', { ski
     await col('Recipe').insertOne({ userId, name: 'Dal rice', servings: 2, ingredients: [{ foodId, quantity: 1, servingUnit: 'cup' }], createdAt: new Date() });
     await col('Profile').insertOne({ userId, heightCm: 170 });
 
+    await col('WorkoutPlanItem').insertOne({ userId, date: '2026-10-02', kind: 'strength', title: 'Legs', status: 'done', createdAt: new Date() });
+    await col('SyncRecord').insertOne({ userId, space: 'gym', kind: 'entry', rid: 'e1', data: { date: '2026-10-01' }, changedAt: 5, deleted: false, seq: 1 });
+    await col('Collection').insertOne({ userId, owned: ['a'], packsOpened: 1 });
+
     const files = await buildExportFiles(userId);
     const backup = JSON.parse(files.find((f) => /\.json$/.test(f.filename)).content.toString('utf8'));     // what the person would download
 
-    const names = ['Habit', 'HabitLog', 'Food', 'FoodLog', 'WeightLog', 'Medicine', 'MedLog', 'Recipe', 'Profile'];
+    const names = ['Habit', 'HabitLog', 'Food', 'FoodLog', 'WeightLog', 'Medicine', 'MedLog', 'Recipe', 'Profile', 'WorkoutPlanItem', 'SyncRecord', 'Collection'];
     const before = {}; for (const n of names) before[n] = await col(n).countDocuments({ userId });
     for (const n of names) await col(n).deleteMany({ userId });                                           // the disaster
     for (const n of names) assert.equal(await col(n).countDocuments({ userId }), 0);

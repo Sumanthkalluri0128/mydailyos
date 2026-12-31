@@ -1,6 +1,7 @@
 // The north-star plan and everything that hangs under it: trend weight + corridor, the fat-loss score, over-day help,
 // outcome badges, pattern insights, the what-if simulator, rewards, events, maintenance breaks and the safety layer.
 const { planOf } = require('../lib/weightGoal');
+const { trackDietStart } = require('../lib/dietStart');
 const express = require('express');
 const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 const { eventExtraMap } = require('../lib/eventExtra');
@@ -16,7 +17,7 @@ const v = require('../lib/validate');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 const { catalogueFoods } = require('../lib/foodCache');
 const { loadCore, corridorPlan } = require('../lib/planData');
-const { weightProgress, KCAL_PER_KG } = require('../lib/energy');
+const { weightProgress, KCAL_PER_KG, safetyReasons, safetyNotice } = require('../lib/energy');
 const { smoothTrend, buildTrend, trendRate, maxSafeWeeklyLossKg, planTrendKg } = require('../lib/trendWeight');
 const { resolveStart, startChoice } = require('../lib/planStart');
 const { estimateWeight, analysisRate, estimateNote } = require('../lib/weightEstimate');
@@ -110,6 +111,7 @@ router.put('/', wrap(async (req, res) => {
   const byDate = req.body?.byDate ? v.date(req.body.byDate, 'byDate') : '';
   if (byDate && byDate <= today) throw new HttpError(400, 'Pick a date in the future');
   if (!(profile.currentWeightKg > 0)) throw new HttpError(400, 'Add your current weight first');
+  if (targetKg < profile.currentWeightKg && safetyReasons(profile).length) throw new HttpError(400, safetyNotice(profile).text);
   const core = await loadCore(uid, today);
   const derived = derivePlan({ currentKg: profile.currentWeightKg, targetKg, byDate, today, heightCm: profile.heightCm, adherence: adherenceOf(core.days, core.targets, core.sleep, core.strengthDates, today) });
   if (!derived.ok) throw new HttpError(400, derived.reason);
@@ -118,9 +120,10 @@ router.put('/', wrap(async (req, res) => {
   const set = {
     'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate,
     'plan.byDate': useSafe ? derived.suggestedDate : byDate || derived.suggestedDate || '', 'plan.focus': derived.focus,
-    'goals.targetWeightKg': targetKg, 'goals.weeklyPaceKg': derived.paceKg,
+    'goals.targetWeightKg': targetKg, 'goals.weeklyPaceKg': derived.paceKg, 'goals.buildMode': false,
   };
   await Profile.updateOne({ userId: uid }, { $set: set }, { upsert: true });
+  await trackDietStart(uid, profile, today);
   await markForecastStale(CoachState, req.user.id);
   res.json({ success: true, derived, plan: { ...set, 'plan.targetKg': targetKg, 'plan.paceKg': derived.paceKg }, startMode: start.mode }); // response keeps its old shape
 }));
@@ -226,11 +229,13 @@ router.get('/over-days', wrap(async (req, res) => {
   const estimate = estimateWeight({ days: core.days, weights: core.weights, profile: core.profile, today });
   const { ratePerWeek: rate, source: rateSource } = analysisRate({ measuredRate: measured, lastWeighIn: core.weights.length ? core.weights[core.weights.length - 1].date : null, today, estimate });
   const extras = await eventExtraMap(uid, core.days.map((d) => d.date), core.profile);
-  const days = core.days.map((d) => ({ date: d.date, calories: d.calories, caloriesBurned: d.caloriesBurned, eventExtra: extras[d.date] || 0 }));
+  const days = core.days.map((d) => ({ date: d.date, calories: d.calories, caloriesBurned: d.caloriesBurned, eventExtra: extras[d.date] || 0, complete: d.complete }));
   const paceKg = core.profile.goals?.weeklyPaceKg || 0.5;
   // ONE engine decides (weekly ledger: capped credit, unlogged = unknown, partial spread, floor held). The planner uses the same numbers.
   const adv = intakeAdvice({ days, target: core.target, floor: core.floor, today, direction: core.direction, weightTrendPerWeek: rate, weightTrendSource: rateSource || 'scale', profile: core.profile, hour: localHour(Date.now(), tz), paceKg });
-  const status = overStatus({ days, target: core.target, today, direction: core.direction, paceKg, weightTrendPerWeek: rateSource === 'scale' ? rate : null });
+  const since = core.profile.dayTickSince;
+  const finished = days.filter((d) => d.calories > core.target || (d.complete !== false && (d.complete === true || !since || d.date < since)));
+  const status = overStatus({ days: finished, target: core.target, today, direction: core.direction, paceKg, weightTrendPerWeek: rateSource === 'scale' ? rate : null });
   const tier = adv.tier;
   let causes = null;
   if (tier === 'week' || tier === 'streak') {

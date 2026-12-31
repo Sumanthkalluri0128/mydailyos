@@ -4,7 +4,7 @@
 //
 // Honest limits: body fat from a tape or from height/weight/age is an ESTIMATE (a few points either way), and every target here is a
 // starting point to adjust from the real trend, not a promise. Adults only.
-const { expectedEnergy, resolveTargets, BODY_TYPES, waterTargetMl, KCAL_PER_KG } = require('./energy');
+const { safetyReasons, safetyNotice, expectedEnergy, resolveTargets, BODY_TYPES, waterTargetMl, KCAL_PER_KG, BUILD_PACE_KG } = require('./energy');
 const { trainingPlan } = require('./trainingPlan');
 const { navyBodyFat } = require('./bodyFat');
 const { bodyFatFrom } = require('./bodyTape');
@@ -111,6 +111,11 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     mode = 'build';
   }
 
+  const held = safetyReasons(profile);
+  if (held.length) {   // never a loss plan for a protected person
+    if (mode === 'lose') { mode = 'recomp'; targetKg = w; }
+    if (!held.every((r) => r === 'underweight')) safety.push({ id: 'protected', level: 'alert', title: 'No calorie cut for you', detail: safetyNotice(profile).text });
+  }
   const lossKg = r1(Math.max(0, w - targetKg));
   const safeCap = maxSafeWeeklyLossKg(w);
   let pace = mode === 'lose' ? Math.min(safeCap, w * t.maxLossPctPerWeek) : 0;
@@ -121,8 +126,12 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   const followSaved = !fresh && mode === 'lose' && g0.bodyType === type && !!g0.bodyPlanStartedOn;
   if (followSaved && Number(g0.weeklyPaceKg) > 0) pace = Math.min(1, Math.max(0.1, Number(g0.weeklyPaceKg)));
 
+  // A saved Build plan keeps the pace the person or the coach set since; a fresh one starts at the default surplus.
+  const followBuild = !fresh && mode === 'build' && g0.buildMode === true && g0.bodyType === type && Number(g0.weeklyPaceKg) > 0;
+  const buildPace = followBuild ? Number(g0.weeklyPaceKg) : BUILD_PACE_KG;
+
   // Calories and macros through the same engine the rest of the app uses, so Home shows exactly this.
-  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' ? targetKg : null, weeklyPaceKg: pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
+  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' ? targetKg : null, buildMode: mode === 'build', weeklyPaceKg: mode === 'build' ? buildPace : pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
   let e = expectedEnergy(planProfile);
   // When the safety floor limits the calories, the pace we promised cannot be reached. Slow it to what the food allows, so the weeks
   // and checkpoints are honest, and recompute through the same engine so Home still shows exactly these numbers.
@@ -134,6 +143,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     const slower = Math.max(0.1, Math.floor(reachable * 20) / 20);
     if (slower < pace) { pace = slower; paceSlowed = true; planProfile.goals.weeklyPaceKg = pace; e = expectedEnergy(planProfile); }
   }
+  if (e && e.reason === 'build-review') safety.push({ id: 'build-review', level: 'notice', title: 'Time to review your build', detail: safetyNotice(planProfile).text });
   const weeks = mode === 'lose' && pace > 0 ? Math.ceil(lossKg / pace) : 0;
   const calories = e ? e.calorieTarget : null;
   const macros = calories ? resolveTargets(planProfile).macros : null;
@@ -178,6 +188,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   const steps = t.steps;
   const body = { weightKg: w, heightCm: h, bmi: r1(bmi), bodyFatPct: bf.pct, bodyFatSource: bf.source, leanMassKg: r1(lean) };
   const goalOut = { bodyFatBand: [bfLo, bfHi], bodyFatMid: bfGoal, targetWeightKg: targetKg, lossKg, weeklyPaceKg: pace, weeks, waistCm: waistGoal };
+  if (mode === 'build') goalOut.buildPaceKg = buildPace;
   const tp = trainingPlan({ profile, type, mode, body, goal: goalOut, steps, protein: macros ? macros.protein : null, calories, measures: m, prefs });
   const plan = {
     ready: true, type, label: t.label, blurb: t.blurb, mode,
@@ -197,7 +208,9 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     ],
   };
   if (mode === 'recomp') plan.notes.unshift('You are already near this body-fat range, so the plan keeps your weight steady and builds shape with strength training and enough protein.');
-  if (mode === 'build') plan.notes.unshift('The plan focuses on eating at maintenance or slightly above, with strength training, rather than cutting.');
+  if (mode === 'build') plan.notes.unshift(e && e.direction === 'gain'
+    ? `The plan is about ${e.gap} kcal a day above maintenance, with strength training, to build muscle slowly.`
+    : 'For now the plan is at maintenance, with no extra calories. Strength training still builds shape.');
   return plan;
 }
 

@@ -14,7 +14,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    rootDir: server
+    rootDir: mydailyos-web/server
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health

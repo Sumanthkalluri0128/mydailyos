@@ -392,6 +392,79 @@ function volumeReport(sessions, level, f) {
   });
 }
 
+// ------------------------------------------------------------------------------------------------------------------ chest top-up
+const CHEST_SLOTS = ['fly', 'ipress', 'hpress'];
+const isChest = (e) => SLOTS[e.slot].main.includes('chest');
+
+/**
+ * A program must not fall under its own weekly chest range. While it does, add one chest set (or a chest move) to an upper or full-body
+ * day that has time for it. When none has, first take sets from other moves whose muscles all stay at or above their own minimum.
+ * Nothing here ever makes a session longer than the time chosen. Changes `built` in place; returns the reason if the range is out of reach.
+ */
+function topUpChest(built, ctx, prefs) {
+  const report = () => volumeReport(built, prefs.level, ctx.flags);
+  const chest = () => report().find((v) => v.group === 'chest');
+  const maxSets = prefs.level === 'beginner' ? 4 : 5;
+  const kept = new Set(prefs.focus.flatMap((k) => FOCUS_SLOTS[k] || []));
+  const open = built.filter((b) => b.kind !== 'lower' && !b.light);
+  const fits = (list) => sessionMinutes(list) <= prefs.minutes;
+
+  /** The session's list with one more chest set, or one more chest move; null when neither fits the time. */
+  const withMore = (list) => {
+    const i = list.findIndex((e) => isChest(e) && e.sets < maxSets);
+    if (i >= 0) {
+      const next = list.map((e, j) => (j === i ? { ...e, sets: e.sets + 1 } : e));
+      if (fits(next)) return next;
+    }
+    const inWeek = new Set(built.flatMap((b) => b.exercises.map((e) => e.id)));
+    for (const slot of CHEST_SLOTS) {
+      if (list.some((e) => e.slot === slot)) continue;
+      const cands = rank(slot, ctx).filter((c) => !list.some((e) => e.id === c.id));
+      const pick = cands.find((c) => !inWeek.has(c.id)) || cands[0];
+      if (!pick) continue;
+      const added = { ...toExercise(pick, slot, ctx, false, true), sets: 2 };
+      const at = list.reduce((n, e, j) => (SLOTS[e.slot].role === 'compound' ? j + 1 : n), 0);
+      const next = [...list.slice(0, at), added, ...list.slice(at)];
+      if (fits(next)) return next;
+    }
+    return null;
+  };
+
+  /** One set off a move whose muscles can spare it (isolation moves first). Returns false when there is none. */
+  const spareSet = (session) => {
+    const order = session.exercises.map((e, i) => i).sort((a, b) => (SLOTS[session.exercises[a].slot].role === 'compound') - (SLOTS[session.exercises[b].slot].role === 'compound') || session.exercises[b].sets - session.exercises[a].sets);
+    for (const i of order) {
+      const e = session.exercises[i];
+      if (e.sets <= 2 || isChest(e) || kept.has(e.slot)) continue;
+      const before = session.exercises;
+      session.exercises = before.map((x, j) => (j === i ? { ...x, sets: x.sets - 1 } : x));
+      const groups = [...SLOTS[e.slot].main, ...SLOTS[e.slot].aux];
+      if (report().every((v) => !groups.includes(v.group) || v.weeklySets >= v.target[0])) return true;
+      session.exercises = before;
+    }
+    return false;
+  };
+
+  const chestSets = (b) => b.exercises.reduce((n, e) => n + (isChest(e) ? e.sets : 0), 0);
+  const grow = (makeRoom) => [...open].sort((a, b) => chestSets(a) - chestSets(b)).some((session) => {
+    const before = session.exercises;
+    let next = withMore(session.exercises);
+    while (!next && makeRoom && spareSet(session)) next = withMore(session.exercises);
+    session.exercises = next || before;
+    return !!next;
+  });
+
+  for (let guard = 0; guard < 40 && chest().status === 'low'; guard += 1) if (!grow(false) && !grow(true)) break;
+
+  const c = chest();
+  if (c.status !== 'low') return null;
+  const lead = `Chest gets ${c.weeklySets} sets a week, under its range of ${c.target[0]} to ${c.target[1]}`;
+  if (!CHEST_SLOTS.some((slot) => rank(slot, ctx).length)) return `${lead}: no chest exercise here suits the limits you chose.`;
+  const longest = Math.max(...built.map((b) => sessionMinutes(b.exercises)));
+  const over = longest > prefs.minutes ? ` (some already run to about ${longest} minutes)` : '';
+  return `${lead}: your ${prefs.minutes}-minute sessions have no room for more${over} without cutting another muscle below its range or dropping an exercise. Longer sessions${prefs.days < prefs.maxDays ? ' or an extra day' : ''} would make room.`;
+}
+
 // ------------------------------------------------------------------------------------------------------------------ text pieces
 const DELOAD_EVERY = (f) => (f.older || f.cut ? 5 : 6);
 function progressionPlan(f, level, place) {
@@ -571,11 +644,15 @@ function trainingPlan({ profile = {}, type, mode, body, goal, steps, protein, ca
   const split = SPLITS[prefs.days];
   const days = designDays(prefs.days, f, type, prefs);
   const seenPrimary = new Set(); // exercises already used this week, so a slot that comes up twice gets a different one
-  const sessions = days.map((slots, i) => {
-    const kind = sessionKind(slots);
+  const built = days.map((slots, i) => {
     const exercises = buildExercises(slots, ctxPrimary, true, prefs.minutes, seenPrimary);
     const light = prefs.days === 7 && i === 6; // the seventh day is a short pump-and-core day, so a 7-day week still recovers
     if (light) exercises.forEach((e) => { e.sets = Math.min(e.sets, 2); });
+    return { slots, kind: sessionKind(slots), light, exercises };
+  });
+  const chestNote = topUpChest(built, ctxPrimary, prefs);
+  if (chestNote) prefs.notes.push(chestNote);
+  const sessions = built.map(({ slots, kind, light, exercises }, i) => {
     const session = {
       id: String.fromCharCode(65 + i), title: split.titles[i], where: primaryWhere,
       focus: [...new Set(exercises.flatMap((e) => e.targets))],

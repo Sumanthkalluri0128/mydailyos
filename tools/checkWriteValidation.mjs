@@ -2,7 +2,7 @@
 // `normalize*()` helper). Run from the repo root (or mydailyos-web/). New routes must validate their input.
 import fs from 'node:fs';
 import path from 'node:path';
-const root = process.cwd();
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const dir = fs.existsSync(path.join(root, 'mydailyos-web/server/routes')) ? path.join(root, 'mydailyos-web/server/routes') : path.join(root, 'server/routes');
 const TOKEN = /\bv\.\w+\(|\bclean\w*\(|\bbody\(s\.|\bnormali[sz]e\w*\(|\bparse\w*\(|\bsanitize\w*\(|\bvalidate\w*\(|HttpError\(400|\bcleanFlag\(|\.pick\(/;
 let bad = 0; let checked = 0;

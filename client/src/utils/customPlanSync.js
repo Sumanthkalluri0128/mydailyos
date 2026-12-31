@@ -26,7 +26,10 @@ export function reconcile(local, remote) {
     const theirs = Array.isArray(remote.plans) ? remote.plans : [];
     if (plansEdited) {
       const gone = new Set(remote.removed || []), have = new Set(mine.map((p) => p.id));
-      plans = [...mine, ...theirs.filter((p) => !have.has(p.id))].filter((p) => !gone.has(p.id));
+      // plan by plan: one that was not edited HERE takes the other device's version (the phone can edit plans too)
+      const agreedBefore = new Map((sync.base === null ? [] : JSON.parse(sync.base)).map((p) => [p.id, JSON.stringify(p)]));
+      const other = new Map(theirs.map((p) => [p.id, p]));
+      plans = [...mine.map((p) => (other.has(p.id) && agreedBefore.get(p.id) === JSON.stringify(p) ? other.get(p.id) : p)), ...theirs.filter((p) => !have.has(p.id) && !agreedBefore.has(p.id))].filter((p) => !gone.has(p.id));
       pushPlans = plansKey(plans) !== plansKey(theirs);
     } else plans = theirs;
     if (sourceEdited) pushSource = mySource !== (remote.source || "auto");

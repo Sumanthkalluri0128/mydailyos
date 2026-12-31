@@ -6,6 +6,7 @@ const { wrap } = require('../lib/http');
 const v = require('../lib/validate');
 const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { refreshMeasuredTdee } = require('../lib/measuredMaintenance');
+const { trackDietStart } = require('../lib/dietStart');
 const { refreshAutoActivity } = require('../lib/dailyCoachData');
 const CoachState = require('../models/CoachState');
 const { markDailyDirty, markForecastStale } = require('../lib/coachDirty');
@@ -52,6 +53,8 @@ function parseUpdate(body = {}) {
     if (g.coachAuto !== undefined) { set['goals.coachAuto'] = v.oneOf(g.coachAuto, 'coachAuto', ['off', 'safe'], 'safe'); set['goals.coachAutoChosen'] = true; } // the switch was touched: from now on it means what it says
     if (g.weeklyPaceKg !== undefined) set['goals.weeklyPaceKg'] = v.number(g.weeklyPaceKg, 'weeklyPaceKg', { min: 0.1, max: 1 });
     if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
+    // Choosing a goal weight, or removing the body goal, ends Build mode.
+    if (set['goals.targetWeightKg'] > 0 || set['goals.bodyType'] === '') set['goals.buildMode'] = false;
   }
   const u = body.units;
   if (u && typeof u === 'object') {
@@ -80,7 +83,7 @@ router.patch('/', wrap(async (req, res) => {
     else delete set.currentWeightKg;
   }
   // Keep a short history of target changes (shown as one calm line and under Targets).
-  const before = Object.keys(set).some((k) => k.startsWith('goals.')) ? await Profile.findOne({ userId: req.user.id }).select('goals').lean() : null;
+  const before = Object.keys(set).some((k) => k.startsWith('goals.')) ? await Profile.findOne({ userId: req.user.id }).select('goals plan dietStartedOn').lean() : null;
   const history = before ? diffTargets(before.goals || {}, set, req.body?.today || todayUtc(), 'you asked for it') : [];
   // A protein number equal to what the plan would give anyway is not an override: store it as automatic (null), so it keeps following
   // weight and body goal and Home, My Plan and the phone can never drift apart because of a stale pinned number.
@@ -108,6 +111,7 @@ router.patch('/', wrap(async (req, res) => {
     const cur = await scalesOf(req.user.id);
     await saveWeighIn(req.user.id, { date: firstDate, weightKg: firstKg, scaleId: cur.referenceId }, cur);
   }
+  if ('goals.targetWeightKg' in set) await trackDietStart(req.user.id, before, req.body?.today ? v.date(req.body.today, 'today') : todayUtc());
   if ('goals.targetWeightKg' in set || 'goals.weeklyPaceKg' in set) await markForecastStale(CoachState, req.user.id);
   await markDailyDirty(CoachState, req.user.id);   // new goals / body numbers: today's daily decision is re-worked on the next look
   // In auto mode the saved calorie goal mirrors the plan, so exports and other readers never see a stale number.

@@ -13,6 +13,7 @@
 // export and is deleted with the account. An allergen in `avoid.allergies` is NEVER overridden: see lib/foodSafety.js.
 const { ALLERGY_IDS, INTOLERANCE_IDS, RELIGIOUS_IDS, ALLERGEN_LABELS } = require('./foodSafety');
 const { CUISINE_GROUPS } = require('./foodTags');
+const { safetyReasons } = require('./energy');
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 const MAX_PER_SESSION = 4;
@@ -411,24 +412,21 @@ function fastedMeals(settings, date) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- safety
-const MEDICAL = ['diabetes', 'bp', 'kidney', 'thyroid', 'pcos', 'other'];
 /**
  * Pregnancy, under 18 and medical conditions: a short "check with a doctor or dietitian" note, and no aggressive targets (the plan is sized
  * for maintenance, never a deficit). Estimates in this app are for healthy adults.
  */
 function planSafety(profile = {}, prefs = {}) {
-  const flags = (prefs.health && prefs.health.flags) || [];
-  const reasons = [];
-  const age = Number(profile.age);
-  if (Number.isFinite(age) && age > 0 && age < 18) reasons.push('under18');
-  if (flags.includes('pregnant')) reasons.push('pregnant');
-  if (flags.includes('breastfeeding')) reasons.push('breastfeeding');
-  if (flags.some((x) => MEDICAL.includes(x))) reasons.push('medical');
+  // the same rules as the calorie engine, on the profile's flags plus the latest answers
+  const flags = [...((prefs.health && prefs.health.flags) || []), ...(profile.healthFlags || [])];
+  const found = safetyReasons({ ...profile, healthFlags: flags });
+  const reasons = ['under18', 'pregnant', 'breastfeeding', 'medical', 'underweight'].filter((r) => found.includes(r));
   if (!reasons.length) return { flagged: false, reasons: [], note: '', maintenanceOnly: false };
-  const who = reasons.includes('under18') ? 'Because you are under 18' : reasons.includes('pregnant') ? 'Because you are pregnant' : reasons.includes('breastfeeding') ? 'Because you are breastfeeding' : 'Because of your health condition';
+  const who = reasons.includes('under18') ? 'Because you are under 18' : reasons.includes('pregnant') ? 'Because you are pregnant' : reasons.includes('breastfeeding') ? 'Because you are breastfeeding' : reasons.includes('medical') ? 'Because of your health condition' : 'Because your weight is low for your height';
+  const more = reasons.includes('pregnant') || reasons.includes('breastfeeding') ? ' Maintenance may not be enough for you now.' : '';
   return {
     flagged: true, reasons, maintenanceOnly: true,
-    note: `${who}, please check this plan with a doctor or dietitian before you change how you eat. The numbers here are general estimates for healthy adults, so I am keeping your plan at a steady, comfortable level instead of a calorie cut.`,
+    note: `${who}, please check this plan with a doctor or dietitian before you change how you eat. The numbers here are general estimates for healthy adults, so I am keeping your plan free of any calorie cut.${more}`,
   };
 }
 

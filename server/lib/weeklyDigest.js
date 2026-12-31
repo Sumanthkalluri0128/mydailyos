@@ -30,7 +30,7 @@ async function weeklyBundle(userId, end, profile) {
   };
   const scoreKeys = ['calories', 'protein', 'water', ...(goals.exerciseMinutesTarget ? ['exercise'] : [])];
   const current = days.filter((d) => d.date >= start), previous = days.filter((d) => d.date < start);
-  const summary = buildWeeklySummary({ current, previous, goals });
+  const summary = buildWeeklySummary({ current, previous, goals, tickSince: profile?.dayTickSince || '' });
   const nutrients = weeklyNutrients(current, macros, T.limits);
   return { summary, nutrients, macros, target, scoreKeys };
 }

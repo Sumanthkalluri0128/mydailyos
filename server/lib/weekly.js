@@ -1,5 +1,6 @@
 // Weekly summary built from the same per-day rows /api/progress/history returns.
 const { addDays } = require('./dates');
+const { isCompleteDay } = require('./completeDay');
 
 const r1 = (n) => Math.round(n * 10) / 10;
 const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
@@ -23,9 +24,15 @@ function scoreDay(d, goals) {
  * @param current  exactly the 7 day-rows of the week being summarised (oldest first)
  * @param previous the 7 day-rows before it (may be empty)
  */
-function buildWeeklySummary({ current, previous = [], goals = {} }) {
-  const loggedFood = current.filter((d) => d.calories > 0);
-  const prevLoggedFood = previous.filter((d) => d.calories > 0);
+function buildWeeklySummary({ current, previous = [], goals = {}, tickSince = '' }) {
+  // Half-logged days would pull the averages down. A week with no complete day still shows what was logged.
+  const foodDays = (rows) => {
+    const logged = rows.filter((d) => d.calories > 0);
+    const full = logged.filter((d) => isCompleteDay(d, { target: goals.calorieTarget, tickSince }));
+    return full.length ? full : logged;
+  };
+  const loggedFood = foodDays(current);
+  const prevLoggedFood = foodDays(previous);
 
   const totals = {
     calories: Math.round(sum(current, (d) => d.calories)),
@@ -39,8 +46,8 @@ function buildWeeklySummary({ current, previous = [], goals = {} }) {
   };
 
   const averages = {
-    calories: loggedFood.length ? Math.round(totals.calories / loggedFood.length) : 0,
-    protein: loggedFood.length ? r1(totals.protein / loggedFood.length) : 0,
+    calories: loggedFood.length ? Math.round(sum(loggedFood, (d) => d.calories) / loggedFood.length) : 0,
+    protein: loggedFood.length ? r1(sum(loggedFood, (d) => d.protein) / loggedFood.length) : 0,
     waterMl: Math.round(totals.waterMl / 7),
     exerciseMinutes: Math.round(totals.exerciseMinutes / 7),
   };

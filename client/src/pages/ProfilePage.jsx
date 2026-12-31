@@ -13,11 +13,15 @@ import ReportControls from "../components/ReportControls";
 import { expectedEnergy } from "../utils/energy";
 import WeightReveal from "../components/WeightReveal";
 import { PersonalInfoCard } from "../components/profile/PersonalInfoCard";
+import { HealthCard } from "../components/HealthStep";
 import { BodyProfileCard } from "../components/profile/BodyProfileCard";
 import { DailyGoalsCard } from "../components/profile/DailyGoalsCard";
 import { WeightGoalCard } from "../components/profile/WeightGoalCard";
 import { postWeighIn } from "../utils/weighIn";
 import { splitProfileSave, saveWithWeighIn } from "../utils/profileSave";
+
+import { useFlag } from "../utils/flagStore";
+import { GOALS_FLAG } from "../utils/goalsHub";
 
 // The PATCH shape of a form. Used twice: for the form as loaded and as saved, so only real changes are sent.
 function toBody(form) {
@@ -42,6 +46,7 @@ function toBody(form) {
 }
 
 function ProfilePage({ onBack }) {
+  const hub = useFlag(GOALS_FLAG, false); // goals are edited on the Goals screen only
   const [form, setForm] = useState({
     name: "",
     age: "",
@@ -89,6 +94,8 @@ function ProfilePage({ onBack }) {
       weeklyPaceKg: form.weeklyPaceKg,
       calorieMode: form.calorieMode,
       calorieTarget: Number(form.calorieTarget),
+      // Build mode has no goal weight; typing one here ends it, as saving would.
+      buildMode: live ? live.buildMode : undefined,
     },
   });
   const bmr = plan ? plan.bmr : null;
@@ -134,7 +141,7 @@ function ProfilePage({ onBack }) {
 
       if (data.success) {
         const profile = data.profile;
-        setLive({ activityMode: profile.activityMode, autoActivity: profile.autoActivity, measuredTdee: profile.measuredTdee, ageSetAt: profile.ageSetAt, calorieFloor: profile.goals?.calorieFloor });
+        setLive({ activityMode: profile.activityMode, autoActivity: profile.autoActivity, measuredTdee: profile.measuredTdee, ageSetAt: profile.ageSetAt, calorieFloor: profile.goals?.calorieFloor, buildMode: profile.goals?.buildMode });
 
         const next = {
           name: profile.name || "",
@@ -238,6 +245,7 @@ function ProfilePage({ onBack }) {
       // Only what was changed on this screen is sent; a changed weight is saved as today's weigh-in.
       const after = toBody(form);
       const { weightKg, patch } = splitProfileSave(loaded.current, after);
+      if (hub) delete patch.goals;
 
       await saveWithWeighIn({
         weightKg,
@@ -327,11 +335,18 @@ function ProfilePage({ onBack }) {
 
         <BodyProfileCard form={form} handleChange={handleChange} />
 
+        <HealthCard />
+
         {/* ==================================================== */}
         {/* DAILY GOALS */}
         {/* ==================================================== */}
 
-        <DailyGoalsCard form={form} handleChange={handleChange} plan={plan} setForm={setForm} />
+        {hub ? (
+          <div className="card">
+            <h2>Goals and daily targets</h2>
+            <button type="button" className="bp-cta" style={{ marginBottom: 12 }} onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "goals" } }))}><span aria-hidden="true">🎯</span><span><b>Edit in Goals</b><small>Goal weight, pace, body type and daily targets are all on the Goals screen.</small></span></button>
+          </div>
+        ) : <DailyGoalsCard form={form} handleChange={handleChange} plan={plan} setForm={setForm} />}
 
         {/* ==================================================== */}
         {/* ENERGY NEEDS */}
@@ -402,7 +417,7 @@ function ProfilePage({ onBack }) {
         {/* WEIGHT GOAL */}
         {/* ==================================================== */}
 
-        <WeightGoalCard currentWeight={currentWeight} form={form} handleChange={handleChange} targetWeight={targetWeight} weightDifference={weightDifference} weightDirection={weightDirection} />
+        {!hub && <WeightGoalCard currentWeight={currentWeight} form={form} handleChange={handleChange} targetWeight={targetWeight} weightDifference={weightDifference} weightDirection={weightDirection} />}
 
         {/* ==================================================== */}
         {/* SAVE */}
@@ -415,7 +430,7 @@ function ProfilePage({ onBack }) {
         >
           {loading
             ? "Saving..."
-            : "Save Profile & Goals"}
+            : hub ? "Save profile" : "Save Profile & Goals"}
         </button>
 
       </form>

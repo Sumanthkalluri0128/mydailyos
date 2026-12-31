@@ -26,6 +26,7 @@ const schema = new S({
   // as a stalled diet. Erasable in one tap, in the account export, and deleted with the account.
   cycle: { enabled: { type: Boolean, default: false }, starts: { type: [String], default: [] }, length: { type: Number, min: 21, max: 45, default: null } },
   gymToday: { type: S.Types.Mixed, default: null },          // {date, kind}: what the full adaptive gym plan said for today (written by the Coach page)
+  dailyMessage: { type: S.Types.Mixed, default: null },     // today's one coach message (lib/dailyMessage.js): chosen once a day
   showAll: { type: Boolean, default: false },
   seenFeatures: { type: [String], default: [] },
   treat: { weeklyKcal: { type: Number, default: 0, min: 0, max: 5000 }, entries: [{ _id: false, date: String, name: { type: String, maxlength: 80 }, kcal: Number }] },

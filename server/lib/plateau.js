@@ -1,5 +1,5 @@
 // Weight-trend check: is the scale actually moving the way the goal says it should?
-const { goalDirection } = require('./energy');
+const { goalDirection, effectiveGoalKg, isBuilding, expectedEnergy } = require('./energy');
 const { diffDays } = require('./dates');
 const { estimateNote } = require('./weightEstimate');
 
@@ -35,10 +35,13 @@ function withCycle(out, cycle) {
     message: `Your scale looks flat, but you are around day ${cycle.day} of a ${cycle.length}-day cycle, when water often hides fat loss. Wait about a week and compare the same part of your cycle before changing your target.` };
 }
 
+/** Build mode has no goal weight, so its direction comes from the plan itself. */
+const directionOf = (profile, kg) => (isBuilding(profile) ? expectedEnergy(profile)?.direction || 'maintain' : goalDirection(kg, effectiveGoalKg(profile)));
+
 /** Adds the food-log estimate to a scale-based verdict. Real weigh-ins keep the final say. */
 function withEstimate(out, est, profile = {}) {
   if (!est || !est.meaningful || est.loggedDays < 3) return out;
-  const direction = goalDirection(est.anchorKg || Number(profile.currentWeightKg) || 0, (profile.goals || {}).targetWeightKg);
+  const direction = directionOf(profile, est.anchorKg || Number(profile.currentWeightKg) || 0);
   const note = estimateNote(est, { direction });
   if (!note) return out;
   const againstGoal = (direction === 'lose' && est.deltaKg > 0) || (direction === 'gain' && est.deltaKg < 0) || (direction === 'maintain' && Math.abs(est.deltaKg) >= 0.5);
@@ -66,7 +69,7 @@ function detectFromScale({ weights, profile = {}, today, target = null, windowDa
   const slope = r2(slopePerWeek(recent));
   const latest = Number(recent[recent.length - 1].weightKg);
   const goals = profile.goals || {};
-  const direction = goalDirection(latest, goals.targetWeightKg);
+  const direction = directionOf(profile, latest);
   const pace = Number(goals.weeklyPaceKg) || 0.5;
   const out = { ...base, slopeKgPerWeek: slope };
 

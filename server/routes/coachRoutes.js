@@ -15,7 +15,7 @@ const { wrap, HttpError } = require('../lib/http');
 const { createOnce } = require('../lib/idempotent');
 const v = require('../lib/validate');
 const { buildHistory } = require('../lib/progress');
-const { dailyTarget, expectedEnergy, resolveTargets } = require('../lib/energy');
+const { dailyTarget, expectedEnergy, resolveTargets, effectiveGoalKg } = require('../lib/energy');
 const { addDays, todayUtc } = require('../lib/dates');
 const G = require('../lib/coachG');
 const H = require('../lib/coachH');
@@ -34,6 +34,8 @@ const { goalContext, goalTargets } = require('../lib/progressView');
 const { dayGuide, entryCheck, suggestActivityLevel, isTrained, weekdayMon0 } = require('../lib/dailyCoach');
 const { loadDaily, refreshAutoActivity } = require('../lib/dailyCoachData');
 const { weeklyDecision } = require('../lib/weeklyDecision');
+const { countCompleteDays } = require('../lib/dayMarks');
+const { tdeeOptions } = require('../lib/dietStart');
 const { dailyDecision, fastTrend } = require('../lib/dailyDecision');
 const Readiness = require('../models/Readiness');
 const BodyPlanSession = require('../models/BodyPlanSession');
@@ -56,11 +58,16 @@ const CoachLock = require('../models/CoachLock');
 const { withLease, makeMongoStore } = require('../lib/dbLock');
 const { signalsOf, shouldRefresh, sessionsMoved, decisionId } = require('../lib/weeklyRefresh');
 const { targetOffer } = require('../lib/targetOffer');
+const { goalSetFor, checkedOffer, stillTrue } = require('../lib/offerPreview');
 const { cycleView, cycleWait, cycleHint, cleanStarts, cycleLength, CYCLE } = require('../lib/cycle');
 const { markCoachDirty } = require('../lib/coachDirty');
 const B = require('../lib/bodyAnalysis');
 const { clampFrom, clampFilter, keepRows, windowFor } = require('../lib/analysisWindow');   // Fresh start: analysis never reads a day before the reset day
 const { waterPattern } = require('../lib/cycle');
+
+const WorkoutPlanItem = require('../models/WorkoutPlanItem');
+const { flagFor } = require('../lib/flagFor');
+const { FLAG: DAILY_FLAG, chooseMessage, messageStatus } = require('../lib/dailyMessage');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -422,16 +429,18 @@ async function applyChange({ uid, st, today, dec, auto = false, keepDecision = f
   const planOn = planOf(profile).active;
   let set = null;
   if (a.type === 'steps') set = { 'goals.stepsTarget': Math.min(12000, Math.round(Number(a.stepsTarget))) };
-  else if (a.type === 'pace') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum'); set = { 'goals.weeklyPaceKg': Number(a.weeklyPaceKg) }; }
-  else if (a.type === 'calorie') { if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum'); set = { 'goals.calorieMode': 'manual', 'goals.calorieTarget': Math.round(Number(a.calorieTarget)) }; }
+  else if (a.type === 'pace' || a.type === 'calorie') {
+    if (Number(a.calorieTarget) < floor) throw new HttpError(409, 'That would go below your safe minimum');
+    if (!stillTrue(profile, a, dec.action)) throw new HttpError(409, 'Your numbers have changed since this was suggested, so it would not do what it says. Nothing was changed.');
+    set = goalSetFor(profile, a);
+  }
   else if (a.type === 'dietBreak') { st.dietBreak = { kind: 'weekly-coach', from: today, to: addDays(today, Math.min(14, Math.max(1, Number(a.days) || 7)) - 1) }; set = { 'plan.breakUntil': st.dietBreak.to }; }
   else if (a.type === 'targetDate') {
     if (!planOn) throw new HttpError(409, 'Set a goal plan first, then the coach can move its date');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(a.byDate)) || String(a.byDate) <= today) throw new HttpError(409, 'That date is not in the future');
     set = { 'plan.byDate': String(a.byDate) };
   } else throw new HttpError(400, 'Unknown change');
-  // The goal plan's pace and the calorie pace must tell the same story, or the progress corridor and the calorie target disagree.
-  if (set && planOn) { const pk = Number(a.planPaceKg) > 0 ? Number(a.planPaceKg) : a.type === 'pace' ? Number(a.weeklyPaceKg) : 0; if (pk > 0) { set['goals.weeklyPaceKg'] = pk; if (st.weekly && st.weekly.decision) { st.weekly.decision.forecastStale = true; st.markModified('weekly'); } } }
+  if (planOn && set && set['goals.weeklyPaceKg'] !== undefined && st.weekly && st.weekly.decision) { st.weekly.decision.forecastStale = true; st.markModified('weekly'); }
   if (set) { const p = await Profile.findOneAndUpdate({ userId: uid }, { $set: set }, { new: true, runValidators: true }); await refreshStoredTarget(Profile, p); }
   const e = expectedEnergy(profile);
   const entry = logEntry({ dec, today, auto, target: e ? e.calorieTarget : null });
@@ -472,11 +481,11 @@ const withUserLock = (uid, fn) => withProcessLock(uid, () => withLease(lockStore
 /** The few cheap facts that can change this week's decision (lib/weeklyRefresh.js). Small queries only. */
 async function quickSignals(uid, today, strengthStatus = null) {
   const prof = await Profile.findOne({ userId: uid }).lean();
-  const [readiness, waists, weighDates, foodDates, sess, weightRows] = await Promise.all([
+  const [readiness, waists, weighDates, foodRows, sess, weightRows] = await Promise.all([
     Readiness.find({ userId: uid, date: { $gte: clampFrom(prof, addDays(today, -14)), $lte: today } }).select('date sleepHours energy soreness stress').lean(),
     HealthLog.find(clampFilter(prof, { userId: uid, type: 'waist', date: { $gt: addDays(today, -36), $lte: today } })).select('date').lean(),
     WeightLog.distinct('date', clampFilter(prof, { userId: uid, date: { $gt: addDays(today, -14), $lte: today } })),
-    FoodLog.distinct('date', clampFilter(prof, { userId: uid, date: { $gt: addDays(today, -14), $lte: today } })),
+    FoodLog.find(clampFilter(prof, { userId: uid, date: { $gt: addDays(today, -14), $lte: today } })).select('date mealType nutritionTotal.calories').lean(),
     BodyPlanSession.find({ userId: uid, date: { $gte: clampFrom(prof, addDays(today, -14)), $lte: today } }).select('date updatedAt').limit(60).lean(),
     weightPoints(uid, clampFilter(prof, { date: { $gt: addDays(today, -35), $lte: today } })),
   ]);
@@ -484,8 +493,8 @@ async function quickSignals(uid, today, strengthStatus = null) {
   // The daily engine's early warning: the weekly engine's own "too fast" test, so the weekly coach re-checks today instead of at the next review.
   const e = prof ? expectedEnergy(prof) : null;
   const trendFast = e ? fastTrend({ weights: (weightRows || []).map((r) => ({ date: r.date, weightKg: Number(r.weightKg) })), today, direction: e.direction, weightKg: e.weightKg }).fast : false;
-  return signalsOf({ recoveryLow: recoverySummary(readiness || [], today).low, waistDates: (waists || []).map((w) => w.date), weighIns14: (weighDates || []).length, foodDays14: (foodDates || []).length,
-    sessionStamp: `${stamps.length}:${stamps[stamps.length - 1] || ''}`, strengthStatus, trendFast });
+  return signalsOf({ recoveryLow: recoverySummary(readiness || [], today).low, waistDates: (waists || []).map((w) => w.date), weighIns14: (weighDates || []).length, foodDays14: await countCompleteDays(uid, prof, foodRows, e?.calorieTarget),
+    sessionStamp: `${stamps.length}:${stamps[stamps.length - 1] || ''}`, strengthStatus, trendFast, buildReview: !!e && e.reasons.includes('build-review') });
 }
 
 /** Everything in the saved weekly state EXCEPT the bookkeeping of the last review: this is the state a re-check starts from. */
@@ -517,7 +526,7 @@ async function forCurrentGoal(uid, today, decision) {
   const d = await loadDaily(uid, today);
   const e = expectedEnergy(d.profile);
   const trend = d.weights.length ? smoothTrend(d.weights).slice(-1)[0].trendKg : null;
-  const forecast = goalForecast({ currentKg: trend || d.profile.currentWeightKg, targetKg: d.profile.goals && d.profile.goals.targetWeightKg,
+  const forecast = goalForecast({ currentKg: trend || d.profile.currentWeightKg, targetKg: effectiveGoalKg(d.profile),
     rateKgWk: decision.metrics ? decision.metrics.rateKgWk ?? null : null, planKgWk: e && e.direction === 'lose' ? e.pace : null, today });
   await CoachState.updateOne({ userId: uid }, { $set: { 'weekly.decision.forecast': forecast, 'weekly.decision.forecastStale': false } });
   return { ...decision, forecast };
@@ -527,17 +536,25 @@ async function weeklyView(uid, today) {
   const view = await cachedWeeklyView(uid, today);
   return { ...view, decision: await forCurrentGoal(uid, today, view.decision) };
 }
+/** True when the saved suggestion still waits for a tap but would no longer do what it says. Reads the profile only in that case. */
+async function outdatedOffer(uid, decision) {
+  const a = decision && !decision.applied ? decision.apply : null;
+  if (!a || (a.type !== 'pace' && a.type !== 'calorie')) return false;
+  const profile = await Profile.findOne({ userId: uid }).lean();
+  return !!profile && !stillTrue(profile, a, decision.action);
+}
 async function cachedWeeklyView(uid, today) {
   // The common call (decided this week, nothing written since, signals already read today) is ONE read and takes no lock and writes nothing.
   // The lock, and the database lease behind it, are only paid when the coach actually has work to do.
   const st = await getState(uid);
-  if (settled(st, today)) return { st, decision: st.weekly.decision, cached: true };
+  if (settled(st, today) && !(await outdatedOffer(uid, st.weekly.decision))) return { st, decision: st.weekly.decision, cached: true };
   return withUserLock(uid, () => weeklyViewLocked(uid, today));
 }
 async function weeklyViewLocked(uid, today) {
   const st = await getState(uid);
   const w = st.weekly || null;
   if (w && w.decision && w.lastReview && diffDays(w.lastReview, today) >= 0 && diffDays(w.lastReview, today) < 7) {
+    if (await outdatedOffer(uid, w.decision)) return computeWeekly(uid, today, st, { reason: 'offer' });
     const chk = await refreshCheck(uid, today, st);
     if (!chk.refresh) {
       if (chk.sig) { st.weekly = { ...w, sig: chk.held ? w.sig : chk.sig, dirty: false, sigCheckedOn: today }; st.markModified('weekly'); await st.save(); }
@@ -742,7 +759,9 @@ function taperFor({ profile, st, decision, today }) {
   const kcal = Math.round((e.tdee - (t.pace * KCAL_PER_KG) / 7) / 10) * 10;
   if (kcal < calorieFloorOf(profile)) return null;
   const apply = e.mode === 'manual' ? { type: 'calorie', calorieTarget: kcal, from: e.calorieTarget, planPaceKg: t.pace } : { type: 'pace', weeklyPaceKg: t.pace, from: e.pace, calorieTarget: kcal, planPaceKg: t.pace };
-  const o = { id: 'taper', apply, ...t, kcal, kcalMore: Math.max(0, kcal - Math.round(e.calorieTarget)) };
+  const checked = checkedOffer(profile, apply, kcal - e.calorieTarget);
+  if (!checked || kcal <= e.calorieTarget) return null;          // easing must really give more food
+  const o = { id: 'taper', apply: checked, ...t, kcal: checked.calorieTarget, kcalMore: checked.calorieTarget - e.calorieTarget };
   return { ...o, key: keyOf(o) };
 }
 function offerFor({ profile, st, decision, today, recovery = null, strength = null }) {
@@ -758,6 +777,13 @@ function offerFor({ profile, st, decision, today, recovery = null, strength = nu
     snoozedUntil: w.offerSnoozedUntil || '', pending,
   });
   if (!offer) return null;
+  if (offer.pace) {
+    const p = offer.pace;
+    const checked = p.apply.calorieTarget < e.calorieTarget ? checkedOffer(profile, p.apply, p.apply.calorieTarget - e.calorieTarget) : null;
+    offer.pace = checked ? { ...p, apply: checked, kcal: checked.calorieTarget, perDayLess: e.calorieTarget - checked.calorieTarget } : null;
+    if (!checked) offer.paceBlocked = 'plan';
+    if (!offer.date && !offer.pace) return null;
+  }
   return { ...offer, date: offer.date ? { ...offer.date, key: keyOf(offer.date) } : null, pace: offer.pace ? { ...offer.pace, key: keyOf(offer.pace) } : null };
 }
 
@@ -858,7 +884,7 @@ router.get('/next', wrap(async (req, res) => { const today = todayOf(req); res.j
 
 // ---- Body progress: what is really changing, how accurate the target is, how fast is sensible, the finish, and keeping it (lib/bodyAnalysis.js).
 // Opened on demand by the apps (never part of Home), so it costs nothing until someone looks at it. Every card is null when there is too little data.
-const STALL_ACTIONS = ['WAIT_ONE_MORE', 'LADDER_STEPS', 'LADDER_WALK', 'LADDER_CUT', 'LADDER_BREAK', 'FIX_ADHERENCE', 'HIT_STEPS', 'WAIT_RETENTION', 'WAIT_CYCLE', 'HOLD_STRENGTH', 'HOLD_RECOVERY', 'REASSESS', 'RESTORE_TRAINING', 'FIX_HEAVY_DAYS'];
+const STALL_ACTIONS = ['WAIT_ONE_MORE', 'CUT_NOT_AVAILABLE', 'RAISE_NOT_AVAILABLE', 'LADDER_STEPS', 'LADDER_WALK', 'LADDER_CUT', 'LADDER_BREAK', 'FIX_ADHERENCE', 'HIT_STEPS', 'WAIT_RETENTION', 'WAIT_CYCLE', 'HOLD_STRENGTH', 'HOLD_RECOVERY', 'REASSESS', 'RESTORE_TRAINING', 'FIX_HEAVY_DAYS'];
 const lastOf = (rows) => ([...(rows || [])].filter((r) => Number(r.value) > 0).sort((a, b) => a.date.localeCompare(b.date)).pop() || null);
 
 async function buildBody(uid, today) {
@@ -878,8 +904,8 @@ async function buildBody(uid, today) {
   const comp = compositionChange({ measures: x.measures, weights: d.weights, sex: profile.sex, heightCm: profile.heightCm, today });
   const fatLean = B.fatLeanEstimate({ comp, strengthStatus, rateKgWk });
   const waist = lastOf(x.measures && x.measures.waist), hips = lastOf(x.measures && x.measures.hips);
-  const days35 = d.days.filter((r) => r.date <= today).slice(-36).map((r) => ({ date: r.date, calories: r.calories, weightKg: r.weightKg, weighIn: !!r.weighIn })); // 35 finished days
-  const maintenance = e ? B.calibratedMaintenance(days35, e.tdee, { target: e.calorieTarget, today }) : { ready: false };
+  const days35 = d.days.filter((r) => r.date <= today).slice(-36).map((r) => ({ ...r, weighIn: !!r.weighIn })); // 35 finished days
+  const maintenance = e ? B.calibratedMaintenance(days35, e.tdee, tdeeOptions(profile, e, today)) : { ready: false };
   const gap = e && maintenance.ready ? B.loggingGap({ avgIntake: maintenance.avgIntake, expectedTdee: e.tdee, kgPerWeek: maintenance.kgPerWeek, loggedShare: maintenance.loggedShare }) : null;
   const drop = B.activityDrop({ days: d.days, today });
   const lose = e && e.direction === 'lose';
@@ -910,6 +936,60 @@ async function buildBody(uid, today) {
     measure: missing.length && waist ? { missing, guide: true } : null,
   };
 }
+// ---- One message a day (lib/dailyMessage.js), the same on web and phone. buildNext runs on every read, so the weekly decision and safe
+// auto-changes still happen; only the CHOICE is fixed for the day.
+async function todaySignals(uid, today, st) {
+  const [sess, logs, items, food, prof] = await Promise.all([
+    BodyPlanSession.find({ userId: uid, date: today, status: { $ne: 'skipped' } }).select('status').lean(),
+    ActivityLog.find({ userId: uid, date: today }).select('category sets').lean(),
+    WorkoutPlanItem.find({ userId: uid, date: today, status: { $ne: 'skipped' }, kind: { $ne: 'rest' } }).select('status kind').lean(),
+    FoodLog.findOne({ userId: uid, date: today }).select('_id').lean(),
+    Profile.findOne({ userId: uid }).select('training safety').lean(),
+  ]);
+  const known = st.gymToday && st.gymToday.date === today ? st.gymToday.kind : null;
+  const weekdays = (prof && prof.training && prof.training.weekdays) || [];
+  const cardioDay = items.some((i) => i.kind !== 'strength');
+  const trained = sess.length > 0 || items.some((i) => i.status === 'done')
+    || logs.some((l) => (l.sets && l.sets.length) || l.category === 'Strength' || cardioDay);
+  const trainingDay = sess.length > 0 || items.length > 0 || (known ? known === 'train' : weekdays.includes(weekdayMon0(today)));
+  return { trainingDay, trained, loggedFood: !!food, hideNumbers: !!(prof && prof.safety && prof.safety.hideNumbers) };
+}
+
+async function buildToday(uid, today) {
+  await buildNext(uid, today);                                   // weekly decision + safe auto-change
+  await CoachState.updateOne({ userId: uid }, { $setOnInsert: { userId: uid } }, { upsert: true });
+  let st = await CoachState.findOne({ userId: uid }).lean();
+  const sig = await todaySignals(uid, today, st);
+  const decision = st.weekly && st.weekly.decision ? { ...st.weekly.decision, id: st.weekly.decision.id || decisionId(st.weekly.decision) } : null;
+  const stored = st.dailyMessage;
+  if (!stored || stored.date < today || stored.date > addDays(today, 1)) {
+    const next = chooseMessage({ today, decision, autoUndo: st.autoUndo, ...sig });
+    // Conditional write: if web and phone ask at the same moment, the first choice wins for both.
+    await CoachState.updateOne({ userId: uid, $or: [{ dailyMessage: null }, { 'dailyMessage.date': { $lt: today } }, { 'dailyMessage.date': { $gt: addDays(today, 1) } }] }, { $set: { dailyMessage: next } });
+    st = await CoachState.findOne({ userId: uid }).lean();
+  }
+  const msg = st.dailyMessage;
+  const status = messageStatus(msg, { decision, autoUndo: st.autoUndo, changelog: st.changelog, ...sig });
+  if (status.done && (!msg.done || msg.how !== status.how)) {
+    await CoachState.updateOne({ userId: uid, 'dailyMessage.date': msg.date }, { $set: { 'dailyMessage.done': true, 'dailyMessage.how': status.how } });
+  }
+  // A low-recovery warning is read live, never frozen into the stored choice and never dropped.
+  const ready = await Readiness.findOne({ userId: uid, date: today }).select('date sleepHours energy soreness stress').lean();
+  const adjust = sessionAdjust(ready || null);
+  const warning = adjust.band && adjust.band !== 'green' ? { band: adjust.band, note: adjust.note } : null;
+  return { success: true, enabled: true, date: today, gentle: !!st.gentle || sig.hideNumbers, message: { ...msg, ...status }, warning };
+}
+router.get('/today', wrap(async (req, res) => {
+  if (!(await flagFor(DAILY_FLAG, req.user))) return res.json({ success: true, enabled: false });
+  const today = todayOf(req);
+  res.json(await coalesce(`today:${req.user.id}:${today}`, () => buildToday(req.user.id, today)));
+}));
+/** "Got it" on a change that was already made. */
+router.post('/today/seen', body(s.object({ today: TODAY })), wrap(async (req, res) => {
+  await CoachState.updateOne({ userId: req.user.id, 'dailyMessage.date': todayOf(req), 'dailyMessage.kind': 'plan', 'dailyMessage.mode': 'made', 'dailyMessage.done': { $ne: true } }, { $set: { 'dailyMessage.done': true, 'dailyMessage.how': 'seen' } });
+  res.json({ success: true });
+}));
+
 router.get('/body', wrap(async (req, res) => { const today = todayOf(req); res.json(await coalesce(`body:${req.user.id}:${today}`, () => buildBody(req.user.id, today))); }));
 
 
@@ -921,6 +1001,7 @@ module.exports.applyDecision = applyDecision;
 module.exports.undoLast = undoLast;
 module.exports.buildHub = buildHub;
 module.exports.buildNext = buildNext;
+module.exports.buildToday = buildToday;
 module.exports.buildBody = buildBody;
 module.exports.cycleHintFor = cycleHintFor;
 module.exports.coalesce = coalesce;

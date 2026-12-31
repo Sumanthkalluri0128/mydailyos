@@ -25,6 +25,8 @@ test.before(async () => {
   const a = await call(null, 'POST', '/api/auth/signup', { name: 'A', email: 'a-sdel@test.dev', password: 'password123' });
   alice = a.token; aliceId = a.user?.id || a.user?._id;
   bob = (await call(null, 'POST', '/api/auth/signup', { name: 'B', email: 'b-sdel@test.dev', password: 'password123' })).token;
+  // A body weight: without one (and with no kcal from the app) the server makes no calorie entry, on purpose.
+  assert.equal((await call(alice, 'POST', '/api/weight', { date: plus(-30), weightKg: 80 })).status < 300, true);
   const Activity = require('../models/Activity');
   await Activity.create({ name: 'Strength Training', category: 'Strength', met: 5 });
   await Activity.create({ name: 'Bodyweight circuit', category: 'General', met: 6 });
@@ -46,7 +48,10 @@ test('smart plan: deleting by the app id removes the session AND its calorie ent
   assert.equal(await BodyPlanSession.countDocuments({ clientId: 'wp-ws-s1' }), 1);
   assert.equal(await ActivityLog.countDocuments({ clientId: 'bp-wp-ws-s1' }), 1, 'the session also counted in the day\'s exercise totals');
   const inflated = await burn(day);
-  assert.ok(inflated > 100, `the entry burns something (${inflated})`);
+  // Logged sets decide the calories, not the 45 minutes on the clock: exactly the shared model's number for these 3 sets at 80 kg.
+  const expected = require('../lib/energy').sessionKcal({ sets: [8, 8, 7].map((reps) => ({ cat: '', name: 'Bench press', unit: 'reps', reps })), kg: 80, countedMinutes: 45 });
+  assert.ok(expected > 0);
+  assert.equal(inflated, expected, 'the day total is this session\'s entry');
 
   const del = await call(alice, 'DELETE', '/api/body-plan/session?clientId=wp-ws-s1');
   assert.equal(del.status, 200); assert.equal(del.deleted, 1);
@@ -119,4 +124,17 @@ test('deleting one session leaves another session on the same day alone', { skip
   assert.equal(await BodyPlanSession.countDocuments({ date: day }), 1);
   assert.equal(await BodyPlanSession.countDocuments({ clientId: 'wp-ws-two-b' }), 1);
   assert.equal(await ActivityLog.countDocuments({ clientId: 'bp-wp-ws-two-b' }), 1, 'the other session\'s calories stay');
+});
+
+test('smart plan: with no body weight and no number from the app there is no calorie entry (never a guessed weight); with the app\'s number there is', { skip }, async () => {
+  const BodyPlanSession = require('../models/BodyPlanSession'); const ActivityLog = require('../models/ActivityLog');
+  const day = plus(-7);   // bob has no weight
+  assert.equal((await call(bob, 'POST', '/api/body-plan/session', smartSession('wp-ws-nokg', day))).status, 201);
+  assert.equal(await ActivityLog.countDocuments({ clientId: 'bp-wp-ws-nokg' }), 0);
+  assert.equal((await call(bob, 'DELETE', '/api/body-plan/session?clientId=wp-ws-nokg')).deleted, 1);
+  assert.equal((await call(bob, 'POST', '/api/body-plan/session', smartSession('wp-ws-sent', day, { kcal: 120 }))).status, 201);
+  assert.equal((await ActivityLog.findOne({ clientId: 'bp-wp-ws-sent' }).lean()).caloriesBurned, 120);
+  await call(bob, 'DELETE', '/api/body-plan/session?clientId=wp-ws-sent');
+  assert.equal(await ActivityLog.countDocuments({ clientId: 'bp-wp-ws-sent' }), 0);
+  assert.equal(await BodyPlanSession.countDocuments({ clientId: { $in: ['wp-ws-nokg', 'wp-ws-sent'] } }), 0);
 });

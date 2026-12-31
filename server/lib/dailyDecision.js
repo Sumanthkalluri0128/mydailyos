@@ -49,6 +49,8 @@ const FOCUS = {
   LADDER_CUT: ['follow', 'Follow your new target today.'],
   DIET_BREAK_DUE: ['follow', 'Follow the plan today. A diet break is suggested above.'],
   LADDER_BREAK: ['follow', 'Follow the plan today. A diet break is suggested above.'],
+  CUT_NOT_AVAILABLE: ['follow', 'Follow the plan today. Your calorie target has not changed.'],
+  RAISE_NOT_AVAILABLE: ['follow', 'Follow the plan today. Your calorie target has not changed.'],
   REASSESS: ['log', 'Weigh your food and log it exactly today.'],
 };
 const PROTEIN_HIGH = new Set(['PROTECT_MUSCLE', 'HOLD_STRENGTH', 'TOO_FAST_RAISE', 'HOLD_RECOVERY']);

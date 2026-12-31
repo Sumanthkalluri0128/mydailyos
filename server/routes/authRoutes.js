@@ -1,3 +1,4 @@
+const { flagForNewUser } = require('../lib/flagFor');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -46,7 +47,7 @@ router.post('/signup', signupLimiter, wrap(async (req, res) => {
 
   const user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 12) });
   // Every new account starts clean and goes through first-run onboarding.
-  await Profile.create({ userId: user._id, name: user.name, onboarded: false });
+  await Profile.create({ userId: user._id, name: user.name, onboarded: false, companionsStartOff: (await flagForNewUser('daily-message', { id: user._id, email: user.email })) || undefined });
 
   sendSession(req, res, 201, user);
 }));

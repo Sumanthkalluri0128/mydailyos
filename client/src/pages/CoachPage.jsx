@@ -1,7 +1,10 @@
 // The Coach page: the diet coach and the gym coach on one screen (see components/CoachHub.jsx).
 import CoachHub from "../components/CoachHub";
+import CoachExtras from "../components/CoachExtras";
+import { useFlag } from "../utils/flagStore";
 
-export default function CoachPage({ onBack }) {
+export default function CoachPage({ onBack, goTo }) {
+  const daily = useFlag("daily-message");
   return (
     <div className="page-coach">
       <header className="page-head">
@@ -9,6 +12,7 @@ export default function CoachPage({ onBack }) {
         <h1>Coach</h1>
       </header>
       <CoachHub />
+      {daily && <CoachExtras goTo={goTo} />}
     </div>
   );
 }

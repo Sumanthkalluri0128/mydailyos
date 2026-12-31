@@ -1,8 +1,8 @@
 // Files that must stay identical between the web app and the phone app. Run from the folder that holds mydailyos-web/ and flexfit-mobile/.
-//   node tools/checkSharedFiles.mjs      exit 1 when something drifted
+//   node mydailyos-web/tools/checkSharedFiles.mjs      exit 1 when something drifted
 import fs from 'node:fs';
 import path from 'node:path';
-const root = process.cwd();
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const W = path.join(root, 'mydailyos-web/client/src'), M = path.join(root, 'flexfit-mobile/src');
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const dropNoCheck = (s) => s.replace(/^\/\/ @ts-nocheck\n/, '');
@@ -38,7 +38,7 @@ for (const [i, r] of webRows.entries()) {
   const p = phoneRows[i];
   if (!p || p[0] !== r[0] || p[1] !== r[1] || JSON.stringify(p[3]) !== JSON.stringify(r[3]) || !r[2].every((n) => p[2].includes(n))) ok = false;
 }
-console.log(`${ok ? 'same ' : 'DIFF '} data/exerciseImages (rows, tips, files)  -> if DIFF run: node tools/syncExerciseImages.mjs  (in flexfit-mobile)`);
+console.log(`${ok ? 'same ' : 'DIFF '} data/exerciseImages (rows, tips, files)  -> if DIFF run: node mydailyos-web/tools/syncExerciseImages.mjs  (in flexfit-mobile)`);
 if (!ok) failures.push('exerciseImages');
 
 // 3. the photo files themselves

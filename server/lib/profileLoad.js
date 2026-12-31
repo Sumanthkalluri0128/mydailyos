@@ -8,6 +8,8 @@ const { refreshAutoActivity } = require('./dailyCoachData');
 const { endBreak, breakExpired } = require('./planState');
 const { todayUtc, addDays } = require('./dates');
 const { profileWithViews } = require('./progressView');
+const { ensureHealthFlags } = require('./healthFlags');
+const { ensureDietPref } = require('./dietPref');
 const { weightPoints } = require('./weightData');
 
 const { clampFilter } = require('./analysisWindow');
@@ -19,6 +21,8 @@ const validDay = (s) => (s && /^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? String(s) 
 async function loadProfileView(uid, today) {
   const day = validDay(today) || todayUtc();
   let profile = (await Profile.findOne({ userId: uid })) || (await Profile.create({ userId: uid }));
+  if (profile.healthFlags === undefined) { await ensureHealthFlags(uid); profile = (await Profile.findOne({ userId: uid })) || profile; }
+  if (profile.dietPref === undefined) { await ensureDietPref(uid); profile = (await Profile.findOne({ userId: uid })) || profile; }
   // A finished maintenance break hands the calorie target back to the plan the next time the profile is read.
   if (breakExpired(profile, todayUtc())) profile = (await Profile.findOneAndUpdate({ userId: uid }, { $set: endBreak(profile, todayUtc()) }, { new: true })) || profile;
   // Automatic activity: yesterday's steps and training keep the calorie target's level current (once a day, never on one lazy day).

@@ -3,9 +3,9 @@
 //   node tools/syncShared.mjs --check    fail if a copy differs from the source (someone edited a copy by hand)
 import fs from 'node:fs';
 import path from 'node:path';
-const root = process.cwd();
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const check = process.argv.includes('--check');
-const SRC = path.join(root, 'packages/shared/src');
+const SRC = path.join(root, 'mydailyos-web/packages/shared/src');
 const W = path.join(root, 'mydailyos-web/client/src');
 const M = path.join(root, 'flexfit-mobile/src');
 const S = path.join(root, 'mydailyos-web/server');
@@ -18,6 +18,7 @@ const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const FILES = [
   ['exerciseFigure.js', 'utils/exerciseFigure.js', 'utils/exerciseFigure.ts', NOCHECK],
   ['energy.js', 'utils/energy.js', 'utils/energy.ts', NOCHECK + BANNER + '__TYPES__', BANNER, 'lib/energy.js'],
+  ['completeDay.js', 'utils/completeDay.js', 'utils/completeDay.ts', NOCHECK, '', 'lib/completeDay.js'],
   ['weightRange.js', 'utils/weightRange.js', 'utils/weightRange.ts', NOCHECK, '', 'lib/weightRange.js'],
   ['bodyTape.js', 'utils/bodyTape.js', 'utils/bodyTape.ts', NOCHECK, '', 'lib/bodyTape.js'],
   ['profileSave.js', 'utils/profileSave.js', 'utils/profileSave.ts', NOCHECK],
@@ -36,6 +37,8 @@ const FILES = [
   ['bodyFigure.js', 'utils/bodyFigure.js', 'utils/bodyFigure.ts', NOCHECK],
   ['muscleProgress.js', 'utils/muscleProgress.js', 'utils/muscleProgress.ts', NOCHECK],
   ['activePlan.js', 'utils/activePlan.js', 'utils/activePlan.ts', NOCHECK, '', 'lib/activePlan.js'],
+  ['goalsHub.js', 'utils/goalsHub.js', 'utils/goalsHub.ts', NOCHECK],
+  ['workoutChoice.js', 'utils/workoutChoice.js', 'utils/workoutChoice.ts', NOCHECK, '', 'lib/workoutChoice.js'],
   ...['en', 'hi', 'ta', 'te'].map((l) => [`i18n/${l}.json`, `i18n/${l}.json`, `i18n/${l}.json`, '']),
 ];
 // Safety: a translation copy that has keys the shared source lacks is NEWER than the source. Never overwrite it (that would delete translations).

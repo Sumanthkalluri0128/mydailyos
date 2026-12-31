@@ -1,9 +1,9 @@
 // Fails when a picture folder grows past its budget, so a big new file cannot slip in unnoticed.
-//   node tools/checkAssetBudget.mjs           (run from the repo root; CI runs it)
+//   node mydailyos-web/tools/checkAssetBudget.mjs           (run from the repo root; CI runs it)
 // Also fails on a PNG/JPG over 400 KB inside a picture folder (use WebP for pictures).
 import fs from 'node:fs';
 import path from 'node:path';
-const root = process.cwd();
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const MB = 1024 * 1024;
 const budgets = [
   ['mydailyos-web/client/public/scenes', 9.5 * MB], ['mydailyos-web/client/public/stickers', 4.2 * MB], ['mydailyos-web/client/public/exercises', 1.4 * MB],

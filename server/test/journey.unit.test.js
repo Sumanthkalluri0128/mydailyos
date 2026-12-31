@@ -47,7 +47,7 @@ test('weekly missions use a rolling 7 days ending today', () => {
 });
 test('weight journey works for losing, gaining, and being done', () => {
   const l = J.weightJourney({ startKg: 90, currentKg: 85, targetKg: 80, paceKgPerWeek: 0.5 });
-  assert.equal(l.direction, 'lose'); assert.equal(l.pct, 50); assert.equal(l.remainingKg, 5); assert.equal(l.weeksLeft, 10);
+  assert.equal(l.direction, 'lose'); assert.equal(l.pct, 50); assert.equal(l.remainingKg, 5); assert.equal(l.weeksLeft, 13);
   assert.deepEqual(l.checkpoints.map((c) => c.reached), [true, true, false, false]);
   assert.deepEqual(l.checkpoints.map((c) => c.kg), [87.5, 85, 82.5, 80]);
   const g = J.weightJourney({ startKg: 60, currentKg: 63, targetKg: 70 });

@@ -92,7 +92,7 @@ function weekBudgetAbsorb(days, t, today) {
   budget = Math.round(budget);
   const daysLeft = 7 - daysCounted;
   const left = Math.round(budget - used);
-  return { budget, used: Math.round(used), left, heavyDays: heavy, absorbed: heavy > 0 && left >= 0, perDayLeft: daysLeft > 0 ? Math.round(left / daysLeft) : null, daysLeft };
+  return { budget, used: Math.round(used), left, heavyDays: heavy, absorbed: heavy > 0 && left >= 0, perDayLeft: daysLeft > 0 ? Math.max(t.energy && t.energy.reason ? Math.round(t.calories) : -Infinity, Math.round(left / daysLeft)) : null, daysLeft };
 }
 
 /** Budget use for a fit-check: Mon–Sun budget, what was eaten BEFORE today (unlogged past days count at the target), and the days left including today. */

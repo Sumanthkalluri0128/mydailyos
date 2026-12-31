@@ -57,22 +57,22 @@ test('the server README points at the moved v88b file', () => {
 
 test('the shared source and its generated copies are still in place (left alone on purpose)', () => {
   for (const f of ['energy.js', 'weightRange.js', 'bodyTape.js', 'workoutPlanView.js']) {
-    assert.ok(exists(`repo-root-packages/shared/src/${f}`), `shared source ${f}`);
+    assert.ok(exists(`packages/shared/src/${f}`), `shared source ${f}`);
     assert.ok(exists(`client/src/utils/${f}`), `web copy ${f}`);
   }
   assert.ok(exists('server/lib/energy.js') && exists('server/lib/bodyTape.js') && exists('server/lib/weightRange.js'), 'server copies');
 });
 
 test('one version: version file, web, client, server and shared package all say the same x.y.z', () => {
-  const v = JSON.parse(rd('repo-root-version.json')).version;
+  const v = JSON.parse(rd('version.json')).version;
   assert.match(v, /^\d+\.\d+\.\d+$/);
-  for (const p of ['package.json', 'client/package.json', 'server/package.json', 'repo-root-packages/shared/package.json']) {
+  for (const p of ['package.json', 'client/package.json', 'server/package.json', 'packages/shared/package.json']) {
     assert.equal(JSON.parse(rd(p)).version, v, `${p} version`);
   }
 });
 
 test('the newest CHANGES.md entry is for the current version', () => {
-  const v = JSON.parse(rd('repo-root-version.json')).version;
+  const v = JSON.parse(rd('version.json')).version;
   const first = rd('CHANGES.md').split('\n').find((l) => l.startsWith('# '));
   assert.ok(first.includes(`v${v}`) || first.includes(v), `first heading is "${first}", expected it to name ${v}`);
 });

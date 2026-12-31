@@ -1,6 +1,8 @@
 // Strength and training hub (Exercise page): today's suggestion, workout mode, routines with sets, progress and power level,
 // plate calculator, beginner "training arcs", and guided meditate / stretch. Rules live on the server (lib/strength, programs,
 // workoutSuggest, guided); the plate maths and breathing animation are in utils/training.js so they work offline.
+import { CHOICES_FLAG } from "../utils/workoutChoice";
+import { useFlag } from "../utils/flagStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL } from "../config";
 import { apiFetch } from "../config/api";
@@ -167,7 +169,8 @@ function Suggestion({ onStart, onGuided }) {
 }
 
 // ---------- routines (templates with target sets) ----------
-function Routines({ activities, onStart, onLogged }) {
+function RoutineList({ activities, onStart, onLogged, saved = false }) {
+  const word = saved ? "saved workout" : "routine";
   const [list, setList] = useState([]);
   const [form, setForm] = useState(null);
   const [q, setQ] = useState("");
@@ -175,12 +178,12 @@ function Routines({ activities, onStart, onLogged }) {
   useEffect(() => { load(); }, [load]);
 
   const save = async () => {
-    if (!form.name.trim()) return notify("Name your routine, for example Push day.", "info");
+    if (!form.name.trim()) return notify(`Name your ${word}, for example Push day.`, "info");
     if (!form.items.length) return notify("Add at least one exercise.", "info");
     const items = form.items.map((i) => ({ activityId: i.activityId, durationMinutes: Number(i.durationMinutes) || 10, targetSets: i.targetSets || undefined, targetReps: i.targetReps || undefined, targetWeightKg: i.targetWeightKg === "" ? undefined : i.targetWeightKg, restSec: i.restSec || undefined }));
     try {
       await post(form.id ? `/api/templates/${form.id}` : "/api/templates", { name: form.name.trim(), items }, form.id ? "PUT" : "POST");
-      notify("Routine saved.", "success"); setForm(null); load();
+      notify(saved ? "Saved workout saved." : "Routine saved.", "success"); setForm(null); load();
     } catch (e) { notify(e.message, "error"); }
   };
   const remove = async (t) => {
@@ -208,8 +211,8 @@ function Routines({ activities, onStart, onLogged }) {
 
   return (
     <div className="card tr-card">
-      <div className="md-head"><h3>Routines <small className="md-sub">· extra sessions, outside your active plan</small></h3><button className="secondary-button" onClick={() => setForm({ name: "", items: [] })}>+ New routine</button></div>
-      {!list.length && !form && <BuddyEmpty scene="plan" size={84} title="No routines yet">Save a routine like Push day, with sets and reps, and run it step by step.</BuddyEmpty>}
+      <div className="md-head"><h3>{saved ? "Saved workouts" : <>Routines <small className="md-sub">· extra sessions, outside your active plan</small></>}</h3><button className="secondary-button" onClick={() => setForm({ name: "", items: [] })}>+ New {word}</button></div>
+      {!list.length && !form && <BuddyEmpty scene="plan" size={84} title={`No ${word}s yet`}>Save a {word} like Push day, with sets and reps, and run it step by step.</BuddyEmpty>}
       <ul className="tr-list">
         {list.map((t) => (
           <li key={t._id}>
@@ -242,8 +245,8 @@ function Routines({ activities, onStart, onLogged }) {
           <ul className="tr-pick">{shown.map((a) => <li key={a._id}><button type="button" className="chip" onClick={() => { setForm({ ...form, items: [...form.items, { activityId: a._id, activityName: a.name, durationMinutes: 10, targetSets: 3, targetReps: 10, targetWeightKg: "" }] }); setQ(""); }}>＋ {a.name}</button></li>)}</ul>
           {!needle && !more && matches.length > 12 && <button type="button" className="chip" onClick={() => setMore(true)}>Show all {matches.length}</button>}
           {!matches.length && <p className="md-sub">No exercise found{needle ? ` for “${q.trim()}”` : " in this group"}.</p>}
-          <p className="md-sub">Sets, reps and kg are optional. Leave them empty for a simple timed routine.</p>
-          <div className="md-actions"><button className="primary-button" onClick={save}>Save routine</button><button className="secondary-button" onClick={() => setForm(null)}>Cancel</button></div>
+          <p className="md-sub">Sets, reps and kg are optional. Leave them empty for a simple timed {word}.</p>
+          <div className="md-actions"><button className="primary-button" onClick={save}>Save {word}</button><button className="secondary-button" onClick={() => setForm(null)}>Cancel</button></div>
         </div>
       )}
     </div>
@@ -328,7 +331,7 @@ function Progress({ onStartTarget }) {
 }
 
 // ---------- training arcs ----------
-function Arcs({ onStart }) {
+function Arcs({ onStart, finishOnly = false }) {
   const [programs, setPrograms] = useState([]);
   const [active, setActive] = useState(undefined);
   const [open, setOpen] = useState(null);
@@ -338,7 +341,7 @@ function Arcs({ onStart }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   const begin = async (id) => { try { const j = await post("/api/training/programs/start", { programId: id, date: getLocalDate() }); setActive(j.active); notify("Your arc has begun. Episode 1 is ready.", "success"); } catch (e) { notify(e.message, "error"); } };
-  const stop = async () => { if (!(await confirmAction("Stop this training arc? Your logged workouts stay."))) return; await api("/api/training/programs/active", { method: "DELETE" }).catch(() => {}); setActive(null); };
+  const stop = async () => { if (!(await confirmAction(finishOnly ? "Stop this training arc? Your logged workouts stay, but it cannot be started again." : "Stop this training arc? Your logged workouts stay."))) return; await api("/api/training/programs/active", { method: "DELETE" }).catch(() => {}); setActive(null); };
   const detail = async (id) => { if (open?.id === id) return setOpen(null); try { const j = await api(`/api/training/programs/${id}`); setOpen(j.program); } catch { /* ignore */ } };
   const startSession = (s) => onStart({ title: `${s.episode}: day ${s.day}`, who: s.who, scene: s.scene, exercises: s.exercises, program: { week: s.week, day: s.day }, intro: s.rest ? "Rest arc: lighter on purpose. Move well and enjoy it." : undefined });
   const step = active && (
@@ -358,7 +361,8 @@ function Arcs({ onStart }) {
           <button className="chip" onClick={stop}>Stop this arc</button>
         </div>
       )}
-      <div className="card tr-card">
+      {finishOnly && active === null && <p className="md-sub">No training arc in progress.</p>}
+      {!finishOnly && <div className="card tr-card">
         <h3>Beginner training arcs <small className="md-sub">· extra sessions, outside your active plan</small></h3>
         <p className="md-sub">Gradual weekly "episodes", three short sessions a week. {SAFETY_NOTE}</p>
         <ul className="tr-list">
@@ -373,7 +377,7 @@ function Arcs({ onStart }) {
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
     </>
   );
 }
@@ -444,37 +448,60 @@ function Guided({ kind: k0, minutes: m0, onClose, onLogged }) {
   );
 }
 
+// Saves a finished guided workout (a saved workout, the suggestion or an arc session).
+const finishWorkout = (w, onLogged) => async (results, minutes) => {
+  const date = getLocalDate();
+  let res;
+  if (w.template) {
+    res = await post(`/api/templates/${w.template._id}/log`, { date, clientId: newId("wk"), results: results.map((r) => ({ index: r.index, sets: r.sets })) });
+  } else {
+    res = await post("/api/training/workout/log", { date, clientId: newId("wk"), name: w.title, exercises: results.map((r) => ({ activityName: r.activityName, sets: r.sets })) });
+  }
+  if (w.program) await post("/api/training/programs/done", { date, ...w.program }).catch(() => {});
+  onLogged();
+  return { records: res.records || [], minutes: res.totals?.minutes ?? minutes, kcal: res.totals?.caloriesBurned ?? 0 };
+};
+
+// "Saved workouts" under "My own plan": the saved routines, run or logged from the Workout page.
+export function Routines({ onLogged = () => window.dispatchEvent(new Event("ff:refresh")) }) {
+  const [activities, setActivities] = useState([]);
+  const [workout, setWorkout] = useState(null);
+  useEffect(() => { api("/api/activities").then((j) => setActivities(j.activities || [])).catch(() => {}); }, []);
+  return (
+    <section className="tr-hub" aria-label="Saved workouts">
+      <RoutineList saved activities={activities} onStart={setWorkout} onLogged={onLogged} />
+      {workout && <WorkoutMode key={workout.title} {...workout} onFinish={finishWorkout(workout, onLogged)} onClose={() => setWorkout(null)} />}
+    </section>
+  );
+}
+
 // ---------- hub ----------
 export default function Training({ activities = [], onLogged = () => {} }) {
   const [tab, setTab] = useState(() => { try { return localStorage.getItem("ff-train-tab") || "today"; } catch { return "today"; } });
   const [workout, setWorkout] = useState(null);
   const [guided, setGuided] = useState(null);
   const pick = (t) => { setTab(t); try { localStorage.setItem("ff-train-tab", t); } catch { /* ignore */ } };
+  // flag "workout-choices": suggested and guided sessions are one "Extra session"; an arc shows only while one is in progress
+  const choices = useFlag(CHOICES_FLAG, false);
+  const [hasArc, setHasArc] = useState(false);
+  useEffect(() => { if (choices) api(`/api/training/programs/active?date=${getLocalDate()}`).then((j) => setHasArc(!!j.active)).catch(() => {}); }, [choices]);
+  const tabs = choices ? [["extra", "Extra session"], ["progress", "Progress"], ...(hasArc ? [["arcs", "Finish your training arc"]] : [])] : TABS;
+  const shownTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
 
-  const finishFor = (w) => async (results, minutes) => {
-    const date = getLocalDate();
-    let res;
-    if (w.template) {
-      res = await post(`/api/templates/${w.template._id}/log`, { date, clientId: newId("wk"), results: results.map((r) => ({ index: r.index, sets: r.sets })) });
-    } else {
-      res = await post("/api/training/workout/log", { date, clientId: newId("wk"), name: w.title, exercises: results.map((r) => ({ activityName: r.activityName, sets: r.sets })) });
-    }
-    if (w.program) await post("/api/training/programs/done", { date, ...w.program }).catch(() => {});
-    onLogged();
-    return { records: res.records || [], minutes: res.totals?.minutes ?? minutes, kcal: res.totals?.caloriesBurned ?? 0 };
-  };
+  const finishFor = (w) => finishWorkout(w, onLogged);
   const afterClose = () => setWorkout(null);
 
   return (
     <section className="tr-hub" aria-label="Strength and training">
       <div className="serving-chips" role="tablist" aria-label="Training sections">
-        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "chip active" : "chip"} onClick={() => pick(k)}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={shownTab === k} className={shownTab === k ? "chip active" : "chip"} onClick={() => pick(k)}>{l}</button>)}
       </div>
-      {tab === "today" && <Suggestion onStart={setWorkout} onGuided={(kind, minutes) => { setGuided({ kind, minutes }); pick("calm"); }} />}
-      {tab === "routines" && <Routines activities={activities} onStart={setWorkout} onLogged={onLogged} />}
-      {tab === "progress" && <Progress />}
-      {tab === "arcs" && <Arcs onStart={setWorkout} />}
-      {tab === "calm" && <Guided key={guided ? `${guided.kind}${guided.minutes}` : "free"} kind={guided?.kind} minutes={guided?.minutes} onLogged={onLogged} />}
+      {shownTab === "today" && <Suggestion onStart={setWorkout} onGuided={(kind, minutes) => { setGuided({ kind, minutes }); pick("calm"); }} />}
+      {shownTab === "extra" && <Suggestion onStart={setWorkout} onGuided={(kind, minutes) => setGuided({ kind, minutes })} />}
+      {shownTab === "routines" && <RoutineList activities={activities} onStart={setWorkout} onLogged={onLogged} />}
+      {shownTab === "progress" && <Progress />}
+      {shownTab === "arcs" && <Arcs onStart={setWorkout} finishOnly={choices} />}
+      {(shownTab === "calm" || shownTab === "extra") && <Guided key={guided ? `${guided.kind}${guided.minutes}` : "free"} kind={guided?.kind} minutes={guided?.minutes} onLogged={onLogged} />}
       {workout && <WorkoutMode key={workout.title} {...workout} onFinish={finishFor(workout)} onClose={afterClose} />}
     </section>
   );

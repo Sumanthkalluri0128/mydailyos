@@ -16,7 +16,7 @@ const SESSION_REFRESH = { minWeighIns: 6, minFoodDays: 8, compositionSpanDays: 1
  * @param o.recoveryLow bool   o.waistDates ['YYYY-MM-DD'] waist readings in the last ~36 days   o.weighIns14 n   o.foodDays14 n
  * @param o.sessionStamp string  e.g. "4:2026-11-03" (sessions in 14 days : latest change)   o.strengthStatus 'up'|'flat'|'down'|null
  */
-function signalsOf({ recoveryLow = false, waistDates = [], weighIns14 = 0, foodDays14 = 0, sessionStamp = '', strengthStatus = null, trendFast = false } = {}) {
+function signalsOf({ recoveryLow = false, waistDates = [], weighIns14 = 0, foodDays14 = 0, sessionStamp = '', strengthStatus = null, trendFast = false, buildReview = false } = {}) {
   const dates = [...new Set((waistDates || []).filter(Boolean))].sort();
   return {
     recoveryLow: !!recoveryLow,
@@ -26,6 +26,7 @@ function signalsOf({ recoveryLow = false, waistDates = [], weighIns14 = 0, foodD
     foodDaysOk: Number(foodDays14) >= SESSION_REFRESH.minFoodDays,
     sessionStamp: String(sessionStamp || ''),
     strengthStatus: strengthStatus || null,
+    buildReview: !!buildReview,                   // Build mode reached its BMI limit (energy.expectedEnergy)
     trendFast: !!trendFast,                       // the daily engine's early warning (lib/dailyDecision.js fastTrend): same test as the weekly 'too fast' rule
   };
 }
@@ -41,6 +42,7 @@ function shouldRefresh({ prev, next, decision, refreshedOn = '', today } = {}) {
   if (decision.applied) return { refresh: false, reason: '', adopt: false };
   if (refreshedOn && diffDays(refreshedOn, today) <= 0) return { refresh: false, reason: '', adopt: false };
   if (!prev.trendFast && next.trendFast) return { refresh: true, reason: 'trend-fast', adopt: false };      // a safety limit must not wait for the next weekly review
+  if (!!prev.buildReview !== !!next.buildReview) return { refresh: true, reason: 'build-review', adopt: false };
   if (!prev.recoveryLow && next.recoveryLow) return { refresh: true, reason: 'recovery-low', adopt: false };
   if (prev.recoveryLow && !next.recoveryLow) return { refresh: true, reason: 'recovery-back', adopt: false };
   if (prev.strengthStatus && next.strengthStatus && prev.strengthStatus !== next.strengthStatus) return { refresh: true, reason: 'strength', adopt: false };

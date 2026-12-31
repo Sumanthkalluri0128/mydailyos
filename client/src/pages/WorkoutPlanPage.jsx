@@ -31,6 +31,10 @@ import ExSheet, { Chip, FigThumb, fmtClock } from "../components/workout/bits";
 import SessionView from "../components/workout/SessionView";
 import AdaptCard from "../components/workout/AdaptCard";
 import BodyPlanPage from "./BodyPlanPage";
+import { GOALS_FLAG } from "../utils/goalsHub";
+import { CHOICES_FLAG, CHOICE_LABEL, choiceOf, choiceTitle } from "../utils/workoutChoice";
+import WorkoutPlannerPage from "./WorkoutPlannerPage";
+import { Routines } from "../components/Training";
 import PersonalPlans from "../components/workout/PersonalPlans";
 import MuscleWeek from "../components/workout/MuscleMap";
 import MuscleStrip from "../components/workout/MuscleStrip";
@@ -45,6 +49,9 @@ import "../components/workout/workoutplan.css";
 import { usePersistedChoice } from "../utils/persistedChoice";
 
 const VIEWS = [["today", "Today", "🏠"], ["plan", "My plan", "📋"], ["body", "Body", "💪"], ["library", "Library", "📚"], ["history", "History", "🕘"]];
+// flag "workout-choices": the planner is the Week view of the plan in use
+const CHOICE_VIEWS = [["today", "Today", "🏠"], ["week", "Week", "🗓️"], ["plan", "My plan", "📋"], ["body", "Body", "💪"], ["library", "Library", "📚"], ["history", "History", "🕘"]];
+const goTo = (page) => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page } }));
 const KCAL_ACTIVITY = { strength: "Strength Training", conditioning: "Bodyweight circuit", recovery: "Walking - Moderate" };
 const FEEL_LABEL = { easy: "😌 Easy", good: "🙂 Good", challenging: "😤 Challenging", hard: "🥵 Hard" };
 const STATUS_ICON = { done: "✓", today: "●", missed: "–", upcoming: "", "rest-past": "☾" };
@@ -84,10 +91,12 @@ async function sendSmart(rec, today, phase) {
 }
 
 export default function WorkoutPlanPage({ startView, profile }) {
+  const hub = useFlag(GOALS_FLAG, false);
+  const choices = useFlag(CHOICES_FLAG, false);
   const owner = useMemo(() => currentOwner(), []);
   const [today, setToday] = useState(getLocalDate());
   const [st, setSt] = useState(() => { const s = loadState(owner); return s.startDate ? s : { ...s, startDate: getLocalDate() }; });
-  const [view, setViewRaw] = useState(() => { if (startView) return startView; try { const v = sessionStorage.getItem("ff-wp-view"); return VIEWS.some((x) => x[0] === v) ? v : "today"; } catch { return "today"; } });
+  const [view, setViewRaw] = useState(() => { if (startView) return startView; /* "week" is the old planner link, sent only with the flag on */ try { const v = sessionStorage.getItem("ff-wp-view"); return CHOICE_VIEWS.some((x) => x[0] === v) ? v : "today"; } catch { return "today"; } });
   const tabsRef = useRef(null);
   // switching tab keeps you at the tabs (never left at the old scroll position, which is what made the page jump up and down)
   const setView = useCallback((v) => {
@@ -332,7 +341,9 @@ export default function WorkoutPlanPage({ startView, profile }) {
       planBusy.current = true;
       try {
         let remote = null;
-        if (!planPulled.current) { const g = await apiFetch("/api/custom-plans"); if (!g.ok) return; remote = await g.json(); planPulled.current = true; }
+        // always read before sending plans: they are sent as one list, and the phone may have added or edited one since this page read them
+        const editedHere = (st.planSync && st.planSync.base !== null && st.planSync.base !== undefined) ? plansKey(st.plans) !== st.planSync.base : (st.plans || []).length > 0;
+        if (!planPulled.current || editedHere) { const g = await apiFetch("/api/custom-plans"); if (!g.ok) return; remote = await g.json(); planPulled.current = true; }
         const r = reconcile({ plans: st.plans || [], source: srcNow, sync: st.planSync }, remote);
         if (!remote && !r.pushPlans && !r.pushSource) return;
         if (r.lost) tellPlanLost(r.lost.id, r.lost.name);
@@ -406,7 +417,8 @@ export default function WorkoutPlanPage({ startView, profile }) {
     const next = { place: prefs.place, level: prefs.level, days: prefs.days, minutes: prefs.minutes, equipment: prefs.equipment, limits: prefs.limits, focus: prefs.focus, weekdays: prefs.weekdays || [], ...(change.prefs || {}) };
     setBusy(true);
     try {
-      const r = await apiFetch("/api/body-plan/apply", { method: "POST", body: JSON.stringify({ type: smart.data.chosen, training: next, date: today }) });
+      // With the Goals hub, a training change saves the training setup only and never rewrites targets.
+      const r = await apiFetch(hub ? "/api/body-plan/training" : "/api/body-plan/apply", { method: "POST", body: JSON.stringify({ ...(hub ? {} : { type: smart.data.chosen }), training: next, date: today }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.success === false) throw new Error(j.message || "No connection");
       notify("Plan updated.", "success");
@@ -444,28 +456,30 @@ export default function WorkoutPlanPage({ startView, profile }) {
       <header className="wp-top">
         <div>
           <h1>Workout &amp; Body</h1>
-          <p className="wp-muted">{plan.smart ? `Smart program · ${plan.goal.planned} lifting day${plan.goal.planned === 1 ? "" : "s"} a week` : `${plan.name} · Week ${plan.week}`}{smart.status === "cached" && typeof navigator !== "undefined" && !navigator.onLine ? " · offline copy" : ""}</p>
+          <p className="wp-muted">{choices ? `${choiceTitle(st.source, customPlan && customPlan.name)} · ${plan.goal.planned} training day${plan.goal.planned === 1 ? "" : "s"} a week` : plan.smart ? `Smart program · ${plan.goal.planned} lifting day${plan.goal.planned === 1 ? "" : "s"} a week` : `${plan.name} · Week ${plan.week}`}{smart.status === "cached" && typeof navigator !== "undefined" && !navigator.onLine ? " · offline copy" : ""}</p>
         </div>
       </header>
 
       <nav className="wp-tabs" aria-label="Workout sections" ref={tabsRef}>
-        {VIEWS.map(([id, label, ic]) => <button key={id} type="button" className={view === id ? "on" : ""} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}><span aria-hidden="true">{ic}</span>{label}</button>)}
+        {(choices ? CHOICE_VIEWS : VIEWS).map(([id, label, ic]) => <button key={id} type="button" className={view === id ? "on" : ""} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}><span aria-hidden="true">{ic}</span>{label}</button>)}
       </nav>
 
-      {view === "today" && (
+      {(view === "today" || (view === "week" && !choices)) && (
         <TodayView plan={plan} body={body} cell={plan.strip.find((c) => c.day.id === shownBase.id) || todayCell} shownDay={shownDay} selected={selDay} onPick={setSelDay} st={st} busy={busy}
           sessions={everySession} onStart={startAsk} onResume={resume} onDiscard={async () => { if (await confirmAction("This deletes everything you logged in this workout.", { title: "Discard workout?", confirmText: "Discard", cancelText: "Keep it" })) discard(); }}
-          onOpen={(id) => setDayOpen(id)} go={setView} today={today} activeDay={activeDay} onWay={(w) => setWay(shownBase, w)} onSkip={skipDay} onApply={applySuggestion} />
+          choices={choices} onOpen={(id) => setDayOpen(id)} go={setView} today={today} activeDay={activeDay} onWay={(w) => setWay(shownBase, w)} onSkip={skipDay} onApply={applySuggestion} />
       )}
+      {view === "week" && choices && <WorkoutPlannerPage embedded following={choiceTitle(st.source, customPlan && customPlan.name)} onStart={() => goTo("gymlog")} />}
       {view === "plan" && (<>
-        <PlanView plan={plan} smart={smart} smartOn={smartOn} st={st} setSt={setSt} today={today} onOpen={(id) => setDayOpen(id)} onSource={setSource} customPlan={customPlan} weightKg={weightKg} profile={profile} onSetup={() => { setBodyTab("me"); setView("body"); }} />
+        <PlanView choices={choices} plan={plan} smart={smart} smartOn={smartOn} st={st} setSt={setSt} today={today} onOpen={(id) => setDayOpen(id)} onSource={setSource} customPlan={customPlan} weightKg={weightKg} profile={profile} onSetup={() => { setBodyTab("me"); setView("body"); }} />
         <MuscleWeek key={plan.name} days={plan.days} todayDow={(plan.strip.find((c) => c.isToday) || {}).day ? (plan.strip.find((c) => c.isToday).day.dow || 0) : 0} />
       </>)}
       {view === "body" && <div className="wp-body"><BodyPlanPage embedded seed={smart.data} startTab={bodyTab} onSaved={() => { window.dispatchEvent(new Event("ff:refresh")); smart.reload(); }} /></div>}
       {view === "library" && <LibraryView list={library} favs={st.favs} onFav={onFav} openSheet={openSheet} />}
       {view === "history" && (<>
-        <HistoryView st={st} remote={server.list} onDelete={deleteSession} onRetry={retrySession} today={today} go={setView} />
+        <HistoryView logName={choices ? "History" : "Exercise log"} st={st} remote={server.list} onDelete={deleteSession} onRetry={retrySession} today={today} go={setView} />
         <LiftTracker />
+        {choices && <button type="button" className="wp-btn glass" onClick={() => goTo("exercise")}>All logged exercise and steps</button>}
       </>)}
       {sheetEl}
     </div>
@@ -488,7 +502,7 @@ function WayChips({ day, onWay }) {
 }
 
 // ================================================================================================================ Today
-function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions, busy, onStart, onResume, onDiscard, onOpen, go, today, activeDay, onWay, onSkip, onApply }) {
+function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions, busy, onStart, onResume, onDiscard, onOpen, go, today, activeDay, onWay, onSkip, onApply, choices }) {
   const [asking, setAsking] = useState(false);
   const doneList = sessions.filter((s) => s.date === cell.date && (s.from === "server" || (plan.smart ? s.planId === SMART_ID : s.dayId === shownDay.id))); // two workouts of this day on this date both count
   const doneRec = doneList[0];
@@ -589,12 +603,21 @@ function TodayView({ plan, body, cell, shownDay, selected, onPick, st, sessions,
 
         <section className="wp-card">
           <h3 className="wp-h">More</h3>
+          {choices ? (
+            <div className="wp-quick">
+              <button type="button" onClick={() => goTo("gymlog")}><span aria-hidden="true">📓</span>Log</button>
+              <button type="button" onClick={() => go("history")}><span aria-hidden="true">🕘</span>History</button>
+              <button type="button" onClick={() => go("week")}><span aria-hidden="true">🗓️</span>Week</button>
+              <button type="button" onClick={() => goTo("progress")}><span aria-hidden="true">📈</span>Progress</button>
+            </div>
+          ) : (
           <div className="wp-quick">
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "progress" } }))}><span aria-hidden="true">📈</span>Progress</button>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "exercise" } }))}><span aria-hidden="true">🧮</span>Routines &amp; plate calculator</button>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "wplanner" } }))}><span aria-hidden="true">🗓️</span>Workout planner (week &amp; month)</button>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "gymlog" } }))}><span aria-hidden="true">📓</span>Gym log &amp; body tracker</button>
           </div>
+          )}
         </section>
         <p className="wp-muted wp-small">{today === cell.date ? "Stop if you feel sharp pain. This is a training guide, not medical advice." : ""}</p>
       </div>
@@ -697,18 +720,35 @@ function nutritionRows(profile) {
   ];
 }
 
-function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, customPlan, weightKg, profile, onSetup }) {
+function PlanView({ choices, plan, smart, smartOn, st, setSt, today, onOpen, onSource, customPlan, weightKg, profile, onSetup }) {
   const smartFlag = useFlag("smart-program", true);
   const [showMine, setShowMine] = useState(false);
   const restart = async () => { if (await confirmAction("Week 1 starts again from this week. Your logged workouts stay in History.", { title: "Restart the plan?", confirmText: "Restart", cancelText: "Cancel", danger: false })) setSt((s) => ({ ...s, startDate: today })); };
   const canSmart = smartFlag && smartUsable(smart.data, today);
   const whyNot = smart.data && smart.data.plan && !smart.data.plan.ready ? smart.data.plan.message : smart.status === "loading" ? "Loading your smart plan…" : smart.error ? `Not available right now (${smart.error})` : "Pick a body goal in the Body tab to unlock it.";
   const program = plan.program;
+  const choice = choiceOf(st.source);
+  const ownOn = showMine || !!customPlan;
   const prefs = program && smart.data.plan.training.prefs;
 
   return (
     <div className="wp-grid">
       <div className="wp-col">
+        {choices ? (
+          <section className="wp-card wp-source">
+            <h3 className="wp-h">Your workouts</h3>
+            <div className="wp-seg wide" role="radiogroup" aria-label="Which workouts run Today, Week and the live workout">
+              <button type="button" role="radio" aria-checked={!ownOn && choice === "recommended"} className={!ownOn && choice === "recommended" ? "on" : ""} onClick={() => { setShowMine(false); onSource("auto"); }}>{CHOICE_LABEL.recommended}</button>
+              <button type="button" role="radio" aria-checked={ownOn} className={ownOn ? "on" : ""} onClick={() => setShowMine(true)}>{CHOICE_LABEL.own}</button>
+            </div>
+            {choice === "classic" && !ownOn && (
+              <p className="wp-muted wp-small">You are on the {CHOICE_LABEL.classic} plan, which you chose. It stays until you switch.{" "}
+                <button type="button" className="wp-link" onClick={() => onSource("auto")}>Switch to {CHOICE_LABEL.recommended}</button></p>
+            )}
+            {choice === "recommended" && !ownOn && <p className="wp-muted wp-small">{smartOn ? "Made from your body, goal and the workouts you log. It adjusts every week by itself." : `A balanced 7-day week for now. ${whyNot}`}</p>}
+            {ownOn && <p className="wp-muted wp-small">{customPlan ? `You are using “${customPlan.name}”.` : "Choose Use on a plan below to run it."}</p>}
+          </section>
+        ) : (
         <section className="wp-card wp-source">
           <h3 className="wp-h">Your plan</h3>
           <div className="wp-seg wide" role="radiogroup" aria-label="Which plan runs Today, History and the live workout">
@@ -719,7 +759,9 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
           <p className="wp-muted wp-small">{smartOn ? "Made from your body, goal and the workouts you log. Weights and days adjust every week by themselves." : customPlan ? `You are using your own plan “${customPlan.name}”. Add or delete exercises in My plans below.` : canSmart ? "The fixed 7-day beginner plan. Switch to Smart for a plan that adjusts to your progress, or build your own under My plans." : whyNot}</p>
         </section>
 
+        )}
         {(showMine || customPlan) && <PersonalPlans st={st} setSt={setSt} weightKg={weightKg} activeId={customPlan ? customPlan.id : ""} onUse={(id) => { setShowMine(true); onSource(sourceFor(id)); }} />}
+        {choices && ownOn && <Routines saved activities={null} />}
 
         {customPlan ? (
           <article className="wp-hero plan">
@@ -733,7 +775,7 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
           <article className="wp-hero plan">
             <div className="wp-hero-glow" aria-hidden="true" />
             <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">{program.level === "advanced" ? "Experienced" : program.level === "intermediate" ? "Some experience" : "New to lifting"}</Chip></div>
-            <h2>Smart program</h2>
+            <h2>{choices ? CHOICE_LABEL.recommended : "Smart program"}</h2>
             <ul className="wp-goals"><li>✓ {program.split}</li><li>✓ {program.daysPerWeek} lifting days, about {program.minutesPerSession} min each</li><li>✓ Trained {program.place === "home" ? "at home" : program.place === "both" ? "at the gym or at home" : "at the gym"}</li></ul>
             <div className="wp-chips on-dark"><Chip tone="glass">{plan.phase.label}</Chip><Chip tone="glass">{prefs.limits.length ? `Avoiding: ${prefs.limits.join(", ")}` : "No limits set"}</Chip></div>
             <div className="wp-hero-cta"><button type="button" className="wp-btn glass" onClick={onSetup}>Change days, place or limits</button></div>
@@ -741,7 +783,7 @@ function PlanView({ plan, smart, smartOn, st, setSt, today, onOpen, onSource, cu
         ) : (
           <article className="wp-hero plan">
             <div className="wp-hero-glow" aria-hidden="true" />
-            <div className="wp-hero-row"><span className="wp-eyebrow">My plan</span><Chip tone="glass">{PLAN.level}</Chip></div>
+            <div className="wp-hero-row"><span className="wp-eyebrow">{choices && choice === "recommended" ? CHOICE_LABEL.recommended : "My plan"}</span><Chip tone="glass">{PLAN.level}</Chip></div>
             <h2>{PLAN.name} Plan</h2>
             <ul className="wp-goals">{PLAN.goals.map((g) => <li key={g}>✓ {g}</li>)}</ul>
             <div className="wp-chips on-dark">
@@ -847,7 +889,7 @@ function LibraryView({ list, favs, onFav, openSheet }) {
 }
 
 // ================================================================================================================ History
-function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
+function HistoryView({ st, remote, onDelete, onRetry, today, go, logName }) {
   const [range, setRange] = usePersistedChoice("wp-history-range", "week", ["day", "week", "month", "all"]);
   const [anchor, setAnchor] = useState(today);
   const [open, setOpen] = useState(null);
@@ -863,7 +905,7 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
   const sum = summarize(list);
   const shift = (n) => setAnchor((a) => (range === "day" ? addDays(a, n) : range === "week" ? addDays(a, n * 7) : (() => { const d = fromStr(a); d.setMonth(d.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; })()));
   const label = range === "all" ? "All time" : range === "day" ? (anchor === today ? "Today" : prettyDate(anchor)) : range === "month" ? fromStr(anchor).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : mondayOf(anchor) === mondayOf(today) ? "This week" : `${prettyDate(mondayOf(anchor))} – ${prettyDate(addDays(mondayOf(anchor), 6))}`;
-  const del = async (s) => { if (await confirmAction(`Delete ${s.title} on ${prettyDate(s.date)}? Its calories are removed from your Exercise log too.`, { title: "Delete workout", confirmText: "Delete", cancelText: "Keep" })) onDelete(s); };
+  const del = async (s) => { if (await confirmAction(`Delete ${s.title} on ${prettyDate(s.date)}? Its calories are removed from your ${logName} too.`, { title: "Delete workout", confirmText: "Delete", cancelText: "Keep" })) onDelete(s); };
 
   return (
     <div>
@@ -896,7 +938,7 @@ function HistoryView({ st, remote, onDelete, onRetry, today, go }) {
               </button>
               {st.failed && st.failed[s.id] && (
                 <div className="wp-sync-warn" role="alert">
-                  <span>⚠ Not in your Exercise log yet: {st.failed[s.id].reason}</span>
+                  <span>⚠ Not in your {logName} yet: {st.failed[s.id].reason}</span>
                   <button type="button" className="wp-link" onClick={() => onRetry(s)}>Try again</button>
                 </div>
               )}

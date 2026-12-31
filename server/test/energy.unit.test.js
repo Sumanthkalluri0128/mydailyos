@@ -65,7 +65,7 @@ test('macros add up to the calorie target (within rounding)', () => {
 });
 
 test('weeksToGoal', () => {
-  assert.equal(E.weeksToGoal(80, 72, 0.5), 16);
+  assert.equal(E.weeksToGoal(80, 72, 0.5), 19);
   assert.equal(E.weeksToGoal(80, 79.8, 0.5), null);
   assert.equal(E.weeksToGoal(null, 72, 0.5), null);
 });

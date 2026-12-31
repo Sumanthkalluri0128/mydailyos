@@ -15,7 +15,7 @@ const isWeekend = (d) => [0, 6].includes(weekday(d));
  * @param meals    [{date, mealType, calories}] food entries of the last 7 days
  * @param targets  {calories, protein, waterMl, exerciseMinutes, steps}
  */
-function buildCoach({ days, meals = [], foods = [], targets = {}, today, expectedTdee = null, targetKcal = null, learn = {} }) {
+function buildCoach({ days, meals = [], foods = [], targets = {}, today, expectedTdee = null, targetKcal = null, learn = {}, maintenanceOptions = null }) {
   const week = days.filter((d) => d.date > addDays(today, -7) && d.date <= today);
   const logged = week.filter((d) => d.calories > 0);
   const tips = [];
@@ -89,10 +89,11 @@ function buildCoach({ days, meals = [], foods = [], targets = {}, today, expecte
     const budget = targets.calories * 7;
     const used = before.reduce((a, b) => a + b, 0);
     const daysLeft = 7 - before.length; // today + the rest of the week
-    const perDay = Math.round((budget - used) / daysLeft);
+    const raw = Math.round((budget - used) / daysLeft);
+    const perDay = targets.energy && targets.energy.reason ? Math.max(raw, r(targets.calories)) : raw; // protected: never offer less than the target
     weekBudget = { budget: r(budget), usedBeforeToday: r(used), daysLeft, perDayLeft: perDay, dailyTarget: r(targets.calories), diffPerDay: perDay - r(targets.calories) };
   }
-  const maintenance = adaptiveMaintenance(days.filter((d) => d.date <= today).slice(-36), expectedTdee, { target: targetKcal || targets.calories, today });
+  const maintenance = adaptiveMaintenance(days.filter((d) => d.date <= today).slice(-36), expectedTdee, maintenanceOptions || { target: targetKcal || targets.calories, today });
   return { tips: tips.slice(0, 2), tipIds: tips.map((t) => t.id), challenge, review, weekBudget, maintenance };
 }
 

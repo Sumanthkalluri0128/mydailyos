@@ -6,6 +6,7 @@
 const { diffDays } = require('./dates');
 const { dropOutliers } = require('./robustWeights');
 const { KCAL_PER_KG } = require('./energy');
+const { isCompleteDay, countedFrom } = require('./completeDay');
 
 // The least data that gives an estimate at all, and how sure we then are. The error range (below) is what decides "high".
 const MIN = { weighIns: 4, spanDays: 14, loggedDays: 10 };
@@ -24,17 +25,18 @@ function fitLine(points) {
   return { slope, se };
 }
 
-/** The shared first step: which days count, which weigh-ins are real, how many days were really logged. */
+/** The shared first step: which days count, which weigh-ins are real, which days are complete. */
 function prepare(days, expected, o = {}) {
   // Today is still being filled in: a half-logged day would read as "ate little", so a complete-days-only window is used when `today` is given.
-  const usable = (days || []).filter((d) => !(o.today && d.date >= o.today));
+  // A new fat-loss plan's first 14 days are left out, and everything before them too: a line drawn across the water drop would still be inflated.
+  const from = countedFrom(o.dietStart);
+  const usable = (days || []).filter((d) => !(o.today && d.date >= o.today) && !(from && d.date < from));
   const base = Number(o.target) > 0 ? Number(o.target) : (Number(expected) > 0 ? Number(expected) * 0.8 : 0);
-  const loggedMin = Math.max(1, 0.35 * base);
   const first = usable.length ? usable[0].date : null;
   // History rows carry the last weight forward between weigh-ins (for charts) and say so with weighIn:false. Those are not measurements.
   const raw = usable.filter((d) => d.weighIn !== false && d.weightKg != null && Number(d.weightKg) > 0).map((d) => ({ date: d.date, weightKg: Number(d.weightKg) }));
   const weights = first ? dropOutliers(raw).kept.map((p) => ({ x: diffDays(first, p.date), y: p.weightKg })) : [];
-  const logged = usable.filter((d) => d.calories >= loggedMin);
+  const logged = usable.filter((d) => isCompleteDay(d, { target: base, tickSince: o.tickSince }));
   const spanDays = weights.length ? weights[weights.length - 1].x - weights[0].x : 0;
   return { usable, weights, logged, spanDays };
 }
@@ -47,8 +49,8 @@ function maintenanceNeed(days, expected, o = {}) {
 
 /**
  * @param days ascending [{date, calories, weightKg, weighIn?}] covering up to ~5 weeks; @param expected  the app's formula estimate (optional)
- * @param o.target the calorie target used for the "was this day really logged" test (a day under 35 % of it is a skipped meal, not a day).
- *   Same rule as the weekly decision (lib/weeklyDecision.js). Without it the threshold comes from `expected`.
+ * @param o.target the calorie target used for the "is this day complete" test (lib/completeDay.js, the same rule as the weekly decision).
+ *   Without it the threshold comes from `expected`.   @param o.tickSince, o.dietStart  see lib/dietStart.tdeeOptions
  * @param o.today  the person's today (YYYY-MM-DD). Days from today on are left out: today is not finished, so its food is not a full day.
  * Weigh-ins go through the same outlier filter as the weekly decision, so one salty-dinner reading never tilts the slope.
  * Returns the estimate with a range (low..high) from how noisy the weights were, and a confidence that depends on that range:

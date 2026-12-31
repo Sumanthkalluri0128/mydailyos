@@ -3,6 +3,7 @@ const { weightInRange } = require('./weightValidator');
 
 const schema = new mongoose.Schema(
   {
+    companionsStartOff: { type: Boolean },     // set only at sign-up (flag "daily-message"): companions start off for new people
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true, unique: true },
     name: { type: String, default: '', trim: true, maxlength: 100 },
     age: { type: Number, min: 1, max: 120, default: null },
@@ -21,6 +22,10 @@ const schema = new mongoose.Schema(
     // What the food log and the weight trend say you really burn: { ratio (measured / formula), kcal, confidence, asOf, loggedDays, weighIns }.
     // Refreshed daily by lib/measuredMaintenance.js; energy.expectedEnergy blends it into maintenance. null = not enough data yet.
     measuredTdee: { type: mongoose.Schema.Types.Mixed, default: null },
+    // The first day the person used the "Day complete" tick ('' = never). From then on an unticked day is not complete (lib/completeDay.js).
+    dayTickSince: { type: String, default: '' },
+    // When the current fat-loss plan started (lib/dietStart.js). null = not recorded.
+    dietStartedOn: { type: String, default: null },
     // "Fresh start": the reset day (the client's `today`, YYYY-MM-DD). Logs before it stay in the database and in History/Export, but every
     // analysis ignores them (lib/analysisWindow.js). '' = never reset.
     analysisFrom: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
@@ -43,6 +48,8 @@ const schema = new mongoose.Schema(
       bodyType: { type: String, enum: ['', 'lean', 'athletic', 'muscular', 'balanced'], default: '' },
       // The day the person first saved a Body plan (YYYY-MM-DD). The adaptive plan counts weeks from here, so days before it are never "not done".
       bodyPlanStartedOn: { type: String, default: '' },
+      // Build mode (saved by the Body plan): maintenance plus a surplus, with no goal weight (energy.isBuilding).
+      buildMode: { type: Boolean, default: false },
       weeklyPaceKg: { type: Number, min: 0.1, max: 1, default: 0.5 },
       // 'safe' (default, autopilot) = small changes inside the safe limits are applied for you, with a one-tap undo. 'off' = every weekly change needs a tap.
       coachAuto: { type: String, enum: ['off', 'safe'], default: 'safe' },
@@ -122,6 +129,11 @@ const schema = new mongoose.Schema(
     },
     // App tour progress (see lib/tourState.js): only short ids, so it is safe to export and delete with the account.
     tour: { type: Object, default: {} },
+    // Health answers that change calorie safety (energy.safetyReasons), copied from Food Preferences so every engine and the offline apps
+    // see them. Missing = not copied yet (lib/healthFlags.js).
+    healthFlags: { type: [String], default: undefined },
+    // The Food Preferences diet, copied for the same reason (energy.js caps vegetarian protein). Missing = not copied yet (lib/dietPref.js).
+    dietPref: { type: String, default: undefined },
     // Safety layer. hideNumbers hides weights and calorie counts in the apps (the plan still works).
     safety: { hideNumbers: { type: Boolean, default: false } },
     // Existing accounts default to true so they are never pushed through first-run onboarding;

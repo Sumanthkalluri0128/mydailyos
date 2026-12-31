@@ -29,6 +29,15 @@ function maxSafeWeeklyGainKg(weightKg) {
 const GOAL_BAND_KG = 1.5;
 const GOAL_EDGE_KG = 0.4;
 
+/** Build mode (goals.buildMode, saved by the Body plan; it has no goal weight): eat above maintenance by this much. */
+const BUILD_SURPLUS_KCAL = 250;
+/** The weekly pace Build mode saves (about BUILD_SURPLUS_KCAL a day). The coach and the person move goals.weeklyPaceKg from there. */
+const BUILD_PACE_KG = Math.round(((BUILD_SURPLUS_KCAL * 7) / KCAL_PER_KG) * 100) / 100;
+/** The Build surplus stops here and the plan asks for a review. */
+const BUILD_BMI_LIMIT = 25;
+/** A goal weight the person set wins over Build mode. */
+const isBuilding = (p) => !!(p && p.goals && p.goals.buildMode === true && !(n(p.goals.targetWeightKg) > 0));
+
 /** Fat never goes below this many grams per kg of body weight (hormones and vitamin absorption), whatever the percentage says. */
 const FAT_MIN_G_PER_KG = 0.6;
 /** Daily fibre floor in grams (the usual 25-38 g range: men 30, women 25). It beats 14 g per 1,000 kcal on a cut. */
@@ -96,13 +105,69 @@ function autoMultiplierOf(p) {
   return p && p.activityMode === 'auto' && Number.isFinite(m) && m >= 1.2 && m <= 1.9 ? m : null;
 }
 
+// ------------------------------------------------------------------------------------------------ safety rules
+// Who never gets a calorie deficit. `profile.healthFlags` holds the health answers, so the server, the web and the offline phone agree.
+const MIN_BMI = 18.5;
+const MEDICAL_FLAGS = ['diabetes', 'bp', 'kidney', 'thyroid', 'pcos', 'other'];
+/** The lowest healthy weight for a height (BMI 18.5), to 0.1 kg. 0 when the height is unknown. */
+const minHealthyKg = (heightCm) => (n(heightCm) > 0 ? Math.ceil(MIN_BMI * ((n(heightCm) / 100) ** 2) * 10 - 1e-9) / 10 : 0);
+/** The optional health step in onboarding and Profile. */
+const HEALTH_STEP_IDS = ['pregnant', 'breastfeeding', ...MEDICAL_FLAGS];
+const toggleHealthFlag = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+/** What the person still has to choose before a plan is calculated for them. */
+const missingPlanChoices = (p) => [...(['male', 'female', 'other'].includes(p && p.sex) ? [] : ['sex']), ...(p && ACTIVITY_MULTIPLIER[p.activityLevel] ? [] : ['activity'])];
+/** Why this person is held at maintenance or above. Empty = no restriction. Most specific reason first. */
+function safetyReasons(p) {
+  if (!p) return [];
+  const flags = Array.isArray(p.healthFlags) ? p.healthFlags : [];
+  const out = ['pregnant', 'breastfeeding'].filter((f) => flags.includes(f));
+  const age = ageNow(p);
+  if (age > 0 && age < 18) out.push('under18');
+  if (flags.some((f) => MEDICAL_FLAGS.includes(f))) out.push('medical');
+  const weights = [n(p.currentWeightKg), n(p.trendWeightKg)].filter((w) => w > 0);
+  if (weights.length && n(p.heightCm) > 0 && Math.min(...weights) / ((n(p.heightCm) / 100) ** 2) < MIN_BMI) out.push('underweight');
+  return out;
+}
+/** The goal weight a plan may work toward: never a loss below BMI 18.5, and no loss at all for a protected person. 0 = no goal. */
+function effectiveGoalKg(p, targetKg = p && p.goals && p.goals.targetWeightKg) {
+  const t = n(targetKg), w = n(p && p.currentWeightKg);
+  if (!(t > 0) || !(w > 0) || t >= w) return t;
+  return safetyReasons(p).length ? w : Math.max(t, Math.min(w, minHealthyKg(p.heightCm)));
+}
+/** Maintenance for a protected person (whole kcal, not rounded down to a 10). A low measured reading (little food logged) never lowers it below the formula. */
+function protectedMaintenance(p) {
+  const b = bmr({ weightKg: p.currentWeightKg, heightCm: p.heightCm, ageYears: ageNow(p), sex: p.sex });
+  if (b === null) return 0;
+  const mult = autoMultiplierOf(p) || ACTIVITY_MULTIPLIER[activityLevelOf(p)] || ACTIVITY_MULTIPLIER.moderate;
+  const blend = blendTdee(b * mult, p.measuredTdee);
+  return Math.max(blend.tdee, blend.formulaTdee);
+}
+const SEE = 'Please talk to a doctor or dietitian';
+const SAFETY_TEXT = {
+  pregnant: `You are pregnant, so your plan has no calorie cut. Maintenance may not be enough for you now. ${SEE} about how much to eat.`,
+  breastfeeding: `You are breastfeeding, so your plan has no calorie cut. Maintenance may not be enough for you now. ${SEE} about how much to eat.`,
+  under18: `You are still growing, so your plan has no calorie cut. These estimates are made for adults. ${SEE}, with a parent or guardian if you can.`,
+  medical: `Because of your health condition, your plan has no calorie cut. ${SEE} before you change how you eat.`,
+  underweight: `Your weight is in the low range for your height, so your plan has no calorie cut. ${SEE}; they can help you find what suits you.`,
+  'build-review': `Your BMI has reached ${BUILD_BMI_LIMIT}, so Build mode has stopped adding extra calories. Please review your goal in Body plan.`,
+  'goal-below-healthy': `Your goal is below the healthy range for your height, so your plan stops at the healthy line. ${SEE} about a goal that suits you.`,
+};
+/** The message Home and Plan show, or null. */
+function safetyNotice(p) {
+  if (!p) return null;
+  const e = expectedEnergy(p);
+  const code = e ? e.reason : safetyReasons(p)[0];
+  return code ? { code, title: 'A gentle note', text: SAFETY_TEXT[code] } : null;
+}
+
 /**
  * The safe minimum calories. Your own number (Profile > goals.calorieFloor, 1,000-3,000) wins; otherwise 1,500 for men and 1,200 for
  * everyone else. EVERY screen and engine reads this one function, so none of them can suggest less than the floor you set.
  */
 function calorieFloorOf(p) {
   const f = Number(p && p.goals && p.goals.calorieFloor);
-  return Number.isFinite(f) && f >= 1000 ? Math.round(f) : (p && p.sex === 'male' ? 1500 : 1200);
+  const floor = Number.isFinite(f) && f >= 1000 ? Math.round(f) : (p && p.sex === 'male' ? 1500 : 1200);
+  return safetyReasons(p).length ? Math.max(floor, protectedMaintenance(p)) : floor; // protected: every cut path stops at maintenance
 }
 
 /**
@@ -123,27 +188,44 @@ function expectedEnergy(p) {
 
   const mult = autoMultiplierOf(p) || ACTIVITY_MULTIPLIER[activityLevelOf(p)] || ACTIVITY_MULTIPLIER.moderate;
   const blend = blendTdee(b * mult, p.measuredTdee); // formula maintenance, moved toward what your body measurably burns once there is enough data
-  const tdee = blend.tdee;
+  const reasons = safetyReasons(p);
+  const held = reasons.length > 0;
+  const tdee = held ? Math.max(blend.tdee, blend.formulaTdee) : blend.tdee;
   const goals = p.goals || {};
+  const goalKg = effectiveGoalKg(p);
+  const goalRaised = !held && goalKg > n(goals.targetWeightKg) && n(goals.targetWeightKg) > 0;
   // Direction (and the fade-out near the goal) is judged on the TREND weight when the caller has one (p.trendWeightKg), else on the latest weigh-in, so one heavy / light
   // scale reading cannot flip the plan. The calories themselves still come from the latest weight.
   const dirKg = n(p.trendWeightKg) > 0 ? n(p.trendWeightKg) : weightKg;
-  const direction = goalDirection(dirKg, goals.targetWeightKg);
-  const paceAsked = Math.min(1, Math.max(0.1, n(goals.weeklyPaceKg) || 0.5));
+  // Only an underweight adult may still plan a gain; pregnancy, breastfeeding, under-18 and medical flags hold at maintenance.
+  const building = isBuilding(p);
+  const wanted = building ? 'gain' : goalDirection(dirKg, goalKg);
+  const mayGain = !held || reasons.every((r) => r === 'underweight');
+  const reviewDue = building && mayGain && heightCm > 0 && dirKg / ((heightCm / 100) ** 2) >= BUILD_BMI_LIMIT;
+  const direction = (held && !(wanted === 'gain' && mayGain)) || reviewDue ? 'maintain' : wanted;
+  if (goalRaised) reasons.push('goal-below-healthy');
+  if (reviewDue) reasons.push('build-review');
+  const paceAsked = Math.min(1, Math.max(0.1, n(goals.weeklyPaceKg) || (building ? BUILD_PACE_KG : 0.5)));
+  // Build mode's own default is always allowed; anything faster is under the safe gain limit.
+  const gainCap = building ? Math.max(BUILD_PACE_KG, maxSafeWeeklyGainKg(weightKg)) : maxSafeWeeklyGainKg(weightKg);
   // Losing: never faster than 1 % of body weight a week (the app's own safe limit), whatever pace was typed or saved.
   // Gaining: never faster than 0.5 % of body weight a week (max 0.5 kg): the old 1 kg a week meant about +1,100 kcal a day, mostly fat.
   const pace = direction === 'lose' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyLossKg(weightKg)))
-    : direction === 'gain' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyGainKg(weightKg))) : paceAsked;
+    : direction === 'gain' ? Math.max(0.1, Math.min(paceAsked, gainCap)) : paceAsked;
   // Near the goal the gap fades out (full gap at 1.5 kg away, none at 0.4 kg) instead of dropping ~550 kcal overnight when a weigh-in crosses the maintain line.
   // (The coach's "taper" offer is a different thing: it asks to ease the planned PACE for the last kilos. It is optional and does not cover the cliff at the line.)
-  const away = Math.abs(dirKg - n(goals.targetWeightKg));
-  const ramp = direction === 'maintain' ? 0 : Math.min(1, Math.max(0, (away - GOAL_EDGE_KG) / (GOAL_BAND_KG - GOAL_EDGE_KG)));
-  const gap = direction === 'maintain' ? 0 : Math.round((pace * KCAL_PER_KG * ramp) / 7);
+  const away = Math.abs(dirKg - goalKg);
+  const ramp = direction === 'maintain' ? 0 : building ? 1 : Math.min(1, Math.max(0, (away - GOAL_EDGE_KG) / (GOAL_BAND_KG - GOAL_EDGE_KG)));
+  const rawGap = (pace * KCAL_PER_KG * ramp) / 7;
+  const gap = direction === 'maintain' ? 0 : building ? Math.round(rawGap / 10) * 10 : Math.round(rawGap);
   const floor = calorieFloorOf(p); // never a crash diet
   const raw = direction === 'lose' ? tdee - gap : direction === 'gain' ? tdee + gap : tdee;
   // Never below the safety floor — and when the goal is to lose, never above maintenance (the floor could otherwise push a small,
   // low-activity person into a surplus).
-  const autoTarget = Math.round((direction === 'lose' ? Math.min(Math.max(floor, raw), tdee) : Math.max(floor, raw)) / 10) * 10;
+  const rounded = Math.round((direction === 'lose' ? Math.min(Math.max(floor, raw), tdee) : Math.max(floor, raw)) / 10) * 10;
+  // A loss that a safety rule stopped: exactly maintenance (the floor must not push it into a surplus). Held people are otherwise never under maintenance.
+  const stoppedLoss = (held || goalRaised) && direction === 'maintain' && goalDirection(dirKg, goals.targetWeightKg) === 'lose';
+  const autoTarget = stoppedLoss ? tdee : held ? Math.max(rounded, floor) : rounded;
 
   const manual = goals.calorieMode === 'manual' && n(goals.calorieTarget) > 0;
   return {
@@ -159,9 +241,14 @@ function expectedEnergy(p) {
     goalRamp: Math.round(ramp * 100) / 100,
     gap,
     atFloor: direction === 'lose' && raw < floor,
+    reason: reasons[0] || null,
+    reasons,
     autoTarget,
     mode: manual ? 'manual' : 'auto',
-    calorieTarget: manual ? Math.round(n(goals.calorieTarget)) : autoTarget,
+    // Manual mode: a protected person (or one already at the healthy line) is never taken below maintenance.
+    calorieTarget: !manual ? autoTarget
+      : (held || (goalRaised && direction !== 'lose')) && n(goals.calorieTarget) < tdee ? tdee
+        : Math.round(n(goals.calorieTarget)),
     baselineActivityKcal: Math.max(0, tdee - Math.round(b * SEDENTARY)),
   };
 }
@@ -175,6 +262,9 @@ function dailyTarget(p) {
 
 /** Share of the activity ABOVE the plan's baseline that is added to the day's food budget (wearables and step formulas over-count by 15-40%). */
 const EXERCISE_CREDIT = 0.7;
+
+/** The walking a sedentary day already holds: the first 3,000 steps are inside maintenance and earn nothing. */
+const SEDENTARY_STEPS = 3000;
 
 /**
  * Steps are NEVER taken off. Your step count is movement that happens on top of whatever a workout's own number holds, so the day's burn is
@@ -197,7 +287,8 @@ function overlapMinutesOf(s) {
 /**
  * Where today stands. `workout` and `steps` are calories burned (kcal) by logged exercise and by step count. `workoutMinutes` = kept for older callers: it no longer changes anything.
  *   Steps are counted in full next to the workout (see stepOverlapKcal).
- *   bonus      = activity beyond what the target already assumes (never negative)
+ *   counted    = the part of `burned` the target already assumes: the level's allowance, or the first 3,000 steps if that is more
+ *   bonus      = activity beyond `counted` (never negative)
  *   budget     = target + bonus
  *   remaining  = budget - eaten (negative = over)
  *   net        = (maintenance + bonus) - eaten (positive = deficit, negative = surplus)
@@ -210,12 +301,14 @@ function dayBalance(p, { eaten = 0, workout = 0, steps = 0, extra = 0, workoutMi
   const burned = Math.max(0, n(workout)) + stepKcal - overlap;
   const eat = Math.max(0, n(eaten));
   const baseline = e ? e.baselineActivityKcal : burned; // unknown body -> don't award anything we can't justify
-  const bonus = e ? Math.max(0, Math.round((burned - baseline) * EXERCISE_CREDIT)) : 0;     // wearables and step formulas over-count, so only part of the extra activity is given back as food
+  const walking = e ? Math.min(stepKcal, stepCalories(SEDENTARY_STEPS, p.currentWeightKg) || 0) : 0;
+  const included = Math.max(baseline, walking);   // the larger of the two, never both: an active level's allowance already covers that walking
+  const bonus = e ? Math.max(0, Math.round((burned - included) * EXERCISE_CREDIT)) : 0;     // wearables and step formulas over-count, so only part of the extra activity is given back as food
   const room = Math.max(0, Math.round(n(extra))); // festival / trip / diet-break room for this day (server). Widens the budget, burns nothing, so `net` ignores it.
   const budget = target + bonus + room;
   const net = e ? e.tdee + bonus - eat : null;
   return {
-    target, burned, bonus, extra: room, budget, eaten: eat, stepOverlap: overlap,
+    target, burned, counted: Math.min(burned, included), bonus, extra: room, budget, eaten: eat, stepOverlap: overlap,
     remaining: budget - eat,
     net,
     isDeficit: net === null ? null : net >= 0,
@@ -255,6 +348,11 @@ const BODY_TYPES = {
 };
 const bodyRule = (bodyType) => BODY_TYPES[bodyType] || null;
 
+/** Diets that eat no meat, fish or egg (Food Preferences ids, copied to profile.dietPref). Their automatic protein is capped lower. */
+const VEGETARIAN_DIETS = ['veg', 'vegan', 'jain', 'sattvic'];
+const VEG_PROTEIN_PER_KG = 1.6;
+const VEG_PROTEIN_SHARE = 0.30;
+
 /**
  * The body weight protein and the fat floor are counted on. Usually your current weight. When you are losing and carry a lot more than the goal
  * weight (current above goal by 15 %+), protein by full body weight over-shoots, so a quarter of the excess is counted on top of the goal weight
@@ -269,7 +367,7 @@ function proteinBasisKg(weightKg, goalKg, direction) {
 /**
  * Macro targets that add up to the calorie target: protein by body weight (or the saved goal), fat by body goal but never under 0.6 g/kg,
  * carbs the rest, fibre 14 g per 1,000 kcal but never under the daily floor.
- * opts.goalKg (goal weight) and opts.sex are optional.
+ * opts.goalKg (goal weight), opts.sex and opts.vegetarian are optional.
  */
 function macroTargets(calorieTarget, weightKg, direction, proteinOverride, bodyType, opts = {}) {
   // Protein: the person's own number if set, otherwise by body goal (default 1.6 g/kg, 2.0 when gaining), capped at 35 % of calories,
@@ -277,7 +375,10 @@ function macroTargets(calorieTarget, weightKg, direction, proteinOverride, bodyT
   const rule = bodyRule(bodyType);
   const perKg = direction === 'gain' ? Math.max(2, rule ? rule.protein : 0) : (rule ? rule.protein : 1.6);
   const basis = proteinBasisKg(weightKg, opts && opts.goalKg, direction);
-  const protein = Math.round(n(proteinOverride) || Math.min(basis * perKg, (calorieTarget * 0.35) / 4));
+  const usual = Math.round(Math.min(basis * perKg, (calorieTarget * 0.35) / 4));
+  // Vegetarian: never above 1.6 g/kg or 30 % of calories (rounded down, so the cap holds). A number the person typed is never touched.
+  const auto = opts && opts.vegetarian ? Math.min(usual, Math.floor(Math.min(basis * VEG_PROTEIN_PER_KG, (calorieTarget * VEG_PROTEIN_SHARE) / 4))) : usual;
+  const protein = Math.round(n(proteinOverride)) || auto;
   // The fat floor follows the same reference weight as protein (the goal-leaning basis), not a heavy current weight: 0.6 g/kg of 150 kg is 90 g = 810 kcal, which on a 1,400 kcal
   // plan left about 25 g of carbs and a carb range that was red every single day.
   const fatFloor = Math.round(basis * FAT_MIN_G_PER_KG);
@@ -369,12 +470,25 @@ function macroMismatch(food) {
   return { mismatch: Math.abs(gap) >= 40 && Math.abs(gap) / kcal > 0.15, kcal, macroKcal, gap, pct: Math.round((gap / kcal) * 100) };
 }
 
-/** Weeks to reach the goal weight at the chosen pace (null when there's nothing to lose or gain). */
+/** The fade never quite reaches the maintain line, so the goal counts as reached 0.1 kg (one step on a scale) before it. */
+const ARRIVE_KG = GOAL_EDGE_KG + 0.1;
+/**
+ * Weeks to cover `awayKg`: full pace down to GOAL_BAND_KG, then the pace shrinks with the distance left (the same ramp as expectedEnergy),
+ * so that stretch takes (band - edge) / pace x ln(distance ratio) rather than distance / pace.
+ */
+function weeksAtPace(awayKg, pace) {
+  const full = Math.max(0, awayKg - GOAL_BAND_KG);
+  const near = Math.min(awayKg, GOAL_BAND_KG);
+  const faded = near > ARRIVE_KG ? (GOAL_BAND_KG - GOAL_EDGE_KG) * Math.log((near - GOAL_EDGE_KG) / (ARRIVE_KG - GOAL_EDGE_KG)) : 0;
+  return Math.max(1, Math.ceil((full + faded) / pace - 1e-9));
+}
+
+/** Weeks to reach the goal weight at the chosen pace, near-goal fade included (null when there's nothing to lose or gain). */
 function weeksToGoal(currentKg, targetKg, pace = 0.5) {
   const c = n(currentKg), t = n(targetKg);
   if (!c || !t || !(pace > 0)) return null;
   const diff = Math.abs(c - t);
-  return diff < 0.4 ? null : Math.ceil(diff / pace);
+  return diff < GOAL_EDGE_KG ? null : weeksAtPace(diff, pace);
 }
 
 /**
@@ -419,7 +533,7 @@ function resolveTargets(profile, opts = {}) {
   const custom = n(g.proteinTarget) > 0;
   // Known weight: protein by body weight and body goal. Unknown weight: 25 % of the saved calories (never a made-up fixed number).
   const protein = kg > 0 ? g.proteinTarget : (custom ? g.proteinTarget : Math.round((calories * 0.25) / 4));
-  const mo = { goalKg: n(g.targetWeightKg) || null, sex: p.sex };
+  const mo = { goalKg: effectiveGoalKg(p) || null, sex: p.sex, vegetarian: VEGETARIAN_DIETS.includes(p.dietPref) };
   const baseMacros = macroTargets(calories, kg, direction, protein, bodyType, mo);
   // TODAY's targets: when a day's real budget (target + credited activity + event room) is bigger than the base target, macros, ranges and limits
   // are sized to it, so the Macros card, Home gauges, quests and the server all judge the day by the same number. The protein GOAL stays the plan's.
@@ -439,7 +553,7 @@ function resolveTargets(profile, opts = {}) {
     steps: n(g.stepsTarget) || 10000,
     exerciseMinutes: n(g.exerciseMinutesTarget) || 30,
     goalWeightKg: n(g.targetWeightKg) || null, paceKgPerWeek: e ? e.pace : null,
-    weeksToGoal: weeksToGoal(kg, g.targetWeightKg, e ? e.pace : 0.5),
+    weeksToGoal: weeksToGoal(kg, effectiveGoalKg(p), e ? e.pace : 0.5),
   };
 }
 
@@ -450,7 +564,7 @@ function proteinRangeAt(profile, budget) {
   const kg = e ? e.weightKg : n(p.currentWeightKg);
   const direction = e ? e.direction : 'maintain';
   if (!(kg > 0) || !(budget > 0)) return null;
-  const mo = { goalKg: n(g.targetWeightKg) || null, sex: p.sex };
+  const mo = { goalKg: effectiveGoalKg(p) || null, sex: p.sex, vegetarian: VEGETARIAN_DIETS.includes(p.dietPref) };
   const goal = macroTargets(e ? e.calorieTarget : dailyTarget(p), kg, direction, g.proteinTarget, bodyType, mo).protein; // the goal itself stays the plan's
   return macroRanges(budget, kg, direction, goal, bodyType, mo).protein;
 }
@@ -475,7 +589,7 @@ function weightProgress({ startKg, currentKg, targetKg, paceKgPerWeek = 0.5 } = 
   return {
     direction, startKg: r1(s), currentKg: r1(c), targetKg: r1(t), totalKg: r1(total), doneKg: r1(done), remainingKg: r1(remaining),
     pct: Math.max(0, Math.min(100, Math.round((done / total) * 100))),
-    weeksLeft: remaining > 0.05 ? Math.ceil(remaining / pace) : 0, reached: remaining <= 0.05 || overshoot,
+    weeksLeft: remaining > 0.05 ? weeksAtPace(remaining, pace) : 0, reached: remaining <= 0.05 || overshoot,
     exact: { totalKg: total, doneKg: done, remainingKg: remaining },
   };
 }
@@ -638,6 +752,8 @@ function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
 module.exports = {
   proteinRangeAt, maxSafeWeeklyLossKg, maxSafeWeeklyGainKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
   activityLevelOf, autoMultiplierOf, calorieFloorOf,
+  BUILD_SURPLUS_KCAL, BUILD_PACE_KG, BUILD_BMI_LIMIT, isBuilding,
+  MIN_BMI, MEDICAL_FLAGS, HEALTH_STEP_IDS, toggleHealthFlag, missingPlanChoices, minHealthyKg, safetyReasons, effectiveGoalKg, safetyNotice,
   EXERCISE_CREDIT, ACTIVITY_MULTIPLIER, KCAL_PER_KG, KCAL_PER_STEP_PER_KG, DEFAULT_TARGET,
   bmr, goalDirection, expectedEnergy, dailyTarget, dayBalance,
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,

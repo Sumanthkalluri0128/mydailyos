@@ -1,14 +1,14 @@
 // Simple vs Advanced mode: which screens a user sees. Nothing is ever deleted; `showAll` shows everything.
 // New users start with CORE; the rest unlock from simple usage counts (or via the "Show all features" switch).
 // Pure: counts in, lists out. Ids match the web nav pages and the mobile Profile rows.
-const CORE = ['dashboard', 'foodLogger', 'progress', 'task', 'water', 'weight', 'exercise', 'planner', 'food', 'bodyPlan', 'workouts'];
+const CORE = ['dashboard', 'foodLogger', 'progress', 'task', 'water', 'weight', 'exercise', 'planner', 'food', 'bodyPlan', 'workouts',
+  'coach', 'wplanner', 'gymlog', 'tools',
+  'goals', 'habit'];   // Goals is in the main bar and Habits under More: neither is locked   // in the web menu: a page missing from this list is hidden there, even with "Show all features"
 
 // id -> { when(counts) -> bool, hint } ; hint is the one-line "how to unlock" (shown in Profile).
 const UNLOCKS = {
   recipes: { when: (c) => c.foodLogs >= 5 || c.plannedDays >= 1, hint: 'Log 5 meals or plan a day.' },
   health: { when: (c) => c.activeDays >= 3, hint: 'Use the app on 3 different days.' },
-  goals: { when: (c) => c.weightLogs >= 2 || c.activeDays >= 5, hint: 'Log your weight twice or use the app on 5 days.' },
-  habit: { when: (c) => c.activeDays >= 7, hint: 'Use the app on 7 different days.' },
   achievements: { when: (c) => c.activeDays >= 5, hint: 'Use the app on 5 different days.' },
   weekly: { when: (c) => c.activeDays >= 7, hint: 'Use the app on 7 different days.' },
   northstar: { when: (c) => c.activeDays >= 14, hint: 'Use the app on 14 different days.' },

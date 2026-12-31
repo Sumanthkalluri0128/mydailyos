@@ -1,10 +1,10 @@
 // Keeps web, phone and server in step: every /api/... path the web or phone app calls must be a route the server really has.
-//   node tools/checkApiParity.mjs            (run from the folder that holds mydailyos-web/ and flexfit-mobile/)
+//   node mydailyos-web/tools/checkApiParity.mjs            (run from the folder that holds mydailyos-web/ and flexfit-mobile/)
 // Exit code 1 when a call has no matching route, so it can run in CI. Dynamic bits (${id}, :id, query strings) are treated as wildcards.
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = process.cwd();
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const WEB = path.join(root, 'mydailyos-web'), MOB = path.join(root, 'flexfit-mobile');
 const walk = (d, ok, out = []) => {
   if (!fs.existsSync(d)) return out;

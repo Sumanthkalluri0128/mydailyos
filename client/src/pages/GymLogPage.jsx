@@ -1,6 +1,9 @@
 // Gym log (web): log exercises (sets x reps x weight), body weight and tape measurements, set a body goal and watch progress.
 // The log is stored in this browser (utils/gymStore.js). Only each exercise (name, sets, minutes, estimated kcal) is also sent, by utils/gymSyncRunner.js, so Exercise and Home count the calories; other data leaves only through the
 // Export tab, which downloads CSV / JSON files to your computer. Same maths as the phone app (utils/gymMath.js).
+import Training from "../components/Training";
+import { useFlag } from "../utils/flagStore";
+import { CHOICES_FLAG } from "../utils/workoutChoice";
 import { useEffect, useState } from "react";
 import "./gymlog.css";
 import ExerciseLogger from "../components/exercise/ExerciseLogger";
@@ -89,17 +92,19 @@ function LineChart({ raw, trend, goal, fmt = (n) => String(Math.round(n * 10) / 
 
 // ------------------------------------------------------------------------------------------------ page
 export default function GymLogPage({ onBack, onOpenWeight }) {
-  const [tab, setTab] = usePersistedChoice("gymlog-tab", "log", ["log", "body", "progress", "export"]);
-  const TABS = [["log", "🏋️ Log"], ["body", "📏 Body"], ["progress", "📈 Progress"], ["export", "⬇️ Export"]];
+  const choices = useFlag(CHOICES_FLAG, false); // "Gym log" is "Log", with the extra sessions
+  const [tab, setTab] = usePersistedChoice("gymlog-tab", "log", ["log", "body", "progress", "export", "extra"]);
+  const TABS = [["log", "🏋️ Log"], ["body", "📏 Body"], ["progress", "📈 Progress"], ["export", "⬇️ Export"], ...(choices ? [["extra", "✨ Extra session"]] : [])];
+  const shownTab = TABS.some(([k]) => k === tab) ? tab : "log";
   return (
     <div className="gl-page">
       {onBack && <button type="button" className="gl-back" onClick={onBack}>‹ Back</button>}
-      <h2 className="gl-title">Gym log</h2>
+      <h2 className="gl-title">{choices ? "Log" : "Gym log"}</h2>
       <p className="gl-muted gl-private">🔒 Goals stay in this browser unless you turn on sync (Export tab). Body measurements are saved to your account, the same ones as on the Health page. Each exercise you log (name, sets, minutes, calories) is also sent so Exercise and Home can count it.</p>
       <div className="gl-tabs" role="tablist">
-        {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gl-tab ${tab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
+        {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={shownTab === k} className={`gl-tab ${shownTab === k ? "is-on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === "log" ? <LogTab /> : tab === "body" ? <BodyTab onOpenWeight={onOpenWeight} /> : tab === "progress" ? <ProgressTab /> : <ExportTab />}
+      {shownTab === "log" ? <LogTab /> : shownTab === "body" ? <BodyTab onOpenWeight={onOpenWeight} /> : shownTab === "progress" ? <ProgressTab /> : shownTab === "extra" ? <Training /> : <ExportTab />}
     </div>
   );
 }

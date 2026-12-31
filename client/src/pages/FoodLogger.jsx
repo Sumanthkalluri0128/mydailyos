@@ -1,6 +1,7 @@
 import { confirmAction } from "../utils/confirm";
 import { LoggerCard } from "../components/foodlogger/LoggerCard";
 import { TodayLogCard } from "../components/foodlogger/TodayLogCard";
+import { DayComplete } from "../components/foodlogger/DayComplete";
 import { undoGate, undoNotice } from "../utils/undo";
 import { quickSummary, quickUndoBody } from "../utils/quickEdit";
 import Buddy, { BuddyEmpty } from "../motion/Buddy";
@@ -29,6 +30,8 @@ import "../components/logging2.css";
 import RepeatPreview from "../components/RepeatPreview";
 import PortionGuide from "../components/PortionGuide";
 import "../components/logging1.css";
+import { useFlag } from "../utils/flagStore";
+import { GOALS_FLAG } from "../utils/goalsHub";
 const MEALS = [
   {
     id: "breakfast",
@@ -53,6 +56,7 @@ const MEALS = [
 ];
 
 function FoodLogger({ date, onBack, goTo }) {
+  const hub = useFlag(GOALS_FLAG, false);
   const tone = useCoachTone();
   const [dragId, setDragId] = useState(null);
   const [dropMeal, setDropMeal] = useState(null);
@@ -503,6 +507,7 @@ function FoodLogger({ date, onBack, goTo }) {
             <span className="food-logger-links">
               <button className="secondary-button" onClick={() => goTo("planner")}>📅 Meal planner</button>
               <button className="secondary-button" onClick={() => goTo("recipes")}>🍲 Recipes</button>
+              {hub && <button className="secondary-button" onClick={() => goTo("food")}>🥗 My foods</button>}
             </span>
           )}
 
@@ -561,6 +566,8 @@ function FoodLogger({ date, onBack, goTo }) {
       {/* ====================================================== */}
 
       <TodayLogCard MEALS={MEALS} date={date} dragId={dragId} dropMeal={dropMeal} editBusy={editBusy} editId={editId} foodLogs={foodLogs} getMealCalories={getMealCalories} getMealLogs={getMealLogs} handleDeleteLog={handleDeleteLog} handleCorrectQuick={handleCorrectQuick} handleEditQty={handleEditQty} handleMoveLog={handleMoveLog} openMeals={openMeals} selectedMeal={selectedMeal} setDragId={setDragId} setDropMeal={setDropMeal} setEditId={setEditId} setOpenMeals={setOpenMeals} />
+
+      <DayComplete date={date} refreshKey={`${foodLogs.length}|${foodLogs.reduce((t, l) => t + Number(l.nutritionTotal?.calories || 0), 0)}`} />
 
 
       {showAddFood && (

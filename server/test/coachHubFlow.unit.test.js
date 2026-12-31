@@ -346,7 +346,9 @@ test('a ladder pace change keeps the goal plan pace in step, and undo puts both 
   fresh('off');
   DB.profile.plan = { active: true, startKg: 79, startDate: START, targetKg: 69, byDate: addDays(TODAY, 90), paceKg: 0.5 };
   DB.profile.goals.weeklyPaceKg = 0.5;
-  const st = new FakeState({ weekly: { decision: { action: 'LADDER_CUT', apply: { type: 'pace', weeklyPaceKg: 0.6, from: 0.5, calorieTarget: 2000 } } } });
+  const st = new FakeState({ weekly: { decision: { action: 'LADDER_CUT', apply: { type: 'pace', weeklyPaceKg: 0.6, from: 0.5, calorieTarget: 0 } } } });
+  const change = st.weekly.decision.apply;
+  change.calorieTarget = require('../lib/offerPreview').targetAfter(DB.profile, change);   // the number a real offer would carry
   await routes.applyChange({ uid: 'u1', st, today: TODAY, dec: st.weekly.decision, auto: false }); await st.save();
   assert.equal(DB.profile.goals.weeklyPaceKg, 0.6);
   assert.equal(require('../lib/weightGoal').planOf(DB.profile).paceKg, 0.6);   // the plan reads the one stored pace

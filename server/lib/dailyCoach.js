@@ -12,6 +12,7 @@
 const E = require('./energy');
 const DB = require('./dayBudget');
 const { adaptiveMaintenance } = require('./adaptiveTdee');
+const { tdeeOptions } = require('./dietStart');
 const { addDays } = require('./dates');
 
 const CFG = {
@@ -146,7 +147,7 @@ function suggestActivityLevel({ profile, days = [], strengthDates = null, today 
 
   const hist = days.filter((d) => d.date <= today).slice(-36); // 35 finished days: the estimator leaves today out
   const e = E.expectedEnergy(profile);
-  const ad = e ? adaptiveMaintenance(hist.map((d) => ({ date: d.date, calories: d.calories, weightKg: d.weighIn ? d.weightKg : null, weighIn: !!d.weighIn })), e.formulaTdee, { target: e.calorieTarget, today }) : null;
+  const ad = e ? adaptiveMaintenance(hist.map((d) => ({ ...d, weightKg: d.weighIn ? d.weightKg : null, weighIn: !!d.weighIn })), e.formulaTdee, tdeeOptions(profile, e, today)) : null;
   let sLevel = null;
   if (ad && e) {
     const pal = ad.estimate / e.bmr;
@@ -288,7 +289,8 @@ function entryCheck({ profile, today, row = {}, target = 0, floor = 0, proteinTa
   } else if (kind === 'over') {
     const cut = Math.max(0, Math.min(150, Math.round(over)));
     m.push(`${eaten.toLocaleString('en-US')} kcal is ${Math.round(over)} over today's budget.`);
-    m.push(closing ? 'Nothing left to trim. Keep tomorrow at the normal plan (no fasting) and add a 15-min walk.' : `Trim about ${cut} kcal from carbs in the next meal (about 45 g raw rice, or 1.5 rotis). Protein foods stay as planned. Do not skip a meal and do not make up for it tomorrow.`);
+    if (E.safetyReasons(profile).length) m.push('No need to trim anything. Eat your normal meals.');
+    else m.push(closing ? 'Nothing left to trim. Keep tomorrow at the normal plan (no fasting) and add a 15-min walk.' : `Trim about ${cut} kcal from carbs in the next meal (about 45 g raw rice, or 1.5 rotis). Protein foods stay as planned. Do not skip a meal and do not make up for it tomorrow.`);
   } else if (kind === 'on_plan') {
     m.push(closing ? 'On plan. Well done.' : `On plan so far. ${Math.max(0, Math.round(budget - eaten)).toLocaleString('en-US')} kcal left. Protein first at the next meal.`);
   } else if (closing && (kind === 'low' || kind === 'under')) {

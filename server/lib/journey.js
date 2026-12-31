@@ -1,4 +1,4 @@
-const { weightProgress } = require('./energy');
+const { weightProgress, effectiveGoalKg } = require('./energy');
 // The "journey" layer that turns daily logging into progress you can feel: XP + levels, today's quests, this week's
 // missions, long-term milestones, and the person's own short / long-term goals with live progress.
 // Pure functions (no database) so every number is unit-tested. All dates are "YYYY-MM-DD".
@@ -234,7 +234,7 @@ function buildJourney({ days, targets, today, totals, weights, profile, goals = 
   const pl = progress?.plan, onPlan = !!(pl && pl.active && pl.startKg > 0 && pl.targetKg > 0);
   const journey = weightJourney({
     startKg: onPlan ? pl.startKg : startW, currentKg: progress?.trendKg > 0 ? progress.trendKg : latestW,
-    targetKg: profile?.goals?.targetWeightKg, paceKgPerWeek: profile?.goals?.weeklyPaceKg,
+    targetKg: effectiveGoalKg(profile), paceKgPerWeek: profile?.goals?.weeklyPaceKg,
   });
   const decorated = goals.map((g) => ({ ...g, progress: goalProgress(g, days, t, today, latestW) }));
   return {

@@ -14,6 +14,8 @@ const { dropOutliers } = require('./robustWeights');
 const { goalForecast } = require('./goalForecast');
 const { nonLoseDecision } = require('./coachGain');
 const { mayWait } = require('./retention');
+const { checkedOffer } = require('./offerPreview');
+const { isCompleteDay } = require('./completeDay');
 
 const W = {
   coolDownDays: 10, coolDownLightDays: 7, severeStallShare: 0.25, severeStallWeighIns: 8, severeStallAdherence: 0.85, minWeighIns: 6, minFoodDays: 8, adherenceMin: 0.75, tooFastPct: 0.01, stepsHitShare: 0.85,
@@ -23,15 +25,24 @@ const n0 = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 const r2 = (x) => Math.round(x * 100) / 100;
 const FRESH = { slowWeeks: 0, level: 0, lastChange: null, lastReview: null, deficitSince: null, decision: null };
 
-/** A calorie change as the app can apply it: manual mode changes the number, auto mode changes the pace. null = the floor blocks it. */
-function calorieChange(e, target, floor, delta) {
+/**
+ * A calorie change as the app can apply it: manual mode changes the number, auto mode changes the pace.
+ * `apply` is null with `blocked` 'band' (the floor or safe limit forbids it) or 'plan' (saving it would not give that number: see lib/offerPreview.js).
+ */
+function planCalorieChange(e, target, floor, delta, profile) {
   const want = Math.round((target + delta) / 10) * 10;
-  if (want < floor || (delta < 0 && want > e.tdee - 150)) return null;
-  if (e.mode === 'manual') return { type: 'calorie', calorieTarget: want, from: target };
-  const pace = Math.round((((e.tdee - want) * 7) / E.KCAL_PER_KG) * 20) / 20;
-  if (pace < 0.1 || pace > E.maxSafeWeeklyLossKg(e.weightKg) + 1e-9) return null; // never a pace above the safe limit (1 % of body weight a week)
-  return { type: 'pace', weeklyPaceKg: pace, from: e.pace, calorieTarget: want };
+  const band = { apply: null, blocked: 'band' };
+  if (want < floor || (delta < 0 && want > e.tdee - 150) || (e.reason && want < e.tdee)) return band;
+  let change = { type: 'calorie', calorieTarget: want, from: target };
+  if (e.mode !== 'manual') {
+    const pace = Math.round((((e.tdee - want) * 7) / E.KCAL_PER_KG) * 20) / 20;
+    if (pace < 0.1 || pace > E.maxSafeWeeklyLossKg(e.weightKg) + 1e-9) return band; // never a pace above the safe limit (1 % of body weight a week)
+    change = { type: 'pace', weeklyPaceKg: pace, from: e.pace, calorieTarget: want };
+  }
+  const apply = checkedOffer(profile, change, delta);
+  return apply ? { apply, blocked: '' } : { apply: null, blocked: 'plan' };
 }
+const calorieChange = (e, target, floor, delta, profile) => planCalorieChange(e, target, floor, delta, profile).apply;
 
 /**
  * @param o.days ascending history (35 days) [{date, calories, steps, exerciseMinutes, caloriesBurned, weightKg, weighIn}]
@@ -46,8 +57,11 @@ function weeklyDecision({ profile, days = [], today, strengthDates = null, state
   const direction = e.direction;
   const w14 = days.filter((d) => d.date <= today && d.date > addDays(today, -14));
   const w7 = w14.filter((d) => d.date > addDays(today, -7));
-  const logged = (d) => n0(d.calories) >= D.CFG.unloggedBelow * target;
-  const loggedDays = w14.filter(logged);
+  // Progress and adherence are judged on complete days only (lib/completeDay.js, the same rule as maintenance).
+  const complete = (d) => isCompleteDay(d, { target, tickSince: profile.dayTickSince });
+  // Safety and heavy days still see every day with real food: a low day must stay visible, and a part-logged day over budget is already over.
+  const logged = (d) => complete(d) || n0(d.calories) >= D.CFG.unloggedBelow * target;
+  const loggedDays = w14.filter(complete);
   const rawWeights = days.filter((d) => d.weighIn && d.date <= today).map((d) => ({ date: d.date, weightKg: n0(d.weightKg) }));
   const { kept: weights, dropped: droppedWeighIns } = dropOutliers(rawWeights);       // one salty-dinner reading never moves a decision
   const weighIns14 = weights.filter((p) => p.date > addDays(today, -14)).length;
@@ -71,12 +85,13 @@ function weeklyDecision({ profile, days = [], today, strengthDates = null, state
   const stepsTarget = n0(profile.goals?.stepsTarget) || 10000;
   const inRange = loggedDays.filter((d) => { const o = d.calories - D.budgetOf(profile, d); return o >= -200 && o <= 250; }).length;
   const adherence = loggedDays.length ? inRange / loggedDays.length : null;
-  const l7 = w7.filter(logged);
-  const avg7 = l7.length >= 4 ? l7.reduce((s, d) => s + d.calories, 0) / l7.length : null;
+  const meanOf = (list) => (list.length >= 4 ? list.reduce((s, d) => s + d.calories, 0) / list.length : null);
+  const avg7 = meanOf(w7.filter(complete));
+  const intake7 = meanOf(w7.filter(logged));   // only for the under-eating warning
   const waistPts = (waists || []).filter((w) => Number(w.value) > 0 && w.date <= today && w.date > addDays(today, -36)).sort((a, b) => a.date.localeCompare(b.date));
   const waistChangeCm = waistPts.length >= 2 && diffDays(waistPts[0].date, waistPts[waistPts.length - 1].date) >= 14 ? r2(waistPts[waistPts.length - 1].value - waistPts[0].value) : null;
   const trendNow = weights.length ? smoothTrend(weights).slice(-1)[0].trendKg : wNow;
-  const forecast = goalForecast({ currentKg: trendNow || wNow, targetKg: profile.goals && profile.goals.targetWeightKg, rateKgWk: rate, planKgWk: direction === 'lose' ? T : null, today });
+  const forecast = goalForecast({ currentKg: trendNow || wNow, targetKg: E.effectiveGoalKg(profile), rateKgWk: rate, planKgWk: direction === 'lose' ? T : null, today });
   const metrics = { rateKgWk: rate, targetLossKgWk: r2(T), toleranceKgWk: r2(tol), weighIns14, foodDays14: loggedDays.length, adherence: adherence === null ? null : r2(adherence),
     sessionsPerWeek: r2(sessions), plannedDays: planned.size, stepsTarget, stepsAvg: Math.round(stepsAvg), heavyDays7: ev.heavy7, heavyDays14: ev.heavy14, missedSessions14: ev.missed, floor, target };
   // A suggestion that needs a tap (apply) only moves the ladder when it is APPLIED: `onApply` is merged into the state then (server route),
@@ -89,24 +104,31 @@ function weeklyDecision({ profile, days = [], today, strengthDates = null, state
   const coolDays = st.lastChangeKind === 'steps' || st.lastChangeKind === 'walk' ? W.coolDownLightDays : W.coolDownDays;
   const coolingDown = st.lastChange && diffDays(st.lastChange, today) < coolDays;
 
+  const noTap = `I cannot make that change with a tap, so your target stays ${target} kcal.`;
   // 1. under-eating: fix intake, never touch the plan
-  if (avg7 !== null && avg7 < floor - W.underFloorMargin) {
-    return done('UNDER_EATING', 'You are eating below your safe minimum', [`Your 7-day average is about ${Math.round(avg7)} kcal, under your floor of ${floor}. Do not change the plan: eat it in full, smaller more frequent meals, protein first, a whey shake. If low appetite continues, tell your doctor.`]);
+  if (intake7 !== null && intake7 < floor - W.underFloorMargin) {
+    return done('UNDER_EATING', 'You are eating below your safe minimum', [`Your 7-day average is about ${Math.round(intake7)} kcal, under your floor of ${floor}. Do not change the plan: eat it in full, smaller more frequent meals, protein first, a whey shake. If low appetite continues, tell your doctor.`]);
+  }
+  // 1a. Build mode reached the BMI limit: the surplus has already stopped (energy.expectedEnergy), so ask for a review and change nothing else.
+  if (e.reasons.includes('build-review')) return done('BUILD_REVIEW', 'Time to review your build', [E.safetyNotice(profile).text]);
+  // 1b. protected people (see energy.safetyReasons): the coach never offers a cut. An underweight adult gaining keeps the gain ladder.
+  if (e.reasons.length && e.reason !== 'goal-below-healthy' && direction !== 'gain') {
+    return done('SAFETY_HOLD', 'No calorie cut for you', [E.safetyNotice(profile).text]);
   }
   if (direction !== 'lose') {
     // Lean gain and maintain / recomp have their own ladder (lib/coachGain.js): same one-change-at-a-time rule.
     const sessionsWk = (w14.filter((d) => D.isTrained(d, strengthDates)).length / 14) * 7;
     const g = nonLoseDecision({ direction, e, target, floor, rate, wNow, weighIns14, foodDays14: loggedDays.length, adherence, avg7, st, today, coolingDown,
-      sessions: sessionsWk, plannedDays: planned.size, strength: strengthTrend, waistChangeCm, stepsAvg, stepsTarget });
+      sessions: sessionsWk, profile, plannedDays: planned.size, strength: strengthTrend, waistChangeCm, stepsAvg, stepsTarget });
     return done(g.action, g.headline, g.messages, g.apply, g.patch);
   }
   // 2. not enough data: change nothing
   if (weighIns14 < W.minWeighIns || L === null) return done('NEED_DATA', 'Not enough weigh-ins yet', [`I need at least ${W.minWeighIns} weigh-ins in 14 days (you have ${weighIns14}). Weigh yourself each morning after the toilet and I will read the trend. No changes until then.`]);
-  if (loggedDays.length < W.minFoodDays) return done('NEED_FOOD_LOGS', 'Log your food on more days', [`Only ${loggedDays.length} of the last 14 days have food logged. Without it I cannot tell a plan problem from a logging problem, so nothing changes.`]);
+  if (loggedDays.length < W.minFoodDays) return done('NEED_FOOD_LOGS', 'Log your food on more days', [`Only ${loggedDays.length} of the last 14 days are complete. ${W.minFoodDays - loggedDays.length} more complete days needed: tick "Day complete" when you have logged everything. Until then nothing changes.`]);
   // 3. too fast: the safe limit
   if (wNow > 0 && L > W.tooFastPct * wNow) {
-    const apply = calorieChange(e, target, floor, +W.cutKcal);
-    return done('TOO_FAST_RAISE', 'Losing faster than is safe', [`Your trend is ${L.toFixed(2)} kg a week, more than ${W.tooFastPct * 100}% of your body weight. Muscle is at risk.${apply ? ` Add about ${W.cutKcal} kcal (25 g more rice).` : ''}`], apply, { lastChange: apply ? today : st.lastChange });
+    const apply = calorieChange(e, target, floor, +W.cutKcal, profile);
+    return done('TOO_FAST_RAISE', 'Losing faster than is safe', [`Your trend is ${L.toFixed(2)} kg a week, more than ${W.tooFastPct * 100}% of your body weight. Muscle is at risk.${apply ? ` Add about ${W.cutKcal} kcal (25 g more rice).` : ` ${noTap} You can still eat about ${W.cutKcal} kcal more yourself.`}`], apply, { lastChange: apply ? today : st.lastChange });
   }
   // 4. adherence: a behaviour problem is never solved with a cut
   if (adherence !== null && adherence < W.adherenceMin && L < T - tol) {
@@ -114,8 +136,8 @@ function weeklyDecision({ profile, days = [], today, strengthDates = null, state
   }
   // 4b. strength is falling while the scale says "on plan": the loss is costing muscle. Add a little food instead of waiting for a stall.
   if (strengthTrend && strengthTrend.status === 'down' && L >= T - tol) {
-    const apply = calorieChange(e, target, floor, +W.cutKcal);
-    return done('PROTECT_MUSCLE', 'Protect your muscle', [`Your weight is moving as planned, but your lifts are down about ${Math.abs(strengthTrend.pct)}%. That is the early sign of muscle loss.${apply ? ` Add about ${W.cutKcal} kcal (25 g more rice) and keep protein on target.` : ' Keep protein on target and sleep 7+ hours.'} If lifts recover, we keep going.`], apply, { slowWeeks: 0 });
+    const apply = calorieChange(e, target, floor, +W.cutKcal, profile);
+    return done('PROTECT_MUSCLE', 'Protect your muscle', [`Your weight is moving as planned, but your lifts are down about ${Math.abs(strengthTrend.pct)}%. That is the early sign of muscle loss.${apply ? ` Add about ${W.cutKcal} kcal (25 g more rice) and keep protein on target.` : ` Keep protein on target and sleep 7+ hours. ${noTap}`} If lifts recover, we keep going.`], apply, { slowWeeks: 0 });
   }
   // 5. on track resets the ladder
   if (L >= T - tol) {
@@ -160,7 +182,8 @@ function weeklyDecision({ profile, days = [], today, strengthDates = null, state
   if (st.level <= 2 && strengthTrend && strengthTrend.status === 'down') return done('HOLD_STRENGTH', 'Strength first, no cut', [`Progress is slow, but your lifts are down about ${Math.abs(strengthTrend.pct)}%. Cutting more now would cost muscle. Check protein, sleep and that every lift is progressing. A 7-day diet break is the better next move if you are tired.`], null, base);
   if (st.level <= 2 && recovery && recovery.low) return done('HOLD_RECOVERY', 'Recovery first, no cut', [recovery.note || 'Recovery has been low this week.', 'I hold the calories until sleep and energy come back, then the ladder continues.'], null, base);
   if (st.level <= 2) {
-    const apply = calorieChange(e, target, floor, -W.cutKcal);
+    const { apply, blocked } = planCalorieChange(e, target, floor, -W.cutKcal, profile);
+    if (blocked === 'plan') return done('CUT_NOT_AVAILABLE', 'No calorie cut to apply', [`Steps and walks did not move the trend, but a ${W.cutKcal} kcal cut would not come out as ${W.cutKcal} kcal: your plan's own limits (easing near the goal, or the safe pace) change the number. So there is no button and your target stays ${target} kcal.`], null, { ...base, level: 3 });
     if (apply) return done('LADDER_CUT', `Step 3: cut ${W.cutKcal} kcal (carbs first)`, [`Steps and walks did not move the trend. Take about ${W.cutKcal} kcal from rice or roti, never protein. Target becomes ${apply.calorieTarget} kcal, still above your floor of ${floor}.`], apply, { ...base, level: 3 });
   }
   if (st.level <= 3 && !dietBreakActive) return done('LADDER_BREAK', 'Step 4: a 7-day diet break', ['A week at maintenance resets hunger, fatigue and adherence, then we test again. The plan cannot safely go lower.'], { type: 'dietBreak', days: W.dietBreakDays }, { ...base, level: 4, deficitSince: null });

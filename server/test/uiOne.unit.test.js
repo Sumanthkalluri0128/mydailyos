@@ -11,7 +11,7 @@ test('new user sees only the core set plus profile', () => {
 });
 test('usage unlocks features and reports each once', () => {
   let v = featureView({ counts: { foodLogs: 5, activeDays: 3 }, seen: [] });
-  assert.ok(v.visible.includes('recipes') && v.visible.includes('health') && !v.visible.includes('habit'));
+  assert.ok(v.visible.includes('recipes') && v.visible.includes('health') && !v.visible.includes('northstar'));
   assert.deepEqual(v.newlyUnlocked.sort(), ['health', 'recipes']);
   v = featureView({ counts: { foodLogs: 5, activeDays: 3 }, seen: ['recipes', 'health'] });
   assert.deepEqual(v.newlyUnlocked, []);

@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import "./goals.css";
 import NorthStarPanel from "../components/NorthStarPanel";
 import SimpleProgress from "../components/simple/SimpleProgress";
+import GoalsHub from "../components/GoalsHub";
+import { useFlag } from "../utils/flagStore";
+import { GOALS_FLAG } from "../utils/goalsHub";
 import Buddy from "../motion/Buddy";
 import { apiFetch } from "../config/api";
 import { getLocalDate } from "../utils/date";
@@ -48,6 +51,7 @@ const normAlbum = (al) => {
 const idParts = (id) => { const [who, name] = id.split("/"); return { who, name, cat: name.replace(/-\d+$/, "") }; };
 
 export default function GoalsPage({ onBack }) {
+  const hub = useFlag(GOALS_FLAG, false); // one Goals screen: main goal, daily targets, my goals, rewards
   const [data, setData] = useState(null);
   const [album, setAlbum] = useState(null);
   const [err, setErr] = useState("");
@@ -85,7 +89,7 @@ export default function GoalsPage({ onBack }) {
     e.preventDefault();
     const m = METRICS.find((x) => x.id === form.metric);
     try {
-      const r = await apiFetch("/api/goals", { method: "POST", body: JSON.stringify({ title: form.title || m.label, kind: form.kind, metric: form.metric, target: Number(form.target), unit: m.unit, deadline: form.deadline, startDate: today, today }) });
+      const r = await apiFetch("/api/goals", { method: "POST", body: JSON.stringify({ title: form.title || m.label, kind: form.kind, metric: form.metric, ...(hub && form.metric === "weight" ? {} : { target: Number(form.target) }), unit: m.unit, deadline: form.deadline, startDate: today, today }) });
       const d = await r.json(); if (!d.success) throw new Error(d.message || "Could not save");
       setForm(null); setTab(form.kind); notify("Goal added — let's go!", "success"); load(); refreshCtx(true);
     } catch (er) { notify(er.message, "error"); }
@@ -100,22 +104,17 @@ export default function GoalsPage({ onBack }) {
   const remove = async (g) => { try { await apiFetch(`/api/goals/${g._id || g.id}`, { method: "DELETE" }); notify("Goal removed", "info"); load(); refreshCtx(true); } catch (er) { notify(er.message, "error"); } };
 
   const ownedSet = useMemo(() => new Set(album?.owned || []), [album]);
-  if (err && !data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p className="gp-err">{err}</p></section>;
-  if (!data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p>Loading your journey…</p></section>;
-  const { goals, chapter } = data;
+  if (!hub && err && !data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p className="gp-err">{err}</p></section>;
+  if (!hub && !data) return <section className="gp"><button className="gp-back" onClick={onBack}>← Back</button><p>Loading your journey…</p></section>;
+  const goals = data?.goals || [], chapter = data?.chapter;
   const list = goals.filter((g) => g.kind === tab);
   const active = list.filter((g) => !g.done), finished = list.filter((g) => g.done);
   const packs = album?.packs;
   const nextPackXp = packs ? packs.nextAtXp - packs.xp : 0;
   const mate = ALL.includes(packFor) ? packFor : undefined;
 
-  return (
-    <section className="gp">
-      <button className="gp-back" onClick={onBack}>← Back</button>
-      <SimpleProgress onOpenGoals={() => document.getElementById('gp-plan')?.setAttribute('open', '')} />
-      <details id="gp-plan" className="sp-card sp-details"><summary>Plan, rewards and events</summary><NorthStarPanel /></details>
-      <details className="sp-card sp-details"><summary>Sticker packs, album and this week's path</summary>
-
+  const stickers = data && (
+    <>
       <div className="gp-hero2">
         <Buddy scene={packs?.available ? "cheer" : "wave"} size={104} who={mate} says={packs?.available ? `${packs.available} pack${packs.available === 1 ? "" : "s"} ready!` : say(mate || "naruto", "hype")} />
         <div className="gp-album-sum">
@@ -162,11 +161,10 @@ export default function GoalsPage({ onBack }) {
           );
         })}
       </div>
-
-      </details>
-
-      <details className="gp-fold">
-        <summary>🎯 My goals (optional)</summary>
+    </>
+  );
+  const ownGoals = (
+    <>
         <div className="gp-tabs">
           <button className={tab === "short" ? "on" : ""} onClick={() => setTab("short")}>Short-term</button>
           <button className={tab === "long" ? "on" : ""} onClick={() => setTab("long")}>Long-term</button>
@@ -177,7 +175,25 @@ export default function GoalsPage({ onBack }) {
           {finished.map((g) => <GoalCard key={g._id || g.id} g={g} onDelete={() => remove(g)} onUndo={() => patch(g, { done: false })} />)}
         </div>
         <button className="gp-add" onClick={() => openForm(tab)}>＋ New {tab === "short" ? "short-term" : "long-term"} goal</button>
-      </details>
+    </>
+  );
+
+  return (
+    <section className="gp">
+      <button className="gp-back" onClick={onBack}>← Back</button>
+      {hub ? (
+        <GoalsHub stickers={stickers} ownGoals={data ? ownGoals : <p className="gp-muted">{err || "Loading your goals…"}</p>} />
+      ) : (
+        <>
+          <SimpleProgress onOpenGoals={() => document.getElementById('gp-plan')?.setAttribute('open', '')} />
+          <details id="gp-plan" className="sp-card sp-details"><summary>Plan, rewards and events</summary><NorthStarPanel /></details>
+          <details className="sp-card sp-details"><summary>Sticker packs, album and this week's path</summary>{stickers}</details>
+          <details className="gp-fold">
+            <summary>🎯 My goals (optional)</summary>
+            {data && ownGoals}
+          </details>
+        </>
+      )}
 
       {pack && createPortal(
         <div className="gp-modal" onClick={() => pack.stage === "reveal" && setPack(null)}>
@@ -204,8 +220,8 @@ export default function GoalsPage({ onBack }) {
                 {METRICS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </label>
-            <label>Target{form.metric === "weight" ? " (kg)" : ""}<input type="number" step="any" min="0.1" required value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
-            {form.metric === "weight" && <small>This is your one goal weight. Changing it here also changes it in Profile and North Star.</small>}
+            {!(hub && form.metric === "weight") && <label>Target{form.metric === "weight" ? " (kg)" : ""}<input type="number" step="any" min="0.1" required value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>}
+            {form.metric === "weight" && <small>{hub ? "This follows the goal weight set under Main goal." : "This is your one goal weight. Changing it here also changes it in Profile and North Star."}</small>}
             <label>Deadline<input type="date" min={today} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></label>
             <div className="gp-actions"><button type="button" onClick={() => setForm(null)}>Cancel</button><button className="primary" type="submit">Save goal</button></div>
           </form>

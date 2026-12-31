@@ -7,7 +7,7 @@ const { corridorAt, corridorStatus } = require('./trendWeight');
 const { computeStreaks } = require('./streaks');
 const { dayHits, dailyQuests, levelFor, buildXp, xpForLevel } = require('./journey');
 const { weeklyScore } = require('./fatLossScore');
-const { limitTargets, waterTargetMl, resolveTargets, weightProgress } = require('./energy');
+const { limitTargets, waterTargetMl, resolveTargets, weightProgress, isBuilding } = require('./energy');
 const { bmi } = require('./safety');
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -328,7 +328,7 @@ function targetsView({ profile, target, direction, energy, floor }) {
   const limits = target > 0 ? limitTargets(target) : null;
   const row = (id, label, value, unit, recommended, why, extra = {}) => ({ id, label, value, unit, recommended, why, atRecommended: recommended != null && Number(value) === Number(recommended), ...extra });
   const basic = [
-    row('calories', 'Calories', Math.round(target) || null, 'kcal', recCal, recCal ? `Worked out from your body, activity and pace (${g.weeklyPaceKg || 0.5} kg a week), and never below ${floor} kcal.` : 'Add your weight, height and age to get a worked-out number.'),
+    row('calories', 'Calories', Math.round(target) || null, 'kcal', recCal, recCal ? isBuilding(p) ? (energy.gap > 0 ? `Worked out from your body and activity: Build mode, about ${energy.gap} kcal above maintenance.` : 'Worked out from your body and activity. Build mode adds no extra calories right now.') : `Worked out from your body, activity and pace (${g.weeklyPaceKg || 0.5} kg a week), and never below ${floor} kcal.` : 'Add your weight, height and age to get a worked-out number.'),
     row('protein', 'Protein', g.proteinTarget || recProtein, 'g', recProtein, `About ${kg > 0 && recProtein ? (recProtein / kg).toFixed(1) : '1.6'} g for every kg of body weight (set by your body goal) helps you keep muscle while you change your weight.`),
     row('water', 'Water', g.waterTargetMl || recWater, 'ml', recWater, 'About 35 ml for every kg of body weight, kept between 1.5 and 5 litres.'),
     row('steps', 'Steps', g.stepsTarget || 10000, 'steps', 10000, '10,000 is a friendly round goal. Raise or lower it to match your week.'),
@@ -342,7 +342,7 @@ function targetsView({ profile, target, direction, energy, floor }) {
     row('micros', 'Micronutrients', null, '', null, 'Iron, calcium, vitamin B12 and more are shown against ICMR-NIN ranges once food data is added (Section D).', { pending: true }),
   ] : [];
   const phaseId = direction === 'lose' ? 'cut' : direction === 'gain' ? 'build' : 'maintain';
-  return { basic, advanced: adv, phase: { id: phaseId, label: COPY.phase[phaseId], why: 'Your phase follows your goal weight: below your weight is a cut, above is a build, equal is maintain.' }, copy: COPY.targets };
+  return { basic, advanced: adv, phase: { id: phaseId, label: COPY.phase[phaseId], why: isBuilding(p) ? 'Your phase follows Build mode, chosen in your Body plan.' : 'Your phase follows your goal weight: below your weight is a cut, above is a build, equal is maintain.' }, copy: COPY.targets };
 }
 
 /** Same safety rules the app already uses, applied to a typed change. Returns { ok, value, note }. A refusal always says what to do instead. */

@@ -12,6 +12,8 @@ import { notify } from "../utils/notify";
 import { Section, Lines, TrainingSetup, Analysis } from "./TrainingSections";
 import { usePersistedChoice } from "../utils/persistedChoice";
 import TapeEntry from "../components/TapeEntry";
+import { useFlag } from "../utils/flagStore";
+import { GOALS_FLAG } from "../utils/goalsHub";
 
 const ICON = { lean: "🌿", athletic: "🏃", muscular: "🏋️", balanced: "🧘" };
 
@@ -33,6 +35,7 @@ function Stat({ l, v }) {
 const prefsOf = (plan) => { const sp = plan && plan.training && plan.training.prefs; return sp ? { place: sp.place, level: sp.level, days: sp.days, minutes: sp.minutes, equipment: sp.equipment, limits: sp.limits, focus: sp.focus, weekdays: sp.weekdays || [] } : null; };
 
 export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed = null, startTab = null }) {
+  const hub = useFlag(GOALS_FLAG, false); // the body goal is chosen on the Goals screen; this page keeps the training setup
   const [d, setD] = useState(seed);
   const [err, setErr] = useState("");
   const [pick, setPick] = useState(seed ? seed.chosen || "" : "");
@@ -71,6 +74,16 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
   const choose = (id) => { setPick(id); load(id, prefs); };
   const isCurrent = d.chosen === pick;
 
+  const saveTraining = async () => {
+    setBusy(true);
+    try {
+      await call("/api/body-plan/training", { method: "POST", body: JSON.stringify({ training: prefs, date: getLocalDate() }) });
+      notify("Training setup saved. Your goals and targets are unchanged.", "success");
+      await load(pick, prefs);
+      onSaved?.();
+    } catch (e) { notify(`Could not save the training setup: ${e.message}`, "error"); } finally { setBusy(false); }
+  };
+
   const apply = async () => {
     setBusy(true);
     try {
@@ -89,6 +102,18 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
       {!embedded && <h1 className="bp-title">Body plan</h1>}
 
       {/* Step 1: the goal. Four big buttons, one line of explanation for the chosen one. */}
+      {hub ? (
+        <div className="bp-card">
+          <b>Body goal: {(d.types.find((t) => t.id === d.chosen) || {}).label || "not chosen yet"}</b>
+          <button type="button" className="bp-btn" onClick={() => window.dispatchEvent(new CustomEvent("ff:goto", { detail: { page: "goals" } }))}>Edit in Goals</button>
+          <div className="bp-card">
+            <h3 className="bp-h0">How do you train?</h3>
+            {plan?.training ? <TrainingSetup options={d.trainingOptions} prefs={prefs} serverPrefs={plan.training.prefs} onChange={changePrefs} /> : <p className="bp-muted">{plan?.message || "Choose a body goal in Goals to set up training."}</p>}
+            {plan?.training && <button type="button" className="bp-btn" onClick={saveTraining} disabled={busy}>{busy ? "Saving…" : "Save training setup"}</button>}
+          </div>
+        </div>
+      ) : (
+      <>
       <div className="bp-types" role="radiogroup" aria-label="Body goal">
         {d.types.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={pick === t.id} className={`bp-type${pick === t.id ? " on" : ""}`} onClick={() => choose(t.id)}>
@@ -98,8 +123,10 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
         ))}
       </div>
       {pick && <p className="bp-muted">{(d.types.find((t) => t.id === pick) || {}).blurb}</p>}
+      </>
+      )}
       {err && <p className="bp-err" role="alert">{err}</p>}
-      {!pick && <p className="bp-muted">Pick the body you are aiming for to see your plan.</p>}
+      {!hub && !pick && <p className="bp-muted">Pick the body you are aiming for to see your plan.</p>}
 
       {pick && plan && !ready && (
         <div className="bp-card">
@@ -123,7 +150,7 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
               <Stat l={plan.mode === "lose" ? "Time needed" : "Waist goal"} v={plan.mode === "lose" ? `~${plan.goal.weeks} weeks` : `${plan.goal.waistCm} cm`} />
               <Stat l="Steps a day" v={plan.steps.toLocaleString()} />
             </div>
-            <button type="button" className="bp-btn" onClick={apply} disabled={busy}>{busy ? "Saving…" : isCurrent ? "Save my changes" : "Use this plan"}</button>
+            {!hub && <button type="button" className="bp-btn" onClick={apply} disabled={busy}>{busy ? "Saving…" : isCurrent ? "Save my changes" : "Use this plan"}</button>}
           </div>
 
           {/* Step 3: four tabs. */}
@@ -156,11 +183,13 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
 
           {tab === "me" && (
             <>
+              {!hub && (
               <div className="bp-card">
                 <h3 className="bp-h0">How do you train?</h3>
                 <TrainingSetup options={d.trainingOptions} prefs={prefs} serverPrefs={plan.training.prefs} onChange={changePrefs} />
                 <p className="bp-muted">Your plan updates as you tap. Press “Use this plan” above to keep it, then open Today.</p>
               </div>
+              )}
               <div className="bp-card">
                 <h3 className="bp-h0">Measurements</h3>
                 <Lines items={plan.shape} />

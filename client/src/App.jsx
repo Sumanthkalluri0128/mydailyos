@@ -9,7 +9,8 @@ const TabSuspense = ({ tab, children }) => {
   const n = useSyncExternalStore(subscribeRefresh, refreshCount, refreshCount);
   return <ErrorBoundary scope="tab" name={String(tab || "")} resetKey={`${tab}:${n}`}><Suspense key={n} fallback={<PageSkeleton variant="list" />}>{children}</Suspense></ErrorBoundary>;
 };
-import { refreshFlags } from "./utils/flagStore";
+import { refreshFlags, useFlag } from "./utils/flagStore";
+import { CHOICES_FLAG } from "./utils/workoutChoice";
 import { subscribeRefresh, refreshCount, refreshThisPage } from "./utils/pageRefresh";
 import { installScrollSaver, restoreScroll, savedScroll, saveScrollNow } from "./utils/scrollRestore";
 import { loadTone } from "./utils/coachTone";
@@ -47,6 +48,7 @@ import MedReminderHost from "./components/MedReminderHost";
 import "./components/wide.css";
 import "./utils/a11yPrefs";
 import HomeDashboard from "./components/home/HomeDashboard";
+import SafetyNote from "./components/SafetyNote";
 import TourHost from "./tour/TourHost";
 import { queueTour } from "./tour/tourStore";
 import InstantOpenStrip from "./components/InstantOpenStrip";
@@ -89,6 +91,7 @@ const warmPages = () => Promise.all([
 ]).catch(() => {});
 
 function App() {
+  const workoutChoices = useFlag(CHOICES_FLAG, false); // the old planner page is then the Week view of the Workout page
   useEffect(() => {
     if (typeof navigator !== "undefined" && navigator.connection?.saveData) return undefined; // respect Data Saver
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
@@ -601,13 +604,13 @@ function App() {
   }
 
   // Body plan and Workouts are one page now ("bodyPlan" still works as a link: it opens the Body tab).
-  if (currentPage === "workouts" || currentPage === "bodyPlan") {
+  if (currentPage === "workouts" || currentPage === "bodyPlan" || (currentPage === "wplanner" && workoutChoices)) {
     return (
       <div className="app">
         {shell}
         <main key="workouts" className="dashboard fx-page">
           <TabSuspense tab={currentPage}>
-            <WorkoutPlanPage key={currentPage} profile={profile} startView={currentPage === "bodyPlan" ? "body" : undefined} />
+            <WorkoutPlanPage key={currentPage} profile={profile} startView={currentPage === "bodyPlan" ? "body" : currentPage === "wplanner" ? "week" : undefined} />
           </TabSuspense>
         </main>
       </div>
@@ -660,7 +663,7 @@ function App() {
         {shell}
         <main key={currentPage} className="dashboard fx-page">
           <TabSuspense tab={currentPage}>
-            <CoachPage onBack={() => setCurrentPage("dashboard")} />
+            <CoachPage goTo={setCurrentPage} onBack={() => setCurrentPage("dashboard")} />
           </TabSuspense>
         </main>
       </div>
@@ -769,6 +772,8 @@ function App() {
       <main key={currentPage} className="dashboard fx-page">
 
         {cachedAt && <InstantOpenStrip at={cachedAt} refreshing={navigator.onLine} />}
+
+        <SafetyNote profile={profile} />
 
         <HomeDashboard
           profile={profile}

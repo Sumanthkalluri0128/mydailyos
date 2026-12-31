@@ -1,7 +1,7 @@
 // The numbers every screen shows about the saved profile, worked out ONCE here (targets) and in the shared energy model (progress).
 // GET and PATCH /api/profile return them beside the profile, so Home, Progress, My Plan, the widget and the coach read the same values.
 const { planOf } = require('./weightGoal');
-const { resolveTargets, weightProgress } = require('./energy');
+const { resolveTargets, weightProgress, effectiveGoalKg } = require('./energy');
 const { planTrendKg, smoothTrend } = require('./trendWeight');
 
 const cleanRows = (weightRows) => (weightRows || []).filter((w) => w && w.date && Number(w.weightKg) > 0).map((w) => ({ date: String(w.date).slice(0, 10), weightKg: Number(w.weightKg) })).sort((a, b) => a.date.localeCompare(b.date));
@@ -37,7 +37,7 @@ function goalContext(profile, weightRows = [], e = null) {
 /** Weight progress: from the plan's start (else your first weigh-in) to the plan's goal weight (else the goal weight in your profile). */
 function progressView(profile, weightRows = []) {
   const c = goalContext(profile, weightRows);
-  const wp = weightProgress({ startKg: c.startKg, currentKg: c.nowKg, targetKg: c.targetKg, paceKgPerWeek: c.paceKg });
+  const wp = weightProgress({ startKg: c.startKg, currentKg: c.nowKg, targetKg: effectiveGoalKg(profile, c.targetKg), paceKgPerWeek: c.paceKg });
   if (!wp) return null;
   const { exact, ...out } = wp;
   return { ...out, onPlan: c.onPlan };

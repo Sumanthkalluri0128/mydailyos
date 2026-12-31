@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SafetyNote from "../components/SafetyNote";
 import Buddy from "../motion/Buddy";
 import { apiFetch } from "../config/api";
 import { pendingOps } from "../offline/offlineApi";
@@ -242,7 +243,7 @@ export default function PlannerPage({ onBack, goTo }) {
           <button className="secondary-button" onClick={() => setImprove(true)}>{view.ctx.sensei.setupDone ? "Improve my plan" : "Start"}</button></div>
       )}
       {improve && <SenseiChat onClose={() => { setImprove(false); load(); }} onDone={() => { setImprove(false); setAuto(true); load(); }} />}
-      {view?.ctx?.safety?.flagged && <div className="ib is-hot" role="note"><span className="ib-ic" aria-hidden="true">🩺</span><div><b>Please check with a doctor or dietitian</b><p>{view.ctx.safety.note}</p></div></div>}
+      <SafetyNote fallback={view?.ctx?.safety?.flagged ? <div className="ib is-hot" role="note"><span className="ib-ic" aria-hidden="true">🩺</span><div><b>Please check with a doctor or dietitian</b><p>{view.ctx.safety.note}</p></div></div> : null} />
       {auto && <AutoPlanPanel from={start} to={end} onClose={() => setAuto(false)} onSaved={(o) => { load(); if (o?.shop) setTimeout(() => openShopping(true), 400); }} />}
       {tpls && (
         <div className="large-card shopping-list"><div className="section-header"><div><h2>📑 Week templates</h2><p>Save this week as a template, or load one onto this week.</p></div><button className="secondary-button" onClick={saveTemplate}>Save this week</button></div>

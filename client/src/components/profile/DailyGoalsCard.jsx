@@ -49,6 +49,7 @@ export function DailyGoalsCard(props) {
         <option value="0.5">0.5 — recommended</option>
         <option value="0.75">0.75 — faster</option>
         <option value="1">1 — fastest</option>
+        {![0.25, 0.5, 0.75, 1].includes(Number(form.weeklyPaceKg)) && <option value={form.weeklyPaceKg}>{form.weeklyPaceKg} — current</option>}
       </select>
       {plan?.paceCapped && <p>For safety your calories are set for {plan.pace} kg a week, slower than the pace you chose.</p>}
 

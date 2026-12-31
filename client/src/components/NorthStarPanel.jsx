@@ -14,7 +14,11 @@ const api = async (method, path, body) => {
 
 // "My plan": north-star goal, outcome badges (bronze / silver / gold), rewards you choose, event mode, maintenance break,
 // the what-if simulator and the safety switches.
-export default function NorthStarPanel() {
+const ALL_PARTS = ["goal", "rewards", "events", "break", "whatif", "safety"];
+
+// `show` picks the cards (the Goals hub places them in its own sections); `tick` reloads after a save made elsewhere.
+export default function NorthStarPanel({ show = ALL_PARTS, tick = 0, onChange }) {
+  const has = (part) => show.includes(part);
   const today = getLocalDate();
   const [d, setD] = useState(null);
   const [targetKg, setTargetKg] = useState("");
@@ -34,7 +38,7 @@ export default function NorthStarPanel() {
       const saved = String(r.plan.targetKg || ""); const was = seenTarget.current; seenTarget.current = saved; setTargetKg((v) => (!v || v === was ? saved : v)); if (r.plan.active) setByDate((v) => v || r.plan.byDate || "");
     } catch { /* optional panel */ }
   }, [today]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, tick]);
   useEffect(() => {
     const k = Number(targetKg);
     if (!(k > 0)) { setPreview(null); return undefined; }
@@ -49,13 +53,14 @@ export default function NorthStarPanel() {
   };
   const confirmStart = (startMode) => { const body = { ...ask, startMode }; setAsk(null); run(() => api("PUT", `/api/plan?today=${today}`, body), startMode === "keep" ? "Your plan is updated. Your start is unchanged." : "Fresh start from today."); };
   const startText = choice ? `Your plan started at ${choice.keep.startKg} kg on ${choice.keep.startDate}. Today you are ${choice.fresh.startKg} kg.` : "";
-  const run = async (fn, ok) => { try { await fn(); notify(ok, "success"); load(); } catch (e) { notify(e.message, "error"); } };
+  const run = async (fn, ok) => { try { await fn(); notify(ok, "success"); load(); onChange?.(); } catch (e) { notify(e.message, "error"); } };
   if (!d) return null;
   const hide = d.safety.hideNumbers; const mask = (s) => (hide ? "••" : s);
   const active = d.plan.active;
 
   return (
     <section>
+      {has("goal") && (
       <div className="fl-card">
         <p className="fl-eyebrow">My plan</p>
         <h3>{active ? "Your goal" : "Set one north-star goal"}</h3>
@@ -80,7 +85,9 @@ export default function NorthStarPanel() {
           </div>
         )}
       </div>
+      )}
 
+      {has("rewards") && (
       <div className="fl-card">
         <h3>🎁 Reward ladder</h3>
         <p>Choose your own non-food rewards at milestones.</p>
@@ -94,7 +101,9 @@ export default function NorthStarPanel() {
         <label className="fl-field">Reward<input value={rText} maxLength={80} onChange={(e) => setRText(e.target.value)} placeholder="New running shoes" /></label>
         <button className="fl-btn" onClick={() => (Number(rAt) > 0 && rText.trim() ? run(async () => { await api("POST", "/api/plan/rewards", { atKg: Number(rAt), text: rText.trim() }); setRAt(""); setRText(""); }, "Reward added.") : notify("Enter the kg and the reward.", "error"))}>Add reward</button>
       </div>
+      )}
 
+      {has("events") && (
       <div className="fl-card">
         <h3>🎉 Event mode</h3>
         <p>Diwali, a wedding, a trip. We bank a little room before, relax during, and recover gently after, with no pressure.</p>
@@ -105,7 +114,9 @@ export default function NorthStarPanel() {
         <label className="fl-field">Ends<input type="date" value={eEnd} min={eStart} onChange={(e) => setEEnd(e.target.value)} /></label>
         <button className="fl-btn" onClick={() => (eTitle.trim() ? run(async () => { await api("POST", "/api/plan/events", { title: eTitle.trim(), startDate: eStart, endDate: eEnd }); setETitle(""); }, "Event added.") : notify("Name the event.", "error"))}>Add event</button>
       </div>
+      )}
 
+      {has("break") && (
       <div className="fl-card">
         <h3>🌿 Maintenance break</h3>
         <p>{d.break.message || "After 8–12 weeks of dieting, two weeks at maintenance helps your body and your head."}</p>
@@ -113,7 +124,9 @@ export default function NorthStarPanel() {
           ? <button className="fl-btn" onClick={() => run(() => api("POST", `/api/plan/break?today=${today}`, { action: "end" }), "Break ended. Your plan target is back.")}>On a break until {d.plan.breakUntil}. End it now</button>
           : <button className="fl-btn ghost" onClick={() => window.confirm("Set your calorie target to maintenance for 14 days, then return to your plan?") && run(() => api("POST", `/api/plan/break?today=${today}`, { action: "start" }), "Break started.")}>Start a 2-week maintenance break</button>}
       </div>
+      )}
 
+      {has("whatif") && (
       <div className="fl-card">
         <h3>🔮 What if…?</h3>
         <p>“If I have this biryani, when do I reach my goal?” (a restaurant biryani is roughly 900 kcal)</p>
@@ -122,13 +135,16 @@ export default function NorthStarPanel() {
         <button className="fl-btn" onClick={() => api("GET", `/api/plan/what-if?extraKcal=${Number(extra) || 0}&repeats=${Number(repeats) || 0}&today=${today}`).then((r) => setWi(r.result)).catch((e) => notify(e.message, "error"))}>Show me</button>
         {wi && <><p className="ink"><strong>{wi.message}</strong></p><p>On plan: {wi.baseDate}{wi.newDate ? ` · with this: ${wi.newDate}` : ""}</p></>}
       </div>
+      )}
 
+      {has("safety") && (
       <div className="fl-card">
         <h3>💛 Safety & comfort</h3>
         <p>Weights are always blurred until you tap them. “Hide calorie numbers” also hides calorie counts across the app. The plan keeps working behind the scenes.</p>
         <button className={`fl-chip ${hide ? "on" : ""}`} onClick={() => run(() => api("PATCH", "/api/plan/safety", { hideNumbers: !hide }), hide ? "Numbers are visible again." : "Numbers are hidden.")}>{hide ? "Calorie numbers are hidden" : "Hide calorie numbers"}</button>
         {d.safety.flags.map((f) => <div key={f.id} className="fl-find"><span>💛</span><div><strong>{f.title}</strong><p>{f.detail}</p></div></div>)}
       </div>
+      )}
     </section>
   );
 }

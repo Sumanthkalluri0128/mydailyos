@@ -17,7 +17,7 @@ const fmtMonth = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined,
 const EMPTY_FORM = { kind: "strength", title: "", minutes: "", exercises: "", note: "" };
 
 /** Plan workouts for any day, a week or a month ahead. A planned workout shows as done when your own exercise log covers it. */
-export default function WorkoutPlannerPage({ onBack, onStart }) {
+export default function WorkoutPlannerPage({ onBack, onStart, embedded = false, following = "" }) {
   const today = getLocalDate();
   const [view, setView] = usePersistedChoice("wplanner-view", "week", ["week", "month"]);
   const [start, setStart] = useState(mondayOf(today));
@@ -124,10 +124,12 @@ export default function WorkoutPlannerPage({ onBack, onStart }) {
   );
 
   return (
-    <div className="gl-page">
+    <div className={embedded ? "" : "gl-page"}>
+      {embedded ? <p className="gl-muted gl-private">Following: <b>{following}</b>. Workouts you added, finished or skipped stay as they are when you switch.</p> : <>
       <button type="button" className="gl-back" onClick={onBack}>← Back</button>
       <h2 className="gl-title">Workout planner</h2>
       <p className="gl-muted gl-private">Plan workouts for any day, a week or a month ahead. A workout shows as done when what you logged (Gym log, Workout tab, Exercise page, watch) covers it, or when you mark it. Planning never adds calories.</p>
+      </>}
       <div className="gl-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={view === "week"} className={`gl-tab${view === "week" ? " is-on" : ""}`} onClick={() => setView("week")}>Week</button>
         <button type="button" role="tab" aria-selected={view === "month"} className={`gl-tab${view === "month" ? " is-on" : ""}`} onClick={() => setView("month")}>Month</button>

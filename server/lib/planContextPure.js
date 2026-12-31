@@ -15,6 +15,8 @@ function filterHabits(habits, foods, excluder) {
 /** Pregnancy, under 18 and medical conditions: the plan is sized for maintenance (no calorie cut), never an aggressive target. */
 function adjustCoreForSafety(core, safety) {
   if (!safety || !safety.maintenanceOnly || !core || !core.energy || !(core.energy.tdee > 0)) return core;
+  // an underweight adult who is gaining keeps the surplus
+  if (core.energy.direction === 'gain') return core;
   const target = Math.max(core.floor, Math.round(core.energy.tdee / 10) * 10);
   return { ...core, target, direction: 'maintain', ranges: macroRanges(target, core.profile.currentWeightKg, 'maintain', undefined) };
 }

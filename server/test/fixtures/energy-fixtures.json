@@ -561,7 +561,7 @@
       }
     },
     {
-      "name": "C (sedentary baseline 0) -> 70% of burned kcal counts",
+      "name": "C (sedentary baseline 0) -> 70% of the workout counts, under 3,000 steps earns nothing",
       "plan": 2,
       "day": {
         "eaten": 1000,
@@ -571,10 +571,10 @@
       "expect": {
         "target": 1200,
         "burned": 300,
-        "bonus": 210,
-        "budget": 1410,
-        "remaining": 410,
-        "net": 952,
+        "bonus": 140,
+        "budget": 1340,
+        "remaining": 340,
+        "net": 882,
         "isDeficit": true
       }
     }

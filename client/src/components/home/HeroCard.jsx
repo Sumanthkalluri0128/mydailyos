@@ -40,7 +40,7 @@ export default function HeroCard({ greeting, name, dateText, coach, streakNote, 
       <div className="hr-panel">
         <small className="hr-date">{dateText}</small>
         <h1 className="hr-hello">{greeting}{name ? <>, <span className="hr-name">{name}</span></> : null} <span className="hr-sun" aria-hidden="true">☀️</span></h1>
-        <div className="hr-coach" data-tour="coach">
+        {coach !== null && <div className="hr-coach" data-tour="coach">
           <span role="button" tabIndex={0} aria-label="Ask your coach" onClick={() => onAsk?.()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onAsk?.(); } }}><Buddy scene={coach?.scene || "wave"} size={84} who={who} talk /></span>
           <div className="hr-bubble">
             <b>{coach?.title || "Your next step"}</b>
@@ -49,7 +49,7 @@ export default function HeroCard({ greeting, name, dateText, coach, streakNote, 
               {coach?.action && <button type="button" onClick={coach.action.onClick}>{coach.action.label}</button>}
             </span>
           </div>
-        </div>
+        </div>}
         {streakNote}
       </div>
     </section>

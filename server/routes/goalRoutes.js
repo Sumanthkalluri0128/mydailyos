@@ -15,6 +15,7 @@ const { markDailyDirty, markForecastStale } = require('../lib/coachDirty');
 const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { GOAL_METRICS } = require('../lib/journey');
 const { todayUtc } = require('../lib/dates');
+const { trackDietStart } = require('../lib/dietStart');
 
 const { s, body } = require('../lib/schema');
 const { createUnlessSame } = require('../lib/idempotent');
@@ -49,12 +50,13 @@ function checkWeightGoal(goal, changed) {
 // GET /api/goals/journey?today=YYYY-MM-DD — level, quests, missions, streak, weekly chapter, weight journey and my goals with live progress.
 /** A goal weight typed on the Goals page is saved to the profile, the one place it lives (with the same history and refresh as a Profile edit). */
 async function saveTargetWeight(uid, kg, today) {
-  const before = await Profile.findOne({ userId: uid }).select('goals').lean();
+  const before = await Profile.findOne({ userId: uid }).select('goals plan dietStartedOn').lean();
   const set = withGoalEffects({ 'goals.targetWeightKg': kg });
   const history = diffTargets(before?.goals || {}, set, today);
   const update = { $set: set };
   if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };
   const saved = await Profile.findOneAndUpdate({ userId: uid }, update, { new: true, upsert: true, setDefaultsOnInsert: true });
+  await trackDietStart(uid, before, today || todayUtc());
   await markForecastStale(CoachState, uid);
   await markDailyDirty(CoachState, uid);
   try { await refreshStoredTarget(Profile, saved); } catch (_) { /* the goal is saved either way */ }

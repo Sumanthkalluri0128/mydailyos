@@ -5,3 +5,4 @@
 .cook-item small{display:block;opacity:.75}.pantry-chips{display:flex;gap:6px;flex-wrap:wrap}
 .csv-map{display:grid;grid-template-columns:140px 1fr;gap:6px;align-items:center}
 .shop-aisle h4{margin:12px 0 4px}.shop-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.shop-row.done span{text-decoration:line-through;opacity:.6}
+.day-complete{margin:12px 0;padding:12px 14px;border-radius:14px;background:rgba(127,127,127,.12)}.day-complete label{display:flex;gap:10px;align-items:center;min-height:32px;font-weight:700;cursor:pointer}.day-complete input{width:20px;height:20px;margin:0;flex:none}.day-complete p{margin:6px 0 0;font-size:.9em}

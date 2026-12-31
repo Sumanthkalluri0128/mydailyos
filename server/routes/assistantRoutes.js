@@ -15,7 +15,7 @@ const { loadJourney } = require('../lib/journeyData');
 const { smoothTrend, trendRate } = require('../lib/trendWeight');
 const { estimateWeight, analysisRate } = require('../lib/weightEstimate');
 const { detectPlateau } = require('../lib/plateau');
-const { weeksToGoal, limitTargets } = require('../lib/energy');
+const { weeksToGoal, limitTargets, effectiveGoalKg } = require('../lib/energy');
 const { budgetForDay } = require('../lib/dayBudget');
 const { suggestFoods } = require('../lib/suggest');
 const { loadPlanContext } = require('../lib/planContext');
@@ -79,7 +79,7 @@ async function buildSnapshot(uid, today, hour) {
   const weight = {
     latestKg: latest, trendKg: series.length ? series[series.length - 1].trendKg : null, targetKg: g.targetWeightKg || null, paceKg: g.weeklyPaceKg || null,
     ratePerWeek: rateSource === 'scale' && Number.isFinite(rate) ? Math.round(rate * 100) / 100 : null,
-    etaWeeks: latest && g.targetWeightKg ? weeksToGoal(latest, g.targetWeightKg, rateSource === 'scale' && Math.abs(rate) > 0.1 ? Math.abs(rate) : g.weeklyPaceKg || 0.5) : null,
+    etaWeeks: latest && g.targetWeightKg ? weeksToGoal(latest, effectiveGoalKg({ ...p, goals: g }), rateSource === 'scale' && Math.abs(rate) > 0.1 ? Math.abs(rate) : g.weeklyPaceKg || 0.5) : null,
     plateau: pl && ['plateau', 'wrong_direction', 'drifting', 'estimated_up', 'estimated'].includes(pl.status) ? pl.message : '',
     rateSource, estimatedChangeKg: estimate && estimate.meaningful ? estimate.deltaKg : null,
   };

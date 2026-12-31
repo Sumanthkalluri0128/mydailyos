@@ -1,0 +1,61 @@
+export type Sex = 'male' | 'female' | 'other' | '';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very_active' | 'extra_active';
+
+export type GoalDirection = 'lose' | 'maintain' | 'gain';
+export type EnergyProfile = {
+  age?: number | null; sex?: string | null; heightCm?: number | null; currentWeightKg?: number | null;
+  activityLevel?: string | null;
+  dietPref?: string | null;                                       // Food Preferences diet; 'veg' / 'vegan' / 'jain' / 'sattvic' cap automatic protein
+  trendWeightKg?: number | null;                                   // optional: direction and the near-goal easing are judged on this instead of the latest weigh-in
+  activityMode?: string | null;                                   // 'auto' = level from recent days, 'manual' = the level you chose
+  autoActivity?: { targetLevel?: string | null; multiplier?: number | null } | null;
+  measuredTdee?: { ratio?: number | null; confidence?: string | null } | null; // measured / formula maintenance (server refreshes it daily)
+  ageSetAt?: string | null;                                       // the day `age` was saved: age then advances by itself
+  goals?: { calorieFloor?: number | null; targetWeightKg?: number | null; weeklyPaceKg?: number | null; calorieMode?: string | null; calorieTarget?: number | null; proteinTarget?: number | null; bodyType?: string | null; buildMode?: boolean | null; waterTargetMl?: number | null; stepsTarget?: number | null; exerciseMinutesTarget?: number | null } | null;
+};
+
+export type ExpectedEnergy = {
+  weightKg: number;
+  bmr: number;
+  tdee: number;             // maintenance calories (formula, moved toward the measured maintenance once there is enough data)
+  formulaTdee: number; measuredTdee: boolean; measuredWeight: number; measuredRatio: number | null;
+  paceAsked: number; paceCapped: boolean; // the pace requested, and whether the safe limit (1 % of body weight a week) lowered it
+  direction: GoalDirection;
+  nearGoalEasing: boolean; goalRamp: number; // the daily gap fades out inside 1.5 kg of the goal (full gap at 1.5 kg, none at 0.4 kg)
+  pace: number;             // kg per week
+  gap: number;              // daily deficit / surplus implied by the pace
+  atFloor: boolean;         // the chosen pace was too aggressive, target held at the safe minimum
+  reason: SafetyReason | null; // why there is no calorie cut (or the goal was raised); null = no safety rule applied
+  reasons: SafetyReason[];
+  autoTarget: number;       // what the plan calculates
+  mode: 'auto' | 'manual';
+  calorieTarget: number;    // what to eat: autoTarget, or the person's own number in manual mode
+  baselineActivityKcal: number; // activity already baked into maintenance (the part of the multiplier above "sedentary")
+};
+
+export type SafetyReason = 'pregnant' | 'breastfeeding' | 'under18' | 'medical' | 'underweight' | 'build-review' | 'goal-below-healthy';
+export type SafetyNotice = { code: SafetyReason; title: string; text: string };
+
+export type BodyType = 'lean' | 'athletic' | 'muscular' | 'balanced';
+export type DayBalance = {
+  target: number; burned: number; counted: number; bonus: number; extra: number; budget: number; eaten: number; remaining: number;
+  net: number | null; isDeficit: boolean | null; fatKg: number | null; baselineActivityKcal: number | null; hasPlan: boolean;
+};
+export type Macros = { protein: number; fat: number; carbs: number; fiber: number };
+export type MacroRange = { min: number; max: number; goal: number; belowRda?: boolean }; // belowRda: the budget is too small for the 130 g carb minimum, the range starts just under the plan's own goal
+export type Targets = {
+  ready: boolean; energy: ExpectedEnergy | null; direction: GoalDirection; bodyType: string; bodyLabel: string;
+  calories: number; calorieMode: 'auto' | 'manual'; macros: Macros; baseMacros: Macros; budget: number;
+  ranges: { protein: MacroRange; fat: MacroRange; carbs: MacroRange; fiber: MacroRange };
+  limits: { sodiumMg: number; sugar: number }; proteinSource: 'auto' | 'custom';
+  waterMl: number; steps: number; exerciseMinutes: number; goalWeightKg: number | null; paceKgPerWeek: number | null; weeksToGoal: number | null;
+};
+export type WeightProgress = {
+  direction: 'lose' | 'gain'; startKg: number; currentKg: number; targetKg: number; totalKg: number; doneKg: number; remainingKg: number;
+  pct: number; weeksLeft: number; reached: boolean; exact: { totalKg: number; doneKg: number; remainingKg: number };
+};
+// Typed signatures for the generated functions below (the file itself is untyped JavaScript with ts-nocheck).
+export declare function safetyNotice(profile: any): SafetyNotice | null;
+export declare function safetyReasons(profile: any): SafetyReason[];
+export declare function effectiveGoalKg(profile: any, targetKg?: number | null): number;
+export declare function minHealthyKg(heightCm: number): number;

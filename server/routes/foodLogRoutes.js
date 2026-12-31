@@ -11,6 +11,10 @@ const { catalogueFoods } = require('../lib/foodCache');
 const { addDays, todayUtc } = require('../lib/dates');
 const Profile = require('../models/Profile');
 const { eventExtraMap } = require('../lib/eventExtra');
+const DayMark = require('../models/DayMark');
+const CoachState = require('../models/CoachState');
+const { markCoachDirty } = require('../lib/coachDirty');
+const { dayStatus, saveDayMark } = require('../lib/dayMarks');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -33,6 +37,21 @@ router.get('/', wrap(async (req, res) => {
   // quick: true = an estimate ("eating out"), so the apps can offer "Correct the estimate" instead of the portion editor
   const qid = quick ? String(quick._id) : '';
   res.json({ success: true, logs: qid ? logs.map((l) => (String(l.foodId && l.foodId._id ? l.foodId._id : l.foodId) === qid ? { ...l, quick: true } : l)) : logs });
+}));
+
+// The "Day complete" tick. PUT sets the state (never toggles), so an offline replay or a retry changes nothing.
+router.get('/day-complete', wrap(async (req, res) => {
+  const date = v.date(req.query.date);
+  const today = req.query.today ? v.date(req.query.today, 'today') : todayUtc();
+  res.json({ success: true, ...(await dayStatus(req.user.id, date, today)) });
+}));
+router.put('/day-complete', wrap(async (req, res) => {
+  const date = v.date(req.body?.date);
+  if (date > addDays(todayUtc(), 2)) throw new HttpError(400, 'A day that far ahead cannot be complete yet');
+  const complete = v.bool(req.body?.complete, 'complete');
+  await saveDayMark(DayMark, req.user.id, date, complete);
+  await markCoachDirty(CoachState, req.user.id);
+  res.json({ success: true, date, complete });
 }));
 
 router.get('/summary', wrap(async (req, res) => {

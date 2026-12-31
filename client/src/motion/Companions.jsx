@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import "./stickers.css";
 import { ALL, CHARS, dayChar, stickerFor } from "./chars";
 import { insights, reactTo, reply, say } from "./talk";
+import { getFlags } from "../utils/flagStore";
+import { flagOn } from "../utils/flags";
 import { getCtx, refreshCtx } from "./ctxStore";
 import { buzz, fireConfetti } from "./motion";
 import { apiFetch } from "../config/api";
@@ -20,7 +22,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const calm = () => document.documentElement.classList.contains("ff-calm") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const offKey = "ff_companions_off", castKey = "ff_companions_cast", bondKey = "ff_bond";
-export const companionsEnabled = () => { try { return localStorage.getItem(offKey) !== "1"; } catch { return true; } };
+let startOff = false; // set for people who signed up with "daily-message" on; their own switch always wins
+export const companionsEnabled = () => { try { const v = localStorage.getItem(offKey); return v === null ? !startOff : v !== "1"; } catch { return !startOff; } };
+export function setCompanionsStartOff(v) { if (startOff !== !!v) { startOff = !!v; window.dispatchEvent(new Event("ff:companions")); } }
 export function setCompanionsEnabled(on) { try { localStorage.setItem(offKey, on ? "0" : "1"); } catch { /* ignore */ } window.dispatchEvent(new Event("ff:companions")); }
 
 // ---- bond: how close you are to each character (grows when you pet, feed and play)
@@ -61,7 +65,14 @@ export default function Companions() {
   useEffect(() => { const f = () => setOn(companionsEnabled()); window.addEventListener("ff:companions", f); return () => window.removeEventListener("ff:companions", f); }, []);
   const [authed, setAuthed] = useState(() => isSignedIn());
   useEffect(() => { const t = setInterval(() => setAuthed(isSignedIn()), 2500); return () => clearInterval(t); }, []);
-  if (!on || !authed) return null;
+  // the saved default for this person is read from their profile; until it is known, a person with no choice of their own sees nothing
+  const [known, setKnown] = useState(false);
+  useEffect(() => {
+    if (!authed) { setKnown(false); setCompanionsStartOff(false); return; }
+    apiFetch("/api/profile").then((r) => r.json()).then((d) => { if (d?.profile) { setCompanionsStartOff(d.profile.companionsStartOff); setKnown(true); } }).catch(() => {});
+  }, [authed]);
+  const chosen = (() => { try { return localStorage.getItem(offKey) !== null; } catch { return false; } })();
+  if (!on || !authed || !(known || chosen)) return null;
   return <Layer />;
 }
 
@@ -232,6 +243,7 @@ function Layer() {
         if (d.type === "success") await refreshCtx(true);
         if (d.type === "success" && /water|\bml\b|drink/.test(t)) { dropItem("water", pick(["💧", "🥤"])); return; }
         if (d.type === "success" && /food|meal|ate |eaten|recipe|logged|added/.test(t) && !/weight|task|habit|goal/.test(t)) { dropItem("food", pick(FOODS)); return; }
+        if (flagOn(getFlags(), "daily-message")) { hop(i, 560); return; } // no unprompted remarks: they only move
         const r = reactTo(d.message, d.type || "success", getCtx(), view[i]?.w || cast.current[i]);
         showBubble(i, { text: r.text, who: CHARS[cast.current[i]] }, 6000, MOOD_SCENE[r.mood] || "cheer");
         hop(i, 560); buzz(10); burst(i, r.mood === "sad" ? "💧" : "✨", 2);
@@ -246,7 +258,7 @@ function Layer() {
   useEffect(() => {
     refreshCtx();
     const t = setInterval(() => {
-      if (document.hidden || viewRef.current.some((v) => v.bubble)) return;
+      if (flagOn(getFlags(), "daily-message") || document.hidden || viewRef.current.some((v) => v.bubble)) return;
       const i = 0, w = viewRef.current[i].w;
       refreshCtx().then((ctx) => {
         const ins = insights(ctx, w);

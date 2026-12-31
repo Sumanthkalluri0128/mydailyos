@@ -1,6 +1,7 @@
 // Data-access helpers shared by /progress, /account/export and the achievements/weekly endpoints.
 const mongoose = require('mongoose');
 const WeightLog = require('../models/WeightLog');
+const DayMark = require('../models/DayMark');
 const FoodLog = require('../models/FoodLog');
 const ActivityLog = require('../models/ActivityLog');
 const WaterLog = require('../models/WaterLog');
@@ -19,6 +20,8 @@ const emptyDay = (date) => ({
   weightKg: null,
   weighIn: false,
   calories: 0,
+  mealTypes: 0,        // how many different meals have food (lib/completeDay.js)
+  complete: null,      // the "Day complete" tick: true / false, or null = never touched
   protein: 0,
   carbohydrates: 0,
   fat: 0,
@@ -41,21 +44,25 @@ async function buildHistory(userId, from, to) {
   const dates = enumerate(from, to);
   const range = { $gte: from, $lte: to };
   const [stepMap, fallbackWeight] = await Promise.all([stepsByDate(userId, from, to), profileWeight(userId)]);
-  const [foods, activities, water, weights, priorWeight, tasks, habits] = await Promise.all([
-    FoodLog.find({ userId, date: range }).select('date nutritionTotal').lean(),
+  const [foods, activities, water, weights, priorWeight, tasks, habits, marks] = await Promise.all([
+    FoodLog.find({ userId, date: range }).select('date mealType nutritionTotal').lean(),
     ActivityLog.find({ userId, date: range }).select({ date: 1, durationMinutes: 1, caloriesBurned: 1, sets: { $slice: 1 } }).lean(),
     WaterLog.find({ userId, date: range }).select('date amountMl').lean(),
     weightPoints(userId, { date: range }),
     weightPoints(userId, { date: { $lt: from } }, { sort: -1, limit: 4 }).then((p) => (p.length ? p[p.length - 1] : null)),
     Task.find({ userId, date: range, ...VISIBLE_TASK }).select('date completed').lean(),
     HabitLog.find({ userId, date: range }).select('date completed').lean(),
+    DayMark.find({ userId, date: range }).select('date complete').lean(),
   ]);
 
   const dayMap = new Map(dates.map((d) => [d, emptyDay(d)]));
 
+  for (const m of marks) if (dayMap.has(m.date)) dayMap.get(m.date).complete = m.complete;
+  const meals = new Set();
   for (const log of foods) {
     const day = dayMap.get(log.date);
     if (!day) continue;
+    if (!meals.has(`${log.date}|${log.mealType}`)) { meals.add(`${log.date}|${log.mealType}`); day.mealTypes += 1; }
     const n = log.nutritionTotal || {};
     day.calories += Number(n.calories || 0);
     day.protein += Number(n.protein || 0);

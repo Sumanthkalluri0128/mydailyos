@@ -15,7 +15,7 @@ let server, base, mongoose, M, users = {}, tokens = {};
 async function call(token, method, path, body) {
   const res = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const text = await res.text(); let json = {}; try { json = JSON.parse(text); } catch { json = { text }; }
-  return { status: res.status, ...json };
+  return { ...json, status: res.status };   // the HTTP status wins: some bodies carry their own `status` ("insufficient")
 }
 const dates = (from, to) => { const out = []; for (let d = new Date(from + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= to; d = new Date(d.getTime() + 86400000)) out.push(d.toISOString().slice(0, 10)); return out; };
 const LOGS = ['FoodLog', 'ActivityLog', 'WaterLog', 'WeightLog', 'HealthLog', 'HabitLog', 'Task', 'LiftEntry', 'BodyPlanSession', 'SyncRecord', 'Recipe', 'SavedMeal', 'Food', 'CustomPlanSet', 'PlanTemplate', 'Medicine', 'MedLog', 'Fast'];
@@ -136,7 +136,7 @@ test('with old logs present, every analysis equals the same person without them'
   await call(tokens.b, 'POST', '/api/account/fresh-start', { today: RESET, confirm: true });
   const fresh = dates(RESET, TODAY);
   await addLogs(users.a, fresh, { kg0: 85 }); await addLogs(users.b, fresh, { kg0: 85 });
-  for (const k of ['a', 'b']) await M.Profile.updateOne({ userId: users[k] }, { $set: { age: 30, sex: 'male', heightCm: 178, currentWeightKg: 85, activityLevel: 'light' } });
+  for (const k of ['a', 'b']) await M.Profile.updateOne({ userId: users[k] }, { $set: { age: 30, sex: 'male', heightCm: 178, currentWeightKg: 85, activityLevel: 'light', 'goals.stepsTarget': 9000, 'goals.calorieFloor': 1500 } });   // the settings a reset keeps must match too
 
   const { loadCore } = require('../lib/planData');
   const { loadDaily } = require('../lib/dailyCoachData');
@@ -199,7 +199,7 @@ test('after a reset the screens answer calmly (no errors, no NaN) for a person w
   const paths = ['/api/profile', '/api/goals/simple', '/api/goals/journey', '/api/progress/achievements', '/api/progress/streaks', '/api/progress/weekly', '/api/plan/trend', '/api/plan/score', '/api/plan/outcomes', '/api/plan/patterns', '/api/plan/over-days', '/api/coach/weekly', '/api/coach/body', '/api/coach/hub', '/api/coach/weight-jump', '/api/coach/goal-range', '/api/body-plan', '/api/wrapped?health=1', '/api/lifts/summary'];
   for (const p of paths) {
     const r = await call(tokens.c, 'GET', `${p}${p.includes('?') ? '&' : '?'}today=${TODAY}&date=${TODAY}`);
-    assert.ok(r.status < 500, `${p} -> ${r.status}`);
+    assert.ok(r.status < 500, `${p} -> ${r.status} ${r.message || ''}`);
     assert.ok(!/NaN|undefined/.test(JSON.stringify(r)), `${p} has NaN/undefined`);
   }
 });

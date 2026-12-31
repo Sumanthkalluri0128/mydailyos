@@ -50,13 +50,20 @@ test('gain: slow with missed training restores training first', () => {
 });
 
 test('gain: slow with good behaviour waits one week, then adds food, never above maintenance + 600', () => {
-  const days = build(GAIN, 0.02 / 7);
-  const first = run(GAIN, days);
+  // a slow starting pace: +150 kcal fits under the safe gain pace (0.5 % of body weight a week)
+  const SLOW = P({ currentWeightKg: 70, goals: { targetWeightKg: 76, weeklyPaceKg: 0.1 } });
+  const days = build(SLOW, -0.02 / 7);
+  const first = run(SLOW, days);
   assert.equal(first.action, 'WAIT_ONE_MORE');
-  const second = weeklyDecision({ profile: GAIN, days, today: TODAY, state: { ...FRESH, ...first.state } });
+  const second = weeklyDecision({ profile: SLOW, days, today: TODAY, state: { ...FRESH, ...first.state } });
   assert.equal(second.action, 'LADDER_RAISE');
-  const e = E.expectedEnergy(GAIN);
+  const e = E.expectedEnergy(SLOW);
   assert.ok(second.apply.calorieTarget > e.calorieTarget && second.apply.calorieTarget <= e.tdee + 600);
+  // at 0.25 kg a week the cap (0.35) leaves only about +110: that is not +150, so nothing is offered
+  const capped = build(GAIN, 0.02 / 7);
+  const c2 = weeklyDecision({ profile: GAIN, days: capped, today: TODAY, state: { ...FRESH, ...run(GAIN, capped).state } });
+  assert.equal(c2.action, 'RAISE_NOT_AVAILABLE');
+  assert.equal(c2.apply, null);
 });
 
 test('gain: weight up but lifts falling = no calorie change, check sleep, protein, progression', () => {

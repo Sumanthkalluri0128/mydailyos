@@ -102,7 +102,9 @@ export default function SenseiChat({ onDone, onClose, focus = null }) {
       const r = await apiFetch("/api/food-prefs/answer", { method: "POST", body: JSON.stringify({ today, ...body }) });
       const d = await r.json();
       if (!r.ok) { setErr(d.message || "I could not save that."); return null; }
-      setState((s) => ({ ...s, ...d })); return d;
+      setState((s) => ({ ...s, ...d }));
+      if (body.id === "health") window.dispatchEvent(new Event("ff:refresh")); // the calorie target and the safety note follow at once
+      return d;
     } catch { setErr("I could not save that. Check your connection."); return null; } finally { setBusy(false); }
   };
 

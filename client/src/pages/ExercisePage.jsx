@@ -11,12 +11,15 @@ import { estimateBurn } from "../utils/energy";
 import { mainKgNow, useMainWeight } from "../utils/mainWeight";
 import { editRequest } from "../utils/logEdit";
 import Training from "../components/Training";
+import { useFlag } from "../utils/flagStore";
+import { CHOICES_FLAG } from "../utils/workoutChoice";
 // ONE logger for everything you do: the same screen as the Gym log (sets x reps x weight for lifts, seconds for holds, minutes + pace for cardio).
 // What you log here lands in the Gym log and is counted once in Exercise and Home (utils/gymSyncRunner.js), so nothing is entered twice.
 import ExerciseLogger from "../components/exercise/ExerciseLogger";
 import ExerciseMuscles from "../components/exercise/ExerciseMuscles";
 
 function ExercisePage({ onBack }) {
+  const choices = useFlag(CHOICES_FLAG, false); // this page is then "History": logging lives on "Log"
   const [activities, setActivities] = useState([]);
   const [logs, setLogs] = useState([]);
 
@@ -477,7 +480,7 @@ function ExercisePage({ onBack }) {
       <div className="page-header">
 
         <div>
-          <div className="bd-head"><h1>Exercise</h1><Buddy who="goku" scene="lift" size={76} says="Let's lift!" /></div>
+          <div className="bd-head"><h1>{choices ? "History" : "Exercise"}</h1><Buddy who="goku" scene="lift" size={76} says="Let's lift!" /></div>
 
           <p>
             Track your activities and calories burned.
@@ -548,6 +551,13 @@ function ExercisePage({ onBack }) {
           LOG AN EXERCISE (the same logger as the Gym log: the form follows the exercise you pick)
       ====================================================== */}
 
+      {choices ? (
+        // History first: logging is one tap away here (and still has the "By time" form the Log page does not)
+        <details className="large-card">
+          <summary>＋ Log something</summary>
+          <ExerciseLogger timeForm={timeForm} />
+        </details>
+      ) : (
       <div className="large-card">
         <div className="section-header">
           <div>
@@ -557,8 +567,9 @@ function ExercisePage({ onBack }) {
         </div>
         <ExerciseLogger timeForm={timeForm} />
       </div>
+      )}
 
-      <Training activities={activities} onLogged={fetchLogs} />
+      {!choices && <Training activities={activities} onLogged={fetchLogs} />}
 
       <ExerciseMuscles logs={history} refreshKey={logs.length} />
 

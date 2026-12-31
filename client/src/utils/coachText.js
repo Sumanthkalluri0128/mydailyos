@@ -24,9 +24,9 @@ function weeklyVars(w) {
   const m = (w && w.metrics) || {};
   const ap = (w && w.apply) || {};
   return {
-    rate: Math.abs(num(m.rateKgWk)).toFixed(2), plan: num(m.targetLossKgWk).toFixed(2), min: 6, have: num(m.weighIns14), food: num(m.foodDays14),
+    rate: Math.abs(num(m.rateKgWk)).toFixed(2), plan: num(m.targetLossKgWk).toFixed(2), min: 6, have: num(m.weighIns14), food: num(m.foodDays14), more: Math.max(0, 8 - num(m.foodDays14)),
     adh: Math.round(num(m.adherence) * 100), avg: fmt(m.stepsAvg), target: fmt(m.stepsTarget), sessions: num(m.sessionsPerWeek).toFixed(1), planned: num(m.plannedDays),
-    to: fmt(ap.stepsTarget), plus: ap.stepsTarget ? fmt(num(ap.stepsTarget) - num(ap.from)) : "", kcal: ap.calorieTarget ? fmt(ap.calorieTarget) : "100", day: num(m.cycleDay), len: num(m.cycleLen),
+    to: fmt(ap.stepsTarget), plus: ap.stepsTarget ? fmt(num(ap.stepsTarget) - num(ap.from)) : "", kcal: "100", day: num(m.cycleDay), len: num(m.cycleLen),
   };
 }
 

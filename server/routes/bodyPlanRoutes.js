@@ -1,6 +1,7 @@
 // Body plan: GET builds the plan for the body goal the person picked (or previews another one); POST /apply saves that goal so every
 // calorie / macro / quest number in the app follows it. Both take the person's training setup (place, level, days, minutes, equipment,
 // limits, focus): GET previews it without saving, POST /apply saves it with the body goal.
+const { trackDietStart } = require('../lib/dietStart');
 const { withGoalEffects } = require('../lib/weightGoal');
 const express = require('express');
 const CoachState = require('../models/CoachState');
@@ -136,7 +137,7 @@ router.post('/apply', wrap(async (req, res) => {
   if (!profile?.goals?.bodyPlanStartedOn) trainingSet['goals.bodyPlanStartedOn'] = date || todayUtc(); // week counting starts the day the plan is first saved
   if (plan.safety.some((s) => s.id === 'underweight')) {
     // Underweight: save the body goal for macros but never set a weight-loss target.
-    await Profile.updateOne({ userId: req.user.id }, { $set: { 'goals.bodyType': type, 'goals.targetWeightKg': null, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', ...(profile?.plan?.active ? { 'plan.active': false } : {}), ...trainingSet } });
+    await Profile.updateOne({ userId: req.user.id }, { $set: { 'goals.bodyType': type, 'goals.targetWeightKg': null, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', 'goals.buildMode': plan.mode === 'build', ...(plan.mode === 'build' ? { 'goals.weeklyPaceKg': plan.goal.buildPaceKg } : {}), ...(profile?.plan?.active ? { 'plan.active': false } : {}), ...trainingSet } });
     await markForecastStale(CoachState, req.user.id);
     try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
     return res.json({ success: true, applied: { bodyType: type, targetWeightKg: null, training: !!sentTraining }, measures, plan });
@@ -150,13 +151,27 @@ router.post('/apply', wrap(async (req, res) => {
     ...trainingSet,
   };
   if (plan.mode === 'lose') set['goals.weeklyPaceKg'] = plan.goal.weeklyPaceKg;
+  set['goals.buildMode'] = plan.mode === 'build';
+  if (plan.mode === 'build') set['goals.weeklyPaceKg'] = plan.goal.buildPaceKg;
   // Choosing a body goal also starts (or ends) the weight-progress record, so the Home and Progress cards follow it everywhere.
   Object.assign(set, progressRecordFor({ profile, plan, today: date || todayUtc(), startMode: req.body?.startMode }));
   withGoalEffects(set);
   await Profile.updateOne({ userId: req.user.id }, { $set: set });
+  await trackDietStart(req.user.id, profile, date || todayUtc());
   await markForecastStale(CoachState, req.user.id);
   try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
   res.json({ success: true, applied: { bodyType: type, targetWeightKg: set['goals.targetWeightKg'], weeklyPaceKg: set['goals.weeklyPaceKg'] ?? null, stepsTarget: plan.steps, training: !!sentTraining }, measures, plan });
+}));
+
+// Training setup on its own (used by the Goals screen rollout): saves where / level / days / time / equipment / limits / focus and
+// nothing else, so changing how you train never rewrites a goal or a daily target.
+router.post('/training', wrap(async (req, res) => {
+  if (!req.body?.training || typeof req.body.training !== 'object') throw new HttpError(400, 'training is required');
+  const date = req.body?.date ? v.date(req.body.date) : undefined;
+  await Profile.updateOne({ userId: req.user.id }, { $set: { training: sanitizePrefs(req.body.training) } }, { upsert: true });
+  await markForecastStale(CoachState, req.user.id);
+  const { chosen, plan } = await build(req.user.id, '', undefined, date);
+  res.json({ success: true, chosen, plan });
 }));
 
 // ---------------------------------------------------------------- sessions: what the person did (the plan adapts to these)

@@ -21,6 +21,8 @@ const { inferDiet } = require('../lib/smartPlan');
 const { dailyTarget } = require('../lib/energy');
 const { norm } = require('../lib/foodSafety');
 const Q = require('../lib/planQuestions');
+const { setHealthFlags } = require('../lib/healthFlags');
+const { setDietPref } = require('../lib/dietPref');
 const L = require('../lib/senseiLines');
 
 const router = express.Router();
@@ -130,6 +132,8 @@ router.post('/answer', wrap(async (req, res) => {
     }
   }
   const saved = await savePrefs(uid, before, after, qid);
+  if (qid === 'health' && req.body?.skipped !== true) { await setHealthFlags(uid, saved.health?.flags); profile.healthFlags = saved.health?.flags || []; }
+  if (saved.diet !== before.diet) { await setDietPref(uid, saved.diet); profile.dietPref = saved.diet || ''; }
   const follow = req.body?.skipped === true ? null : Q.followUp(qid, saved);
   const ctx = { today: req.body?.today ? v.date(req.body.today, 'today') : todayUtc() };
   res.json({ success: true, followUp: follow ? questionView(follow, saved, ctx, 0, 1) : null, ...publicState(saved, profile, ctx) });
@@ -193,6 +197,8 @@ router.delete('/feedback', wrap(async (req, res) => {
 
 router.delete('/', wrap(async (req, res) => {
   await FoodPreference.deleteOne({ userId: req.user.id });
+  await setDietPref(req.user.id, '');
+  await setHealthFlags(req.user.id, []);
   res.json({ success: true });
 }));
 

@@ -71,7 +71,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
         <div><span>{e.mode === "manual" ? "Daily target (yours)" : "Daily target (what to eat)"}</span><strong>{n(b.target)} kcal</strong></div>
         <div><span>Maintenance (what you burn)</span><strong>{n(e.tdee)} kcal</strong></div>
         <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)}{b.stepOverlap ? ` − ${n(b.stepOverlap)} already in the workout` : ""})</span><strong>{n(b.burned)} kcal</strong></div>
-        <div><span>Already counted in your target</span><strong>− {n(Math.min(b.burned, e.baselineActivityKcal))} kcal</strong></div>
+        <div><span>Already counted in your target</span><strong>− {n(b.counted)} kcal</strong></div>
         <div><span>Extra food earned by activity</span><strong>+ {n(b.bonus)} kcal</strong></div>
       </div>
       <div className={`balance-result ${deficit ? "deficit" : "surplus"}`}>
@@ -96,7 +96,7 @@ export default function CalorieBalance({ refreshKey = 0, collapsible = false, sh
             <div><span>{e.mode === "manual" ? "Daily target (yours)" : "Daily target (what to eat)"}</span><strong>{n(b.target)} kcal</strong></div>
             <div><span>Maintenance (what you burn)</span><strong>{n(e.tdee)} kcal</strong></div>
             <div><span>Activity today (workouts {n(state.workout)} + steps {n(state.stepKcal)}{b.stepOverlap ? ` − ${n(b.stepOverlap)} already in the workout` : ""})</span><strong>{n(b.burned)} kcal</strong></div>
-            <div><span>Already counted in your target</span><strong>− {n(Math.min(b.burned, e.baselineActivityKcal))} kcal</strong></div>
+            <div><span>Already counted in your target</span><strong>− {n(b.counted)} kcal</strong></div>
             <div><span>Extra food earned by activity</span><strong>+ {n(b.bonus)} kcal</strong></div>
           </div>
           <div className={`balance-result ${deficit ? "deficit" : "surplus"}`}>

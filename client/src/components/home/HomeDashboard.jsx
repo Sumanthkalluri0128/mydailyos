@@ -3,10 +3,12 @@
 // Everything on it is tappable: cards open their page, water/steps have quick-add sheets, habits and tasks tick off with a cheer.
 import { useEffect, useMemo, useState } from "react";
 import { MicroToggle } from "../MicroCard";
+import { useFlag } from "../../utils/flagStore";
 import { createPortal } from "react-dom";
 import "./home.css";
 import "../homefocus.css";
 import HeroCard from "./HeroCard";
+import DailyMessage from "../DailyMessage";
 import TodayWorkoutCard from "./TodayWorkoutCard";
 import ErrorBoundary from "../ErrorBoundary";
 const Safe = ({ name, children }) => <ErrorBoundary scope="home-card" name={name}>{children}</ErrorBoundary>;
@@ -116,6 +118,8 @@ function Spark({ points }) {
 }
 
 export default function HomeDashboard({ profile, summary, activity, water, waterTarget, latestWeight, weightHistory, tasks, setTasks, habits, habitLogs, setHabitLogs, goTo, onAsk, syncTick, onChanged }) {
+  const simpleNav = useFlag("simple-nav", true); // habits and tasks then live under More
+  const daily = useFlag("daily-message"); // one coach message; the advice cards move to the Coach page
   const cast = useCast();
   const today = getLocalDate();
   const hour = new Date().getHours();
@@ -151,6 +155,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
   // ---- coach: the one most important next step (same engine as Ask FlexFit)
   const [next, setNext] = useState(null);
   useEffect(() => {
+    if (daily) return undefined;
     let alive = true;
     apiFetch("/api/assistant/ask", { method: "POST", body: JSON.stringify({ question: "What should I do next?", today, hour }) })
       .then((r) => r.json()).then((d) => { if (alive && d?.success) setNext({ text: d.top || d.text.split("\n")[0], actions: d.actions || [] }); }).catch(() => {});
@@ -160,6 +165,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
   const [step, setStep] = useState(null);
   const { t } = useT();
   useEffect(() => {
+    if (daily) return undefined;
     let alive = true;
     apiFetch("/api/coach/next-step", { method: "POST", body: JSON.stringify({ hour, meals: summary?.meals || {}, waterMl: n0(water?.totalMl), waterTargetMl: n0(waterTarget), steps: n0(activity?.steps), stepsTarget: stepsT, budget: n0(bal.budget), eaten: n0(summary?.calories) }) })
       .then((r) => r.json()).then((d) => { if (alive && d?.success) setStep(d.step); }).catch(() => {});
@@ -240,7 +246,8 @@ export default function HomeDashboard({ profile, summary, activity, water, water
 
   return (
     <div className={`hd${tone.gentle ? " hd-gentle" : ""}`}>
-      <Safe name="HeroCard"><HeroCard greeting={greet(hour)} name={name} dateText={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }).toUpperCase()} coach={coach} onAsk={onAsk} /></Safe>
+      <Safe name="HeroCard"><HeroCard greeting={greet(hour)} name={name} dateText={new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }).toUpperCase()} coach={daily ? null : coach} onAsk={onAsk} /></Safe>
+      {daily && <Safe name="DailyMessage"><DailyMessage goTo={goTo} /></Safe>}
       <FirstWeekChecklist />
 
       {/* ---------- stat cards: each number appears once, in its own card ---------- */}
@@ -286,7 +293,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
 
       {/* ---------- quick help: three equal tiles in one row (they open into full-width cards when used) ---------- */}
       <section className="hd-help" aria-label="Quick help">
-        {showCard("checkin") && <Safe name="CheckIn"><CheckIn state={coachState} reload={reloadCoach} /></Safe>}
+        {showCard("checkin") && <Safe name="CheckIn"><CheckIn button={daily} state={coachState} reload={reloadCoach} /></Safe>}
         <Safe name="RoughDay"><RoughDay state={coachState} reload={reloadCoach} /></Safe>
         {showCard("eventmode") && <Safe name="EventMode"><EventMode event={coachState?.event} reload={reloadCoach} /></Safe>}
         <div className="cc-strip"><span>Feeling a craving?</span><CravingTimer onLogged={onChanged} /></div>
@@ -335,6 +342,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
           <MicroToggle losing={e?.direction === "lose"} />
         </div>
 
+        {!simpleNav && (
         <div className="pn pn-hab">
           <header><span className="pn-ic b">🎯</span><div><h2>Today's Habits</h2><p>{habits.length ? `${habitsDone} of ${habits.length} done` : "Keep your daily habits consistent."}</p></div><button type="button" className="pn-btn ghost" onClick={() => goTo("habit")}>+ Habit</button></header>
           {habits.length === 0 ? <p className="empty">No habits yet. Add one and tick it off every day.</p> : (
@@ -352,19 +360,21 @@ export default function HomeDashboard({ profile, summary, activity, water, water
             </ul>
           )}
         </div>
+        )}
       </section>
 
       {/* ---------- this week: side quest next to the weekly review (sits under nutrition · macros · habits) ---------- */}
       <section className="hd-week" aria-label="This week">
-        {showCard("sidequest") && <Safe name="SideQuest"><SideQuest state={coachState} setState={setCoachState} reload={reloadCoach} /></Safe>}
-        {!tone.gentle && <Safe name="CoachNextActionCard"><CoachNextActionCard /></Safe>}
+        {!daily && showCard("sidequest") && <Safe name="SideQuest"><SideQuest state={coachState} setState={setCoachState} reload={reloadCoach} /></Safe>}
+        {!daily && !tone.gentle && <Safe name="CoachNextActionCard"><CoachNextActionCard /></Safe>}
         <Safe name="TodayWorkoutCard"><TodayWorkoutCard onOpen={() => goTo("workouts")} /></Safe>
-        {!tone.gentle && <Safe name="DayGuideCard"><DayGuideCard /></Safe>}
-        {!tone.gentle && <Safe name="OverDayCard"><OverDayCard onPlan={() => goTo("planner")} /></Safe>}
+        {!daily && !tone.gentle && <Safe name="DayGuideCard"><DayGuideCard /></Safe>}
+        {!daily && !tone.gentle && <Safe name="OverDayCard"><OverDayCard onPlan={() => goTo("planner")} /></Safe>}
       </section>
 
       {/* ---------- tasks · progress · scene ---------- */}
       <section className="hd-low">
+        {!simpleNav && (
         <div className="pn pn-task">
           <header><span className="pn-ic v">📋</span><div><h2>Today's Tasks</h2><p>{tasks.length ? `${tasksDone} of ${tasks.length} done` : "Stay on top of your day."}</p></div><button type="button" className="pn-btn ghost" onClick={() => goTo("task")}>All</button></header>
           {tasks.length === 0 ? <p className="empty"><b>No tasks for today.</b><br />Add a task to stay productive!</p> : (
@@ -380,6 +390,7 @@ export default function HomeDashboard({ profile, summary, activity, water, water
           )}
           <form className="addrow" onSubmit={addTask}><input value={newTask} onChange={(e) => setNewTask(e.target.value)} placeholder="Add a task…" maxLength={120} aria-label="New task" /><button type="submit" disabled={!newTask.trim()}>+ Task</button></form>
         </div>
+        )}
 
         <div className="pn pn-prog" role="button" tabIndex={0} onClick={() => goTo("goals")} onKeyDown={open("goals")} aria-label="Open Goals and Journey">
           <span className="pg-crown" aria-hidden="true">👑</span>

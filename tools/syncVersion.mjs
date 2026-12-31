@@ -1,16 +1,16 @@
 // ONE version number for web, server and phone. The number lives in version.json (next to mydailyos-web/ and flexfit-mobile/).
-//   node tools/syncVersion.mjs          writes it into every package.json and the phone's app.json
-//   node tools/syncVersion.mjs --check  exits 1 when something is out of step (used by CI)
+//   node mydailyos-web/tools/syncVersion.mjs          writes it into every package.json and the phone's app.json
+//   node mydailyos-web/tools/syncVersion.mjs --check  exits 1 when something is out of step (used by CI)
 // The Sentry release name is `mydailyos@<version>` everywhere (web build, server, phone).
 import fs from 'node:fs';
 import path from 'node:path';
-const root = process.cwd();
-const { version } = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8'));
+const root = decodeURIComponent(new URL('../../', import.meta.url).pathname);
+const { version } = JSON.parse(fs.readFileSync(path.join(root, 'mydailyos-web/version.json'), 'utf8'));
 if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error(`version.json: "${version}" is not x.y.z`); process.exit(1); }
 const check = process.argv.includes('--check');
 const targets = [
   ['mydailyos-web/package.json', (j) => { j.version = version; }, (j) => j.version],
-  ['packages/shared/package.json', (j) => { j.version = version; }, (j) => j.version],
+  ['mydailyos-web/packages/shared/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['mydailyos-web/client/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['mydailyos-web/server/package.json', (j) => { j.version = version; }, (j) => j.version],
   ['flexfit-mobile/package.json', (j) => { j.version = version; }, (j) => j.version],

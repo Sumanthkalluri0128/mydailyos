@@ -6,6 +6,7 @@
 //
 // Only identity scopes (openid/email/profile) are requested and nothing from Google is stored except the
 // Google account id, so there is no refresh token, no Drive/Sheets access and no Google app review needed.
+const { flagForNewUser } = require('../lib/flagFor');
 const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
@@ -87,7 +88,7 @@ function createGoogleRouter({ allowedOrigins = [] } = {}) {
       if (!user) {
         // New account created through Google. Random password hash: they can set a real one via "Forgot password".
         user = await User.create({ name: info.name || email.split('@')[0], email, passwordHash: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 12) });
-        await Profile.create({ userId: user._id, name: user.name, onboarded: false });
+        await Profile.create({ userId: user._id, name: user.name, onboarded: false, companionsStartOff: (await flagForNewUser('daily-message', { id: user._id, email: user.email })) || undefined });
         created = true;
       }
       if (user.googleId !== info.sub) { user.googleId = info.sub; await user.save(); }

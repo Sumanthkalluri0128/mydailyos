@@ -1,3 +1,18 @@
+# v91.0.0 — one Goals screen, behind the flag "goals-hub" (web + server)
+Off until you turn it on: web Admin > Flags, key `goals-hub`, enabled, then a list of emails or a percentage. It needs "simple-nav" (on by default) for the menu changes.
+- **Goals** has Main goal, Daily targets, My goals and Rewards (collapsed). Same fields as before; no migration.
+- **Profile, Body plan and My plan** link to Goals instead of editing goals. Training setup is under Workout.
+- **Food** holds Meal planner, Recipes and My foods (they leave More).
+- **New route** `POST /api/body-plan/training` saves the training setup only. **Deploy the server before the apps.**
+- Gym-log body targets are shown read-only and are never written by Goals.
+
+# v91.0.0 — six old database tests repaired (tests only, no app code changed)
+All six failures listed in `docs/CHANGES_v88b.md` were test problems.
+- **Account deletion:** the 401 was Bob's request, not the delete. An earlier test resets Bob's password, which ends his old sign-in; the test now signs him in again. The "nothing of hers is left" loop never had Alice's id, so it could not fail; it has it now.
+- **Fresh start (2):** the comparison person did not have the same kept settings (steps target, calorie floor). The request helper let a body field called `status` replace the HTTP status.
+- **Session delete (3):** the test person had no body weight, so no calorie entry is made (on purpose). One threshold (over 100 kcal) assumed clock minutes count; it now checks the shared model's exact number. New test for the no-weight case.
+- **Open question, not changed:** a deleted account's old sign-in can still write data.
+
 # v91.0.0 — housekeeping (web + server + phone, no behaviour change)
 No app code, no calorie number and no minute number changed. Server, web and phone each got the same housekeeping.
 - **Python wheels out of the server.** `pymongo-4.20.3-...whl`, `pymongo_inmemory-0.5.0-...whl` and `dnspython-2.9.2-...whl` were in `server/`. Nothing referenced them (checked code, config, CI, `render.yaml`, docs). They are not part of the project now; the zip carries them in a folder beside the project, `removed-from-server/`, so nothing is lost. Delete that folder when you are sure.
@@ -48,6 +63,18 @@ No app code, no calorie number and no minute number changed. Server, web and pho
 - Both apps read the same fields; an older server (no `progress`) falls back to the old up/down arrow.
 - Tests: `server/test/liftSummary.unit.test.js`, `client/src/utils/liftProgress.test.js`, `src/utils/__tests__/liftView.test.ts`.
 
+
+## Two workout choices (flag `workout-choices`, off by default)
+
+- "Recommended plan" (Smart, with Classic as the quiet fallback) and "My own plan" (your plans, plus "Saved workouts"). Anyone who picked Classic stays on it until they switch.
+- The planner is the Week view of the plan in use; hand-added, done and skipped days are kept. The old planner route still works (phone reminders use it).
+- "Log" and "History" replace "Gym log" and "Exercise". Suggested and guided sessions are "Extra session".
+- Training arcs: one in progress can be finished; `POST /api/training/programs/start` answers 409 while the flag is on (older apps show that message).
+- Phone: a simple own-plan builder, saved one plan at a time (`PUT` / `DELETE /api/custom-plans/:id`). No schema change and no data migration.
+- Not behind the flag: the web now reads before sending its plan list and merges plan by plan, so it cannot overwrite plans edited elsewhere.
+
+Turning it on: deploy server and web first, ship the phone build, then create the flag (start with your own email). A web tab left open from before the deploy should be reloaded before anyone builds plans on the phone.
+To turn it off: disable the flag. Plans and choices stay.
 
 ## Steps are never deducted (v86)
 Removed the "steps - N already in the workout" deduction: stepOverlapKcal() now always returns 0, so activity = workout kcal + step kcal in full on every screen, the server summary and widgets. Tests updated.

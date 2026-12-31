@@ -59,6 +59,7 @@ test('auth: signup validation, signup, duplicate, login, bad password', { skip }
   assert.ok(a.token);
   assert.equal(a.user.email, 'alice@test.dev');
   ctx.alice = a.token;
+  ctx.aliceId = require('jsonwebtoken').decode(a.token).sub;
 
   assert.equal((await call('POST', '/api/auth/signup', { body: { name: 'Alice2', email: 'alice@test.dev', password: 'password123' } })).status, 409);
   assert.equal((await call('POST', '/api/auth/login', { body: { email: 'alice@test.dev', password: 'wrongpass1' } })).status, 401);
@@ -542,13 +543,18 @@ test('password reset: generic response, wrong code rejected, correct code change
   await new Promise((r) => setTimeout(r, 1100));   // tokens carry whole seconds: make sure the reset lands in a later second
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'abcd-2345', newPassword: 'brand-new-pass' } })).status, 200);
   if (bobOld) assert.equal((await call('GET', '/api/account/me', { token: bobOld })).status, 401, 'a login from before the reset is dead');
+  assert.equal((await call('GET', '/api/account/me', { token: ctx.bob })).status, 401, 'every earlier login of that account is dead');
   assert.equal((await call('POST', '/api/auth/reset', { body: { email, code: 'ABCD2345', newPassword: 'another-pass-1' } })).status, 400, 'code is single use');
-  assert.equal((await call('POST', '/api/auth/login', { body: { email, password: 'brand-new-pass' } })).status, 200);
+  const again = await call('POST', '/api/auth/login', { body: { email, password: 'brand-new-pass' } });
+  assert.equal(again.status, 200);
+  ctx.bob = again.token;   // the reset signed Bob out everywhere, so later tests need his new sign-in
 });
 
 test('account deletion removes everything the person owns (and only theirs)', { skip }, async () => {
   const Food = require('../models/Food');
   const Task = require('../models/Task');
+  assert.ok(ctx.aliceId, 'the ownership checks below need her id');
+  assert.ok((await require('../models/Profile').countDocuments({ userId: ctx.aliceId })) > 0, 'she owns data before the delete');
   const del = await call('DELETE', '/api/account/me', { token: ctx.alice });
   assert.equal(del.status, 200);
   assert.equal(await Food.countDocuments({ name: 'Protein Shake' }), 0, 'custom foods deleted');
@@ -559,7 +565,7 @@ test('account deletion removes everything the person owns (and only theirs)', { 
   for (const name of ['FoodLog', 'WaterLog', 'WeightLog', 'Task', 'Habit', 'HabitLog', 'ActivityLog', 'WorkoutTemplate', 'Profile', 'Goal']) {
     const M = require(`../models/${name}`);
     const rows = await M.find({}).lean();
-    assert.ok(rows.every((r) => String(r.userId) !== String(ctx.aliceId || '')), name);
+    assert.ok(rows.every((r) => String(r.userId) !== ctx.aliceId), name);
   }
   assert.equal(await Task.countDocuments({ title: 'Read chapter' }), 0);
   assert.equal((await call('GET', '/api/profile', { token: ctx.alice })).status, 200, 'token still verifies, but data is gone');

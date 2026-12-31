@@ -10,7 +10,7 @@
 //   7. If the weight trend is NOT rising after a heavy week, the numbers (target or log) are probably off: review, do not cut.
 const { addDays } = require('./dates');
 const { budgetForDay } = require('./dayBudget');
-const { dayBalance, expectedEnergy, goalDirection, KCAL_PER_KG, estimateBurn } = require('./energy');
+const { dayBalance, expectedEnergy, goalDirection, KCAL_PER_KG, estimateBurn, isBuilding } = require('./energy');
 
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r10 = (v) => Math.round(v / 10) * 10;
@@ -36,12 +36,15 @@ const RULES = {
  * @param o.weightTrendPerWeek kg/week or null
  * @param o.weightTrendSource  'scale' (real weigh-ins) | 'estimate' (worked out from the food log). An estimate can never say "the scale is flat".
  */
+/** Under budget and not ticked "Day complete" (by someone who uses the tick): more may have been eaten. */
+const unfinished = (d, tickSince) => !!d && d.complete !== true && (d.complete === false || (!!tickSince && d.date >= tickSince));
+
 function analyseOverDays({ profile = null, days = [], today, target: targetIn = null, floor: floorIn = null, direction: dirIn = null, hour = null, weightTrendPerWeek = null, weightTrendSource = 'scale', paceKg = null }) {
   const R = RULES;
   const e = profile ? expectedEnergy(profile) : null;
   const target = n(targetIn) > 0 ? n(targetIn) : (profile ? dayBalance(profile, { eaten: 0 }).target : 0);
   const floor = n(floorIn) > 0 ? n(floorIn) : require('./energy').calorieFloorOf(profile);
-  const direction = dirIn || (profile ? goalDirection(e?.weightKg ?? profile.currentWeightKg, profile.goals?.targetWeightKg) : 'lose');
+  const direction = dirIn || (profile ? (isBuilding(profile) && e ? e.direction : goalDirection(e?.weightKg ?? profile.currentWeightKg, profile.goals?.targetWeightKg)) : 'lose');
   const gap = e?.gap ?? 0;
   const pace = n(paceKg) > 0 ? n(paceKg) : n(profile?.goals?.weeklyPaceKg);
   const none = (message = '', extra = {}) => ({
@@ -62,6 +65,7 @@ function analyseOverDays({ profile = null, days = [], today, target: targetIn = 
     if (date === today && !(v > tol) && !(hour !== null && hour >= R.closeOfDayHour)) return { date, eaten, v, state: 'open' };
     if (eaten < R.unloggedBelow * target) return { date, eaten, v, state: 'unlogged' };
     if (v > tol) return { date, eaten, v, state: 'over' };
+    if (unfinished(by.get(date), profile?.dayTickSince)) return { date, eaten, v, state: 'unlogged' };
     return { date, eaten, v, state: eaten < R.underDayBelow * target ? 'under' : 'ok' };
   });
 
