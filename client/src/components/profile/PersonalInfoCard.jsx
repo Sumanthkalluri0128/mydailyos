@@ -22,18 +22,17 @@ export function PersonalInfoCard(props) {
       />
 
       <label>
-        Age
+        Date of birth
       </label>
 
       <input
-        type="number"
-        name="age"
-        min="1"
-        max="120"
-        value={form.age}
+        type="date"
+        name="dateOfBirth"
+        max={new Date().toISOString().slice(0, 10)}
+        value={form.dateOfBirth}
         onChange={handleChange}
-        placeholder="Age"
       />
+      {!form.dateOfBirth && form.age ? <small>Saved age: {form.age}. Add your date of birth so it stays right.</small> : null}
 
       <label>
         Sex

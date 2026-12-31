@@ -2,7 +2,7 @@ const { withGoalEffects } = require('../lib/weightGoal');
 const express = require('express');
 const Profile = require('../models/Profile');
 const { requireAuth } = require('../middleware/auth');
-const { wrap } = require('../lib/http');
+const { wrap, HttpError } = require('../lib/http');
 const v = require('../lib/validate');
 const { refreshStoredTarget } = require('../lib/profileEnergy');
 const { refreshMeasuredTdee } = require('../lib/measuredMaintenance');
@@ -13,7 +13,7 @@ const { markDailyDirty, markForecastStale } = require('../lib/coachDirty');
 const { endBreak, breakExpired } = require('../lib/planState');
 const { todayUtc } = require('../lib/dates');
 const { diffTargets } = require('../lib/simpleGoals');
-const { resolveTargets } = require('../lib/energy');
+const { resolveTargets, ageFromDob } = require('../lib/energy');
 const { profileWithViews } = require('../lib/progressView');
 const { weightPoints } = require('../lib/weightData');
 const { loadProfileView } = require('../lib/profileLoad');
@@ -33,6 +33,17 @@ function parseUpdate(body = {}) {
   const set = {};
   if (body.name !== undefined) set.name = v.string(body.name, 'name', { max: 100 });
   if (body.age !== undefined) set.age = v.nullableNumber(body.age, 'age', { min: 1, max: 120 });
+  // Date of birth wins over a typed age: the age is worked out from it.
+  if (body.dateOfBirth !== undefined) {
+    if (body.dateOfBirth === '' || body.dateOfBirth === null) set.dateOfBirth = '';
+    else {
+      const dob = v.date(body.dateOfBirth, 'dateOfBirth');
+      const age = ageFromDob(dob);
+      if (age === null || age < 1 || age > 120) throw new HttpError(400, 'Please enter a real date of birth');
+      set.dateOfBirth = dob;
+      set.age = age;
+    }
+  }
   if (body.sex !== undefined) set.sex = v.oneOf(body.sex, 'sex', ['male', 'female', 'other', ''], '');
   if (body.heightCm !== undefined) set.heightCm = v.nullableNumber(body.heightCm, 'heightCm', { min: 50, max: 250 });
   if (body.currentWeightKg !== undefined) set.currentWeightKg = v.nullableNumber(body.currentWeightKg, 'currentWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
@@ -53,6 +64,9 @@ function parseUpdate(body = {}) {
     if (g.coachAuto !== undefined) { set['goals.coachAuto'] = v.oneOf(g.coachAuto, 'coachAuto', ['off', 'safe'], 'safe'); set['goals.coachAutoChosen'] = true; } // the switch was touched: from now on it means what it says
     if (g.weeklyPaceKg !== undefined) set['goals.weeklyPaceKg'] = v.number(g.weeklyPaceKg, 'weeklyPaceKg', { min: 0.1, max: 1 });
     if (g.targetWeightKg !== undefined) set['goals.targetWeightKg'] = v.nullableNumber(g.targetWeightKg, 'targetWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
+    if (g.phase !== undefined) set['goals.phase'] = v.oneOf(g.phase, 'phase', ['', 'lean', 'bulk'], '');
+    // A goal weight typed on any screen is the person's own: the Body plan must keep it instead of its estimate.
+    if (g.targetWeightKg !== undefined) set['goals.customTargetWeightKg'] = set['goals.targetWeightKg'];
     // Choosing a goal weight, or removing the body goal, ends Build mode.
     if (set['goals.targetWeightKg'] > 0 || set['goals.bodyType'] === '') set['goals.buildMode'] = false;
   }
@@ -96,6 +110,13 @@ router.patch('/', wrap(async (req, res) => {
       const T = resolveTargets({ ...merged, goals: { ...merged.goals, proteinTarget: null } });
       if (T.ready && Math.abs(T.macros.protein - set['goals.proteinTarget']) <= 1) set['goals.proteinTarget'] = null;
     } catch (_) { /* keep the number as typed */ }
+  }
+  // A new goal weight on the other side of today's weight changes lean <-> bulk with it, unless the request says which.
+  const newTarget = set['goals.targetWeightKg'];
+  if (newTarget > 0 && set['goals.phase'] === undefined) {
+    const cur = await Profile.findOne({ userId: req.user.id }).select('currentWeightKg goals.phase').lean();
+    const w = Number(cur?.currentWeightKg);
+    if (cur?.goals?.phase && w > 0 && Math.abs(newTarget - w) >= 0.4) set['goals.phase'] = newTarget < w ? 'lean' : 'bulk';
   }
   if (set.age !== undefined) set.ageSetAt = todayUtc(); // the age advances by itself from the day it was saved
   const firstDate = firstKg ? (req.body?.today ? v.date(req.body.today, 'today') : todayUtc()) : '';

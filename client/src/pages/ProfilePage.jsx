@@ -28,7 +28,7 @@ function toBody(form) {
   const num = (x) => (x === "" || x === null || x === undefined ? null : Number(x));
   return {
     name: form.name,
-    age: num(form.age),
+    dateOfBirth: form.dateOfBirth || "",
     sex: form.sex,
     heightCm: num(form.heightCm),
     currentWeightKg: num(form.currentWeightKg),
@@ -50,6 +50,7 @@ function ProfilePage({ onBack }) {
   const [form, setForm] = useState({
     name: "",
     age: "",
+    dateOfBirth: "",
     sex: "",
     heightCm: "",
     currentWeightKg: "",
@@ -80,6 +81,7 @@ function ProfilePage({ onBack }) {
   // The same plan the dashboard and the mobile app use (Mifflin-St Jeor, activity, goal weight, pace, or your own number).
   const plan = expectedEnergy({
     age: form.age,
+    dateOfBirth: form.dateOfBirth,
     sex: form.sex,
     heightCm: form.heightCm,
     currentWeightKg: form.currentWeightKg,
@@ -145,6 +147,8 @@ function ProfilePage({ onBack }) {
 
         const next = {
           name: profile.name || "",
+
+          dateOfBirth: profile.dateOfBirth || "",
 
           age:
             profile.age !== null &&

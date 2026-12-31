@@ -196,3 +196,8 @@
 .wp-rpe-chip { border: 1.5px solid var(--border, #ddd); background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .wp-rpe-chip.on { background: var(--primary-solid, var(--primary)); border-color: var(--primary); color: #fff; }
 .bp-t-hold { border-left-color: #e0a100; }
+
+/* Your targets */
+.bp-targets { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 8px 0; }
+.bp-targets label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 13px; font-weight: 700; }
+.bp-targets input { min-width: 0; width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127, 127, 160, .35); background: transparent; color: inherit; font: inherit; }

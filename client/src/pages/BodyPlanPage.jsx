@@ -12,6 +12,7 @@ import { notify } from "../utils/notify";
 import { Section, Lines, TrainingSetup, Analysis } from "./TrainingSections";
 import { usePersistedChoice } from "../utils/persistedChoice";
 import TapeEntry from "../components/TapeEntry";
+import TargetsCard from "../components/TargetsCard";
 import { useFlag } from "../utils/flagStore";
 import { GOALS_FLAG } from "../utils/goalsHub";
 
@@ -146,12 +147,14 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
           <div className="bp-card bp-hero">
             <div className="bp-stats">
               <Stat l="Calories a day" v={plan.calories ? `${plan.calories.toLocaleString()}` : "—"} />
-              <Stat l={plan.mode === "lose" ? "Target weight" : "Weight"} v={plan.mode === "lose" ? `${plan.goal.targetWeightKg} kg` : "Hold steady"} />
-              <Stat l={plan.mode === "lose" ? "Time needed" : "Waist goal"} v={plan.mode === "lose" ? `~${plan.goal.weeks} weeks` : `${plan.goal.waistCm} cm`} />
+              <Stat l={plan.mode === "recomp" ? "Weight" : "Target weight"} v={plan.mode === "recomp" ? "Hold steady" : `${plan.goal.targetWeightKg} kg`} />
+              <Stat l={plan.goal.weeks ? "Time needed" : "Waist goal"} v={plan.goal.weeks ? `~${plan.goal.weeks} weeks` : `${plan.goal.waistCm} cm`} />
               <Stat l="Steps a day" v={plan.steps.toLocaleString()} />
             </div>
             {!hub && <button type="button" className="bp-btn" onClick={apply} disabled={busy}>{busy ? "Saving…" : isCurrent ? "Save my changes" : "Use this plan"}</button>}
           </div>
+
+          {plan.targets && <TargetsCard plan={plan} onSaved={async () => { await load(pick, prefs); onSaved?.(); }} />}
 
           {/* Step 3: four tabs. */}
           <div className="bp-maintabs" role="tablist" aria-label="Body plan sections">
@@ -193,11 +196,11 @@ export default function BodyPlanPage({ onBack, onSaved, embedded = false, seed =
               <div className="bp-card">
                 <h3 className="bp-h0">Measurements</h3>
                 <Lines items={plan.shape} />
-                {plan.tape.length > 0 && (
+                {plan.targets && (
                   <div className="bp-tape">
-                    <p className="bp-muted">Add tape measurements (cm). More readings make the plan more exact.</p>
+                    <p className="bp-muted">Your current measurements (cm). Add or correct them any time.</p>
                     <TapeEntry
-                      date={getLocalDate()} types={plan.tape.map((m) => m.type)} hints={Object.fromEntries(plan.tape.map((m) => [m.type, m.how]))} saveLabel="Save measurements"
+                      date={getLocalDate()} types={plan.targets.map((m) => m.type)} hints={Object.fromEntries(plan.tape.map((m) => [m.type, m.how]))} saveLabel="Save measurements"
                       onResult={(r) => { if (r.ok) { notify("Saved. Your plan is updated with these measurements.", "success"); load(pick, prefs); } else notify(`Could not save: ${r.message}`, "error"); }} />
                   </div>
                 )}

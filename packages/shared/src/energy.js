@@ -47,8 +47,23 @@ const FIBRE_FLOOR_G = { male: 30, female: 25, other: 28 };
  */
 const MEASURED = { weight: { high: 0.6, medium: 0.35 }, minRatio: 0.8, maxRatio: 1.2 };
 
+/** Whole years between a "YYYY-MM-DD" date of birth and `now`; null when there is no usable date. */
+function ageFromDob(dob, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ''));
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const born = new Date(Date.UTC(y, mo - 1, d));
+  if (born.getUTCMonth() !== mo - 1 || born.getUTCDate() !== d) return null; // 31 February and the like
+  const t = new Date(now);
+  const before = t.getMonth() + 1 < mo || (t.getMonth() + 1 === mo && t.getDate() < d);
+  const age = t.getFullYear() - y - (before ? 1 : 0);
+  return age >= 0 && age <= 130 ? age : null;
+}
+
 /** Age now: the age saved on `ageSetAt` plus the whole years since. A profile without `ageSetAt` keeps the saved age. */
 function ageNow(p, now = Date.now()) {
+  const fromDob = ageFromDob(p && p.dateOfBirth, now);
+  if (fromDob !== null) return fromDob;
   const a = n(p && p.age);
   const set = p && p.ageSetAt ? Date.parse(p.ageSetAt) : NaN;
   if (!(a > 0) || !Number.isFinite(set) || now <= set) return a;
@@ -749,7 +764,7 @@ function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
 }
 
 export {
-  proteinRangeAt, maxSafeWeeklyLossKg, maxSafeWeeklyGainKg, blendTdee, ageNow, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
+  proteinRangeAt, maxSafeWeeklyLossKg, maxSafeWeeklyGainKg, blendTdee, ageNow, ageFromDob, proteinBasisKg, FAT_MIN_G_PER_KG, FIBRE_FLOOR_G, MEASURED,
   activityLevelOf, autoMultiplierOf, calorieFloorOf,
   BUILD_SURPLUS_KCAL, BUILD_PACE_KG, BUILD_BMI_LIMIT, isBuilding,
   MIN_BMI, MEDICAL_FLAGS, HEALTH_STEP_IDS, toggleHealthFlag, missingPlanChoices, minHealthyKg, safetyReasons, effectiveGoalKg, safetyNotice,

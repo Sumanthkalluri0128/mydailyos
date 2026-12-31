@@ -51,7 +51,7 @@ function checkWeightGoal(goal, changed) {
 /** A goal weight typed on the Goals page is saved to the profile, the one place it lives (with the same history and refresh as a Profile edit). */
 async function saveTargetWeight(uid, kg, today) {
   const before = await Profile.findOne({ userId: uid }).select('goals plan dietStartedOn').lean();
-  const set = withGoalEffects({ 'goals.targetWeightKg': kg });
+  const set = withGoalEffects({ 'goals.targetWeightKg': kg, 'goals.customTargetWeightKg': kg, 'goals.phase': '' });
   const history = diffTargets(before?.goals || {}, set, today);
   const update = { $set: set };
   if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };

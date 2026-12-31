@@ -9,6 +9,8 @@ const { trainingPlan } = require('./trainingPlan');
 const { navyBodyFat } = require('./bodyFat');
 const { bodyFatFrom } = require('./bodyTape');
 const { maxSafeWeeklyLossKg } = require('./trendWeight');
+const { ageNow } = require('./energy');
+const { targetMeasureList } = require('./targetMeasures');
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r05 = (x) => Math.round(x * 2) / 2;
@@ -75,9 +77,11 @@ const bandFor = (type, sex) => {
  * @param o.latest    optional { type: { value, date } } for the same types plus bodyFat, so a logged body fat can be used
  * @param o.prefs     training setup (place, level, days, minutes, equipment, limits, focus): see lib/trainingPlan sanitizePrefs
  */
-function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fresh = false } = {}) {
+function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, prefs, fresh = false } = {}) {
+  const dobAge = ageNow(given);
+  const profile = dobAge > 0 ? { ...given, age: dobAge } : given;
   if (!TYPES[type]) return { ready: false, reason: 'pick-type', message: 'Choose the body you are aiming for to get a plan.' };
-  const w = num(profile.currentWeightKg), h = num(profile.heightCm), age = num(profile.age);
+  const w = num(profile.currentWeightKg), h = num(profile.heightCm), age = ageNow(profile);
   const sex = profile.sex === 'male' || profile.sex === 'female' ? profile.sex : 'other';
   const missing = [];
   if (!(w > 0)) missing.push('currentWeightKg');
@@ -111,6 +115,30 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     mode = 'build';
   }
 
+  // What the person asked for (lean or bulk, and their own goal weight) wins over the estimate, inside the safety limits.
+  const g0 = profile.goals || {};
+  const phase = g0.phase === 'lean' || g0.phase === 'bulk' ? g0.phase : '';
+  const own = num(g0.customTargetWeightKg);
+  const minKg = r05(18.5 * ((h / 100) ** 2) + 0.5);
+  const maxBuildKg = r05(25 * ((h / 100) ** 2));
+  let customUsed = false;
+  if (phase || own > 0) {
+    const want = phase === 'lean' ? 'lose' : phase === 'bulk' ? 'build' : own < w - 0.4 ? 'lose' : own > w + 0.4 ? 'build' : 'recomp';
+    if (want === 'lose' && bmi >= 18.5) {
+      mode = 'lose';
+      let t2 = own > 0 ? own : r05(lean / (1 - bfGoal / 100));
+      if (!(own > 0) && t2 >= w - 0.4) t2 = r05(w * 0.95); // already lean for this look: a small cut
+      if (t2 < minKg) { t2 = minKg; if (own > 0) safety.push({ id: 'target-raised', level: 'notice', title: 'Target kept at a healthy weight', detail: `A weight under ${minKg} kg is below the healthy range for your height, so the plan stops there.` }); }
+      if (t2 >= w) { mode = 'recomp'; targetKg = w; safety.push({ id: 'at-target', level: 'notice', title: 'You are at your target', detail: 'The plan holds your weight. Set a lower target, or switch to bulk, when you are ready.' }); }
+      else { targetKg = t2; customUsed = own > 0; }
+    } else if (want === 'build') {
+      mode = 'build';
+      if (own > 0 && own <= w) { mode = 'recomp'; targetKg = w; safety.push({ id: 'at-target', level: 'notice', title: 'You are at your target', detail: 'The plan holds your weight. Set a higher target, or switch to lean, when you are ready.' }); }
+      else if (own > 0) { targetKg = own; customUsed = true; }
+      else targetKg = Math.max(r05(w), Math.min(r05(w * 1.05), maxBuildKg), bmi < 18.5 ? minKg : 0);
+    } else if (want === 'recomp') { mode = 'recomp'; targetKg = w; }
+  }
+
   const held = safetyReasons(profile);
   if (held.length) {   // never a loss plan for a protected person
     if (mode === 'lose') { mode = 'recomp'; targetKg = w; }
@@ -122,7 +150,6 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   pace = mode === 'lose' ? Math.max(0.2, Math.round(pace * 20) / 20) : 0;
   // Once this body goal is saved, follow the person's LIVE settings (the pace the coach may have adjusted, a manual calorie number), so this
   // page shows exactly the numbers Home and the phone use. Only a different goal being previewed starts from the fresh calculation.
-  const g0 = profile.goals || {};
   const followSaved = !fresh && mode === 'lose' && g0.bodyType === type && !!g0.bodyPlanStartedOn;
   if (followSaved && Number(g0.weeklyPaceKg) > 0) pace = Math.min(1, Math.max(0.1, Number(g0.weeklyPaceKg)));
 
@@ -131,7 +158,8 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   const buildPace = followBuild ? Number(g0.weeklyPaceKg) : BUILD_PACE_KG;
 
   // Calories and macros through the same engine the rest of the app uses, so Home shows exactly this.
-  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' ? targetKg : null, buildMode: mode === 'build', weeklyPaceKg: mode === 'build' ? buildPace : pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
+  const gainTo = mode === 'build' && customUsed; // a build toward the person's own number is a normal weight-gain goal
+  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' || gainTo ? targetKg : null, buildMode: mode === 'build' && !gainTo, weeklyPaceKg: mode === 'build' ? buildPace : pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
   let e = expectedEnergy(planProfile);
   // When the safety floor limits the calories, the pace we promised cannot be reached. Slow it to what the food allows, so the weeks
   // and checkpoints are honest, and recompute through the same engine so Home still shows exactly these numbers.
@@ -144,7 +172,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     if (slower < pace) { pace = slower; paceSlowed = true; planProfile.goals.weeklyPaceKg = pace; e = expectedEnergy(planProfile); }
   }
   if (e && e.reason === 'build-review') safety.push({ id: 'build-review', level: 'notice', title: 'Time to review your build', detail: safetyNotice(planProfile).text });
-  const weeks = mode === 'lose' && pace > 0 ? Math.ceil(lossKg / pace) : 0;
+  const weeks = mode === 'lose' && pace > 0 ? Math.ceil(lossKg / pace) : mode === 'build' && targetKg > w ? Math.ceil((targetKg - w) / buildPace) : 0;
   const calories = e ? e.calorieTarget : null;
   const macros = calories ? resolveTargets(planProfile).macros : null;
   if (e && e.atFloor) safety.push({ id: 'at-floor', level: 'notice', title: 'Calories held at a safe minimum', detail: 'Your numbers would need fewer calories than is safe, so the plan stops at the floor and the pace is slower. More walking helps more than eating less.' });
@@ -152,7 +180,8 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   if (noRoom) safety.push({ id: 'no-deficit-room', level: 'notice', title: 'Little safe room to cut food', detail: 'Your maintenance calories are already close to the safe minimum. Focus on strength training and walking; weight will move slowly and that is fine.' });
 
   // Waist: the single most useful tape number. Waist under about half your height is the common health marker.
-  const waistGoal = Math.round(h * t.waistToHeight);
+  const targets = targetMeasureList({ type, sex, heightCm: h, weightKg: w, targetKg, mode, measures: m, own: g0.targetMeasures });
+  const waistGoal = targets.find((x) => x.type === 'waist').target;
   const waistNow = m.waist || null;
   const tape = [];
   if (!m.waist) tape.push({ type: 'waist', how: 'Around the narrowest part of your waist (about at the navel), after breathing out, tape level and snug' });
@@ -165,8 +194,8 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
   const shape = [];
   if (waistNow) {
     const ratio = r1((waistNow / h) * 100) / 100;
-    shape.push(`Waist ${waistNow} cm is ${Math.round(ratio * 100) / 100} of your height. Your goal is about ${waistGoal} cm (${t.waistToHeight} of height).`);
-  } else shape.push(`A waist near ${waistGoal} cm (${t.waistToHeight} of your height) matches this goal. Measure yours to see where you are.`);
+    shape.push(`Waist ${waistNow} cm is ${Math.round(ratio * 100) / 100} of your height. Your target is about ${waistGoal} cm.`);
+  } else shape.push(`A waist near ${waistGoal} cm matches this goal. Measure yours to see where you are.`);
   if ((type === 'athletic' || type === 'muscular') && m.chest && m.waist) {
     const taper = r1(m.chest / m.waist);
     shape.push(`Chest to waist is ${taper}. A bigger number means more shoulder and chest next to a smaller waist. ${type === 'athletic' ? 'Athletic builds usually sit near 1.3 or more.' : ''}`.trim());
@@ -187,7 +216,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
 
   const steps = t.steps;
   const body = { weightKg: w, heightCm: h, bmi: r1(bmi), bodyFatPct: bf.pct, bodyFatSource: bf.source, leanMassKg: r1(lean) };
-  const goalOut = { bodyFatBand: [bfLo, bfHi], bodyFatMid: bfGoal, targetWeightKg: targetKg, lossKg, weeklyPaceKg: pace, weeks, waistCm: waistGoal };
+  const goalOut = { bodyFatBand: [bfLo, bfHi], bodyFatMid: bfGoal, targetWeightKg: targetKg, lossKg, weeklyPaceKg: pace, weeks, waistCm: waistGoal, phase, custom: customUsed };
   if (mode === 'build') goalOut.buildPaceKg = buildPace;
   const tp = trainingPlan({ profile, type, mode, body, goal: goalOut, steps, protein: macros ? macros.protein : null, calories, measures: m, prefs });
   const plan = {
@@ -199,7 +228,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
     // `sessions` (plain lines) is kept so older apps still show something useful; `program` is the full plan.
     training: { strengthDays: tp.program.daysPerWeek, steps, sessions: tp.summary, program: tp.program, prefs: tp.prefs },
     analysis: tp.analysis,
-    shape, tape, checkpoints, microPriority: priority,
+    shape, tape, targets, checkpoints, microPriority: priority,
     fatShare: BODY_TYPES[type].fat,
     safety,
     notes: [
@@ -207,7 +236,7 @@ function bodyPlan({ profile = {}, type, measures = {}, latest = null, prefs, fre
       'These are starting numbers. If your weight trend is faster or slower than planned for 3 weeks, the app adjusts calories in small steps.',
     ],
   };
-  if (mode === 'recomp') plan.notes.unshift('You are already near this body-fat range, so the plan keeps your weight steady and builds shape with strength training and enough protein.');
+  if (mode === 'recomp' && !phase && !(own > 0)) plan.notes.unshift('You are already near this body-fat range, so the plan keeps your weight steady and builds shape with strength training and enough protein.');
   if (mode === 'build') plan.notes.unshift(e && e.direction === 'gain'
     ? `The plan is about ${e.gap} kcal a day above maintenance, with strength training, to build muscle slowly.`
     : 'For now the plan is at maintenance, with no extra calories. Strength training still builds shape.');

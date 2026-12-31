@@ -42,7 +42,7 @@ async function freshStart(uid, today) {
   const latestKg = await latestWeightKg(uid);
   const set = {
     analysisFrom: day, ...INACTIVE_PLAN,
-    'goals.targetWeightKg': null, 'goals.weeklyPaceKg': 0.5, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', 'goals.bodyPlanStartedOn': '', 'goals.bodyType': '', 'goals.buildMode': false,
+    'goals.targetWeightKg': null, 'goals.customTargetWeightKg': null, 'goals.phase': '', 'goals.targetMeasures': null, 'goals.weeklyPaceKg': 0.5, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', 'goals.bodyPlanStartedOn': '', 'goals.bodyType': '', 'goals.buildMode': false,
     measuredTdee: null, dietStartedOn: '', autoActivity: null, journey: { xpFloor: 0, earnedAt: {} }, targetHistory: [], weightScales: scales,
   };
   if (latestKg && latestKg > 0 && Number(before.currentWeightKg) !== latestKg) set.currentWeightKg = latestKg;

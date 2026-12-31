@@ -1,6 +1,7 @@
 // The profile exactly as GET /api/profile returns it. ONE function, used by that route and by GET /api/progress/day?include=profile,
 // so the one-call Home / dashboard load gets the very same object (auto activity, measured maintenance, stored target, `targets` / `progress` views)
 // and never a raw document that would make the calorie target differ from what the profile screen shows.
+const { ageFromDob } = require('./energy');
 const Profile = require('../models/Profile');
 const { refreshStoredTarget } = require('./profileEnergy');
 const { refreshMeasuredTdee } = require('./measuredMaintenance');
@@ -30,6 +31,9 @@ async function loadProfileView(uid, today) {
   // Measured maintenance (food log + weight trend) steers the target; refreshed once a day. Never blocks the profile.
   try { profile = (await refreshMeasuredTdee(uid, day)) || profile; profile = (await refreshStoredTarget(Profile, profile)) || profile; } catch (_) { /* the profile still loads */ }
   // Older profiles: start counting the age from today so it advances every year from now on (never guesses a past date).
+  // With a date of birth the stored age follows the birthday, for readers that use `age` directly.
+  const dobAge = ageFromDob(profile.dateOfBirth);
+  if (dobAge !== null && dobAge > 0 && dobAge !== profile.age) profile = (await Profile.findOneAndUpdate({ userId: uid }, { $set: { age: dobAge, ageSetAt: todayUtc() } }, { new: true })) || profile;
   if (profile.age > 0 && !profile.ageSetAt) profile = (await Profile.findOneAndUpdate({ userId: uid }, { $set: { ageSetAt: todayUtc() } }, { new: true })) || profile;
   return profileWithViews(profile, await recentWeights(uid, profile));
 }

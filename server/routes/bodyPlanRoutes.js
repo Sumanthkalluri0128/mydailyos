@@ -31,7 +31,10 @@ const { clampFrom, clampFilter, windowFor } = require('../lib/analysisWindow');
 const router = express.Router();
 router.use(requireAuth);
 
-const { TAPE_IDS, BODY_TYPES } = require('../lib/bodyTape');
+const { TAPE_IDS, BODY_TYPES, RANGES } = require('../lib/bodyTape');
+const { ageNow, ageFromDob } = require('../lib/energy');
+const { SITES } = require('../lib/targetMeasures');
+const { WEIGHT_MIN_KG, WEIGHT_MAX_KG } = require('../lib/weightRange');
 
 // Latest reading of each tape measurement (cm), with its date, plus the logged body fat (%). One query for the whole body store.
 async function latestBody(userId) {
@@ -86,7 +89,7 @@ async function build(userId, wanted, override, date, fresh = false) {
       const a = adapt({
         program: plan.training.program, prefs: plan.training.prefs, mode: plan.mode, today,
         startedOn: clampFrom(profile, profile?.goals?.bodyPlanStartedOn || '') || '', paceKgPerWeek: plan.goal.weeklyPaceKg,
-        maxDays: maxDaysFor(plan.training.prefs.level, profile?.age), ...hist,
+        maxDays: maxDaysFor(plan.training.prefs.level, ageNow(profile)), ...hist,
       });
       if (a) { plan.training.program = applyAdapt(plan.training.program, a); plan.adapt = a; }
     } catch (e) { plan.adaptError = 'Your plan could not be adjusted just now, so the starting program is shown.'; }
@@ -127,7 +130,7 @@ router.get('/', wrap(async (req, res) => {
   res.json({ success: true, types: typeList(), chosen, measures, plan, trainingOptions: TRAINING_OPTIONS });
 }));
 
-router.post('/apply', wrap(async (req, res) => {
+async function applyPlan(req, res) {
   const type = v.oneOf(req.body?.type, 'type', TYPE_IDS);
   const sentTraining = req.body?.training && typeof req.body.training === 'object' ? sanitizePrefs(req.body.training) : null;
   const date = req.body?.date ? v.date(req.body.date) : undefined;
@@ -136,8 +139,8 @@ router.post('/apply', wrap(async (req, res) => {
   const trainingSet = sentTraining ? { training: sentTraining } : {};
   if (!profile?.goals?.bodyPlanStartedOn) trainingSet['goals.bodyPlanStartedOn'] = date || todayUtc(); // week counting starts the day the plan is first saved
   if (plan.safety.some((s) => s.id === 'underweight')) {
-    // Underweight: save the body goal for macros but never set a weight-loss target.
-    await Profile.updateOne({ userId: req.user.id }, { $set: { 'goals.bodyType': type, 'goals.targetWeightKg': null, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', 'goals.buildMode': plan.mode === 'build', ...(plan.mode === 'build' ? { 'goals.weeklyPaceKg': plan.goal.buildPaceKg } : {}), ...(profile?.plan?.active ? { 'plan.active': false } : {}), ...trainingSet } });
+    // Underweight: save the body goal for macros but never set a weight-loss target (a gain target the person typed is kept).
+    await Profile.updateOne({ userId: req.user.id }, { $set: { 'goals.bodyType': type, 'goals.targetWeightKg': plan.mode === 'build' && plan.goal.custom ? plan.goal.targetWeightKg : null, 'goals.proteinTarget': null, 'goals.calorieMode': 'auto', 'goals.buildMode': plan.mode === 'build' && !plan.goal.custom, ...(plan.mode === 'build' ? { 'goals.weeklyPaceKg': plan.goal.buildPaceKg } : {}), ...(profile?.plan?.active ? { 'plan.active': false } : {}), ...trainingSet } });
     await markForecastStale(CoachState, req.user.id);
     try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
     return res.json({ success: true, applied: { bodyType: type, targetWeightKg: null, training: !!sentTraining }, measures, plan });
@@ -146,12 +149,12 @@ router.post('/apply', wrap(async (req, res) => {
     'goals.bodyType': type,
     'goals.calorieMode': 'auto',
     'goals.proteinTarget': null, // automatic: follows weight and body goal
-    'goals.targetWeightKg': plan.mode === 'lose' ? plan.goal.targetWeightKg : null,
+    'goals.targetWeightKg': plan.mode === 'lose' || (plan.mode === 'build' && plan.goal.custom) ? plan.goal.targetWeightKg : null,
     'goals.stepsTarget': plan.steps,
     ...trainingSet,
   };
   if (plan.mode === 'lose') set['goals.weeklyPaceKg'] = plan.goal.weeklyPaceKg;
-  set['goals.buildMode'] = plan.mode === 'build';
+  set['goals.buildMode'] = plan.mode === 'build' && !plan.goal.custom;
   if (plan.mode === 'build') set['goals.weeklyPaceKg'] = plan.goal.buildPaceKg;
   // Choosing a body goal also starts (or ends) the weight-progress record, so the Home and Progress cards follow it everywhere.
   Object.assign(set, progressRecordFor({ profile, plan, today: date || todayUtc(), startMode: req.body?.startMode }));
@@ -161,6 +164,70 @@ router.post('/apply', wrap(async (req, res) => {
   await markForecastStale(CoachState, req.user.id);
   try { const saved = await Profile.findOne({ userId: req.user.id }); await refreshStoredTarget(Profile, saved); } catch (_) { /* the plan is saved either way */ }
   res.json({ success: true, applied: { bodyType: type, targetWeightKg: set['goals.targetWeightKg'], weeklyPaceKg: set['goals.weeklyPaceKg'] ?? null, stepsTarget: plan.steps, training: !!sentTraining }, measures, plan });
+}
+router.post('/apply', wrap(applyPlan));
+
+/** { type: cm | null } for the sites that have a target; null removes the person's own number. */
+function cleanMeasures(raw) {
+  const out = {};
+  for (const [type, value] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (!SITES.includes(type)) throw new HttpError(400, `Unknown measurement: ${type}`);
+    if (value === null || value === '') { out[type] = null; continue; }
+    const [lo, hi] = RANGES[type];
+    out[type] = v.number(value, type, { min: lo, max: hi });
+  }
+  return out;
+}
+const cleanTarget = (x) => v.nullableNumber(x, 'targetWeightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG });
+
+// Sign-up screen: the same plan the Body plan will show, worked out from what is typed so far. Nothing is saved.
+router.post('/preview', wrap(async (req, res) => {
+  const b = req.body || {};
+  const type = v.oneOf(b.type, 'type', TYPE_IDS);
+  const dateOfBirth = v.date(b.dateOfBirth, 'dateOfBirth');
+  const measures = Object.fromEntries(Object.entries(cleanMeasures(b.measures)).filter(([, x]) => x !== null));
+  const profile = {
+    dateOfBirth, age: ageFromDob(dateOfBirth),
+    sex: v.oneOf(b.sex, 'sex', ['male', 'female', 'other']),
+    heightCm: v.number(b.heightCm, 'heightCm', { min: 50, max: 250 }),
+    currentWeightKg: v.number(b.weightKg, 'weightKg', { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG }),
+    activityLevel: v.oneOf(b.activityLevel, 'activityLevel', ['sedentary', 'light', 'moderate', 'very_active', 'extra_active']),
+    healthFlags: Array.isArray(b.healthFlags) ? b.healthFlags.map(String).slice(0, 20) : [],
+    goals: { bodyType: type, phase: v.oneOf(b.phase, 'phase', ['', 'lean', 'bulk'], ''), customTargetWeightKg: cleanTarget(b.targetWeightKg) },
+  };
+  res.json({ success: true, plan: bodyPlan({ profile, type, measures }) });
+}));
+
+// The person's own targets: lean or bulk, goal weight and tape targets. An empty value goes back to the plan's estimate.
+router.post('/targets', wrap(async (req, res) => {
+  const b = req.body || {};
+  const date = b.date ? v.date(b.date) : undefined;
+  const current = await Profile.findOne({ userId: req.user.id }).lean();
+  const set = {};
+  if (b.phase !== undefined) set['goals.phase'] = v.oneOf(b.phase, 'phase', ['', 'lean', 'bulk'], '');
+  if (b.targetWeightKg !== undefined) {
+    const kg = cleanTarget(b.targetWeightKg);
+    const w = Number(current?.currentWeightKg), phase = set['goals.phase'] ?? current?.goals?.phase ?? '';
+    if (kg && w > 0 && phase === 'lean' && kg > w) throw new HttpError(400, 'That is above your weight now. Choose bulk, or a lower target.');
+    if (kg && w > 0 && phase === 'bulk' && kg < w) throw new HttpError(400, 'That is below your weight now. Choose lean, or a higher target.');
+    set['goals.customTargetWeightKg'] = kg;
+    if (kg === null) set['goals.targetWeightKg'] = null;
+  }
+  if (b.measures !== undefined) {
+    const merged = { ...(current?.goals?.targetMeasures || {}), ...cleanMeasures(b.measures) };
+    for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
+    set['goals.targetMeasures'] = Object.keys(merged).length ? merged : null;
+  }
+  await Profile.updateOne({ userId: req.user.id }, { $set: set }, { upsert: true });
+  await markForecastStale(CoachState, req.user.id);
+  // With a body goal saved, the calories, pace and goal weight follow the new targets straight away.
+  const type = current?.goals?.bodyType;
+  if (type && (b.phase !== undefined || b.targetWeightKg !== undefined)) {
+    const probe = await build(req.user.id, type, undefined, date, true);
+    if (probe.plan.ready) { req.body = { type, date, recalc: true }; return applyPlan(req, res); }
+  }
+  const { chosen, plan } = await build(req.user.id, '', undefined, date);
+  res.json({ success: true, chosen, plan });
 }));
 
 // Training setup on its own (used by the Goals screen rollout): saves where / level / days / time / equipment / limits / focus and

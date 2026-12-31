@@ -50,6 +50,11 @@ for (const [who, kg] of [['under', 52], ['normal', 58]]) {
     await call(t, 'PATCH', '/api/profile', { goals: { targetWeightKg: 70 } });
     assert.equal((await profile(t)).goals.buildMode, false);
     await call(t, 'POST', '/api/body-plan/apply', { type: 'muscular' });
+    p = await profile(t);
+    assert.equal(p.goals.targetWeightKg, 70, 'saving the plan again keeps the goal weight the person typed');
+    assert.equal(p.goals.buildMode, false);
+    await call(t, 'PATCH', '/api/profile', { goals: { targetWeightKg: null } });
+    await call(t, 'POST', '/api/body-plan/apply', { type: 'muscular' });
     assert.equal((await profile(t)).goals.buildMode, true);
     await call(t, 'PATCH', '/api/profile', { goals: { bodyType: '' } });
     assert.equal((await profile(t)).goals.buildMode, false);

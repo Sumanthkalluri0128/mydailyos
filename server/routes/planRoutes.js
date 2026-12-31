@@ -120,7 +120,7 @@ router.put('/', wrap(async (req, res) => {
   const set = {
     'plan.active': true, 'plan.startKg': start.startKg, 'plan.startDate': start.startDate,
     'plan.byDate': useSafe ? derived.suggestedDate : byDate || derived.suggestedDate || '', 'plan.focus': derived.focus,
-    'goals.targetWeightKg': targetKg, 'goals.weeklyPaceKg': derived.paceKg, 'goals.buildMode': false,
+    'goals.targetWeightKg': targetKg, 'goals.customTargetWeightKg': targetKg, 'goals.phase': '', 'goals.weeklyPaceKg': derived.paceKg, 'goals.buildMode': false,
   };
   await Profile.updateOne({ userId: uid }, { $set: set }, { upsert: true });
   await trackDietStart(uid, profile, today);

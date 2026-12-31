@@ -3036,3 +3036,8 @@ select {
 .onboarding-error { color: #c0392b; background: rgba(192, 57, 43, 0.1); padding: 10px 12px; border-radius: 10px; font-size: 14px; }
 .onboarding-btn { padding: 14px; border: 0; border-radius: 14px; background: #6d5dfc; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
 .onboarding-btn:disabled { opacity: 0.6; cursor: default; }
+.onboarding-note { margin: 0; font-size: 14px; opacity: 0.75; }
+.onboarding-plan { padding: 12px 14px; border-radius: 12px; background: rgba(109, 93, 252, 0.1); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.onboarding-more summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
+.onboarding-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.onboarding-grid input { min-width: 0; width: 100%; box-sizing: border-box; }

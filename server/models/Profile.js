@@ -7,6 +7,8 @@ const schema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true, unique: true },
     name: { type: String, default: '', trim: true, maxlength: 100 },
     age: { type: Number, min: 1, max: 120, default: null },
+    // "YYYY-MM-DD". When set, age is worked out from it (energy.ageNow) and `age` only mirrors it.
+    dateOfBirth: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
     sex: { type: String, enum: ['male', 'female', 'other', ''], default: '' },
     heightCm: { type: Number, min: 50, max: 250, default: null },
     currentWeightKg: { type: Number, validate: weightInRange('currentWeightKg'), default: null },
@@ -46,6 +48,11 @@ const schema = new mongoose.Schema(
       // How fast to move toward the target weight, in kg per week (drives the calorie target).
       // The body the person is aiming for (chosen in the app). Drives protein/fat targets and the Body plan. '' = not chosen yet.
       bodyType: { type: String, enum: ['', 'lean', 'athletic', 'muscular', 'balanced'], default: '' },
+      // 'lean' (lose fat) or 'bulk' (gain muscle), chosen at sign-up or in the Body plan. '' = let the plan decide from body fat.
+      phase: { type: String, enum: ['', 'lean', 'bulk'], default: '' },
+      // The person's own goal weight and tape targets (cm). null = the plan's estimate is used.
+      customTargetWeightKg: { type: Number, validate: weightInRange('goals.customTargetWeightKg'), default: null },
+      targetMeasures: { type: mongoose.Schema.Types.Mixed, default: null },
       // The day the person first saved a Body plan (YYYY-MM-DD). The adaptive plan counts weeks from here, so days before it are never "not done".
       bodyPlanStartedOn: { type: String, default: '' },
       // Build mode (saved by the Body plan): maintenance plus a surplus, with no goal weight (energy.isBuilding).
