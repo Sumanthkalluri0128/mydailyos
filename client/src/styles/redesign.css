@@ -214,13 +214,18 @@ button:active:not(:disabled) { transform: scale(0.98); }
 /* Meal planner, recipes, food picker */
 .planner-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
 .planner-toolbar strong { flex: 1; min-width: 160px; text-align: center; }
-.planner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.planner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.planner-grid > * { min-width: 0; }
 .planner-day.today { outline: 2px solid var(--primary, #6c63ff); }
 .planner-slot { padding: 8px 0; border-top: 1px dashed var(--border); }
 .planner-slot-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
 .planner-item { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
 .planner-item > span { flex: 1; display: grid; }
 .planner-item small { opacity: .7; }
+/* suggestions: the description keeps a readable width; servings and buttons wrap below it on narrow cards */
+.planner-item.suggested { flex-wrap: wrap; }
+.planner-item > span.servings-row { display: inline-flex; flex: 0 0 auto; }
+.planner-item.suggested > span:not(.servings-row):not([class*="badge"]) { flex: 1 1 180px; min-width: 0; }
 .planner-item.logged { opacity: .55; }
 .planner-item[draggable="true"] { cursor: grab; }
 .link-button { background: none; border: 0; color: var(--primary, #6c63ff); font-weight: 700; min-height: 44px; padding: 0 8px; cursor: pointer; }
@@ -250,7 +255,7 @@ button, a, select, summary, [role="button"], .suggestion-chip { touch-action: ma
 @keyframes ff-spin { to { transform: rotate(360deg); } }
 .planner-grid, .food-log-list { content-visibility: auto; contain-intrinsic-size: 600px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
-@media (max-width: 480px) { .planner-grid { grid-template-columns: 1fr; } .planner-toolbar button { flex: 1 1 auto; } .text-logger-item { grid-template-columns: 1fr 76px 36px 44px; } }
+@media (max-width: 480px) { .planner-grid { grid-template-columns: minmax(0, 1fr); } .planner-toolbar button { flex: 1 1 auto; } .text-logger-item { grid-template-columns: 1fr 76px 36px 44px; } }
 
 /* Meal colour accents, week strip, eating-out */
 .meal-log-section { border-left: 4px solid var(--meal, transparent); padding-left: 12px; }

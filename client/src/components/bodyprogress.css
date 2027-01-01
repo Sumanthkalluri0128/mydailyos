@@ -6,7 +6,8 @@
 .bp-spark { width: 120px; height: 34px; color: var(--primary); }
 .bp-note { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--primary-soft); }
 .bp-add { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border-radius: 999px; border: 1.5px dashed var(--primary); color: var(--primary); font-weight: 800; cursor: pointer; }
-.bp-add input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.bp-add { position: relative; }
+label.bp-add input[type="file"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .bp-add:focus-within { box-shadow: var(--ring); }
 .bp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .bp-pair img, .bp-thumbs img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 14px; background: var(--chip-bg); }
