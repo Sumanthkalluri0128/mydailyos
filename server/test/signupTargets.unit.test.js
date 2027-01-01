@@ -18,11 +18,11 @@ test('age comes from the date of birth and turns over on the birthday', () => {
 });
 
 test('lean and bulk decide the direction, and a typed target wins', () => {
-  const lean = plan({ phase: 'lean' }), bulk = plan({ phase: 'bulk' });
+  const lean = plan({ phase: 'lean' }, { currentWeightKg: 65 }), bulk = plan({ phase: 'bulk' }, { currentWeightKg: 65 });
   assert.equal(lean.mode, 'lose');
-  assert.ok(lean.goal.targetWeightKg < 75);
+  assert.ok(lean.goal.targetWeightKg < 65);
   assert.equal(bulk.mode, 'build');
-  assert.ok(bulk.goal.targetWeightKg > 75);
+  assert.ok(bulk.goal.targetWeightKg > 65);
   assert.ok(bulk.calories > lean.calories);
   assert.equal(plan({ phase: 'lean', customTargetWeightKg: 70 }).goal.targetWeightKg, 70);
   assert.equal(plan({ phase: 'bulk', customTargetWeightKg: 80 }).goal.targetWeightKg, 80);

@@ -34,7 +34,9 @@ const BUILD_SURPLUS_KCAL = 250;
 /** The weekly pace Build mode saves (about BUILD_SURPLUS_KCAL a day). The coach and the person move goals.weeklyPaceKg from there. */
 const BUILD_PACE_KG = Math.round(((BUILD_SURPLUS_KCAL * 7) / KCAL_PER_KG) * 100) / 100;
 /** The Build surplus stops here and the plan asks for a review. */
-const BUILD_BMI_LIMIT = 25;
+const BUILD_BMI_LIMIT = 23;   // the Indian / Asian overweight line (WHO's general line is 25)
+/** A planned cut is never more than this share of maintenance, so a large body is not given a very deep cut. */
+const MAX_DEFICIT_SHARE = 0.25;
 /** A goal weight the person set wins over Build mode. */
 const isBuilding = (p) => !!(p && p.goals && p.goals.buildMode === true && !(n(p.goals.targetWeightKg) > 0));
 
@@ -92,6 +94,17 @@ function bmr({ weightKg, heightCm, ageYears, sex } = {}) {
   return sex === 'male' ? base + 5 : sex === 'female' ? base - 161 : base - 78;
 }
 
+/**
+ * Which way the saved goal weight was meant to go: 'lose', 'gain' or ''. Saved with the target (goals.targetDirection). Older profiles
+ * are read from the weight the plan started at. Once the weight passes the goal, the plan holds instead of turning a cut into a gain.
+ */
+function targetDirectionOf(p) {
+  const g = (p && p.goals) || {};
+  if (g.targetDirection === 'lose' || g.targetDirection === 'gain') return g.targetDirection;
+  const start = n(p && p.plan && p.plan.startKg), t = n(g.targetWeightKg) || n(g.customTargetWeightKg);
+  return start > 0 && t > 0 ? (t < start - 0.4 ? 'lose' : t > start + 0.4 ? 'gain' : '') : '';
+}
+
 function goalDirection(current, target) {
   const c = n(current), t = n(target);
   if (!c || !t) return 'maintain';
@@ -124,11 +137,19 @@ function autoMultiplierOf(p) {
 // Who never gets a calorie deficit. `profile.healthFlags` holds the health answers, so the server, the web and the offline phone agree.
 const MIN_BMI = 18.5;
 const MEDICAL_FLAGS = ['diabetes', 'bp', 'kidney', 'thyroid', 'pcos', 'other'];
+/** Conditions a doctor's approval can unlock a (gentle) cut for. Kidney and "other" conditions always stay at maintenance. */
+const APPROVABLE_FLAGS = ['diabetes', 'bp', 'thyroid', 'pcos'];
+const APPROVED_MAX_PACE_KG = 0.5;
+const doctorApproved = (flags) => flags.includes('doctor_ok') && flags.some((f) => APPROVABLE_FLAGS.includes(f)) && !flags.some((f) => MEDICAL_FLAGS.includes(f) && !APPROVABLE_FLAGS.includes(f));
 /** The lowest healthy weight for a height (BMI 18.5), to 0.1 kg. 0 when the height is unknown. */
 const minHealthyKg = (heightCm) => (n(heightCm) > 0 ? Math.ceil(MIN_BMI * ((n(heightCm) / 100) ** 2) * 10 - 1e-9) / 10 : 0);
 /** The optional health step in onboarding and Profile. */
-const HEALTH_STEP_IDS = ['pregnant', 'breastfeeding', ...MEDICAL_FLAGS];
-const toggleHealthFlag = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+const HEALTH_STEP_IDS = ['pregnant', 'breastfeeding', ...MEDICAL_FLAGS, 'doctor_ok'];
+// Changing a condition withdraws the doctor's approval: it was given for the conditions ticked at the time.
+const toggleHealthFlag = (list, id) => {
+  const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  return MEDICAL_FLAGS.includes(id) ? next.filter((x) => x !== 'doctor_ok') : next;
+};
 /** What the person still has to choose before a plan is calculated for them. */
 const missingPlanChoices = (p) => [...(['male', 'female', 'other'].includes(p && p.sex) ? [] : ['sex']), ...(p && ACTIVITY_MULTIPLIER[p.activityLevel] ? [] : ['activity'])];
 /** Why this person is held at maintenance or above. Empty = no restriction. Most specific reason first. */
@@ -138,7 +159,7 @@ function safetyReasons(p) {
   const out = ['pregnant', 'breastfeeding'].filter((f) => flags.includes(f));
   const age = ageNow(p);
   if (age > 0 && age < 18) out.push('under18');
-  if (flags.some((f) => MEDICAL_FLAGS.includes(f))) out.push('medical');
+  if (flags.some((f) => MEDICAL_FLAGS.includes(f)) && !doctorApproved(flags)) out.push('medical');
   const weights = [n(p.currentWeightKg), n(p.trendWeightKg)].filter((w) => w > 0);
   if (weights.length && n(p.heightCm) > 0 && Math.min(...weights) / ((n(p.heightCm) / 100) ** 2) < MIN_BMI) out.push('underweight');
   return out;
@@ -214,7 +235,9 @@ function expectedEnergy(p) {
   const dirKg = n(p.trendWeightKg) > 0 ? n(p.trendWeightKg) : weightKg;
   // Only an underweight adult may still plan a gain; pregnancy, breastfeeding, under-18 and medical flags hold at maintenance.
   const building = isBuilding(p);
-  const wanted = building ? 'gain' : goalDirection(dirKg, goalKg);
+  let wanted = building ? 'gain' : goalDirection(dirKg, goalKg);
+  const meant = building ? '' : targetDirectionOf(p);
+  if ((meant === 'lose' && wanted === 'gain') || (meant === 'gain' && wanted === 'lose')) wanted = 'maintain'; // passed the goal: hold
   const mayGain = !held || reasons.every((r) => r === 'underweight');
   const reviewDue = building && mayGain && heightCm > 0 && dirKg / ((heightCm / 100) ** 2) >= BUILD_BMI_LIMIT;
   const direction = (held && !(wanted === 'gain' && mayGain)) || reviewDue ? 'maintain' : wanted;
@@ -225,7 +248,9 @@ function expectedEnergy(p) {
   const gainCap = building ? Math.max(BUILD_PACE_KG, maxSafeWeeklyGainKg(weightKg)) : maxSafeWeeklyGainKg(weightKg);
   // Losing: never faster than 1 % of body weight a week (the app's own safe limit), whatever pace was typed or saved.
   // Gaining: never faster than 0.5 % of body weight a week (max 0.5 kg): the old 1 kg a week meant about +1,100 kcal a day, mostly fat.
-  const pace = direction === 'lose' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyLossKg(weightKg)))
+  const approvedCap = doctorApproved(Array.isArray(p.healthFlags) ? p.healthFlags : []) ? APPROVED_MAX_PACE_KG : 1;
+  const deficitCap = Math.floor((tdee * MAX_DEFICIT_SHARE * 7 * 100) / KCAL_PER_KG) / 100;
+  const pace = direction === 'lose' ? Math.max(0.1, Math.min(paceAsked, maxSafeWeeklyLossKg(weightKg), deficitCap, approvedCap))
     : direction === 'gain' ? Math.max(0.1, Math.min(paceAsked, gainCap)) : paceAsked;
   // Near the goal the gap fades out (full gap at 1.5 kg away, none at 0.4 kg) instead of dropping ~550 kcal overnight when a weigh-in crosses the maintain line.
   // (The coach's "taper" offer is a different thing: it asks to ease the planned PACE for the last kilos. It is optional and does not cover the cliff at the line.)
@@ -506,6 +531,30 @@ function weeksToGoal(currentKg, targetKg, pace = 0.5) {
   return diff < GOAL_EDGE_KG ? null : weeksAtPace(diff, pace);
 }
 
+/** Weeks from `currentKg` to `targetKg` at a pace, with the near-goal slowdown. Every screen and forecast uses this. */
+function weeksFor(currentKg, targetKg, pace = 0.5) {
+  const w = weeksToGoal(currentKg, targetKg, pace);
+  if (w !== null) return w;
+  const diff = Math.abs(n(currentKg) - n(targetKg));
+  return diff > 0.05 && pace > 0 ? Math.max(1, Math.ceil(diff / pace - 1e-9)) : 0;
+}
+/** Expected weight after `weeks`, on the same curve as weeksFor. */
+function weightAfterWeeks(currentKg, targetKg, pace, weeks) {
+  const c = n(currentKg), t = n(targetKg), away = Math.abs(c - t);
+  const full = Math.max(0, away - GOAL_BAND_KG), covered = pace * weeks;
+  let left = away - covered;
+  if (covered > full) {
+    const near = Math.min(away, GOAL_BAND_KG);
+    left = near <= GOAL_EDGE_KG ? near : GOAL_EDGE_KG + (near - GOAL_EDGE_KG) * Math.exp(-(pace * (weeks - full / pace)) / (GOAL_BAND_KG - GOAL_EDGE_KG));
+  }
+  return c > t ? t + left : t - left;
+}
+/** The pace the plan will really use (after the safety caps); `fallback` when there is no plan to judge. */
+function paceOf(p, fallback) {
+  const e = expectedEnergy(p);
+  return e && e.direction !== 'maintain' ? e.pace : fallback;
+}
+
 /**
  * Calories burned BY the exercise, from its MET value: (MET - 1) x 3.5 x kg / 200 per minute.
  * A MET value counts everything the body spends, and 1 MET of that is what it spends lying still. That resting part is
@@ -739,7 +788,7 @@ const kitMetFor = (x) => (x && Number.isFinite(Number(x.met)) ? Number(x.met) : 
  * `main` = [{ cat, name, unit ('reps' | 'sec' | 'min'), sets, reps }], `warm` / `cool` = [{ id?, dose, met? }], `kg` = body weight.
  * The minutes never need a weight. kcal values are null until the body weight is a real number (the screens show "calculating", never a 70 kg number).
  */
-function plannedDayEstimate({ main = [], warm = [], cool = [], kg } = {}) {
+function plannedDayEstimate({ main = [], warm = [], cool = [], kg = undefined } = {}) {
   const w = Number(kg), hasKg = Number.isFinite(w) && w > 0;
   let mainMin = 0, mainK = 0;
   for (const it of Array.isArray(main) ? main : []) {
@@ -774,4 +823,5 @@ export {
   stepCalories, stepDistanceKm, waterTargetMl, macroTargets, BODY_TYPES, BODY_LABELS, macroRanges, rangeStatus, limitTargets, weeksToGoal, estimateBurn, REST_MET, SESSION_MET, sessionMet, calorieBalance,
   REST_SEC, TEMPO_SEC, REST_SET_MET, setWorkMinutes, setKcalOf, LEFTOVER_MET, PACE_MIN, PACE_MAX, INCLINE_MAX, metFor, metForPace, setMet, setMinutes, doseMinutes, kitItemMinutes, kitItemKcal, sessionKcalParts, sessionKcal, stepOverlapKcal, overlapMinutesOf, KIT_MET, kitMetOf, repsMid, plannedDayEstimate,
   resolveTargets, weightProgress, kcalFromMacros, macroMismatch,
+  MAX_DEFICIT_SHARE, APPROVABLE_FLAGS, targetDirectionOf, weeksFor, weightAfterWeeks, paceOf,
 };

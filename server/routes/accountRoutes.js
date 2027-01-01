@@ -170,6 +170,7 @@ router.delete('/me', rateLimit({ windowMs: 60 * 60_000, max: 5, keyFn: (req) => 
 
   const userResult = await User.deleteOne({ _id: id });
   if (userResult.deletedCount !== 1) throw new HttpError(404, 'Account was not found or was already deleted');
+  require('../lib/sessionGuard').forget(id); // the next request with this sign-in looks again and is refused
 
   // Data from very old single-user versions carried no userId. If this was the last account,
   // those orphans can only be this person's, so remove them too.

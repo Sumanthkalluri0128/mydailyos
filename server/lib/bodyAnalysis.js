@@ -2,7 +2,7 @@
 // Pure functions (no database, no clock): every one takes plain numbers and returns plain data, with `null` / `ready:false` when there is too little
 // data. It never guesses, and it returns ids + numbers: the apps turn them into words in the person's language (utils/coachText.js, coach.body.*).
 const { diffDays, addDays } = require('./dates');
-const { KCAL_PER_KG, stepCalories } = require('./energy');
+const { KCAL_PER_KG, stepCalories, weeksFor } = require('./energy');
 const { adaptiveMaintenance, maintenanceNeed } = require('./adaptiveTdee');
 const { maxSafeWeeklyLossKg } = require('./trendWeight');
 
@@ -104,7 +104,7 @@ function taperPlan({ currentKg, targetKg, paceKg, direction = 'lose' } = {}) {
   if (!step) return null;
   const pace = Math.max(0.2, Math.floor(paceKg * step[1] * 20) / 20);
   if (pace > paceKg - 0.05) return null;
-  return { inTaper: true, remainingKg: remaining, fromPace: r2(paceKg), pace: r2(pace), factor: step[1], finishWeeks: Math.ceil(remaining / pace) };
+  return { inTaper: true, remainingKg: remaining, fromPace: r2(paceKg), pace: r2(pace), factor: step[1], finishWeeks: weeksFor(remaining, 0.001, pace) };
 }
 
 // ---------------------------------------------------------------- 10. a plateau checked in the right order
@@ -142,7 +142,7 @@ function goalRealism({ heightCm, weightKg, targetKg, paceKg, byDate = '', startD
   if (!(w > 0 && t > 0) || t >= w) return null;
   const bmiNow = bmiOf(w, Number(heightCm)), bmiGoal = bmiOf(t, Number(heightCm));
   const remaining = r1(w - t), pace = paceKg > 0 ? paceKg : 0.5;
-  const needWeeks = Math.ceil(remaining / pace), availWeeks = byDate ? Math.max(0, diffDays(today, byDate) / 7) : null;
+  const needWeeks = weeksFor(w, t, pace), availWeeks = byDate ? Math.max(0, diffDays(today, byDate) / 7) : null;
   let verdict = 'ok';
   if (bmiGoal !== null && bmiGoal < 18.5) verdict = 'too-low';
   else if (pace > maxSafeWeeklyLossKg(w) * 1.05) verdict = 'too-fast';
@@ -150,7 +150,7 @@ function goalRealism({ heightCm, weightKg, targetKg, paceKg, byDate = '', startD
   else if (bmiGoal !== null && bmiGoal < 20) verdict = 'lean';
   const step = remaining >= 12 ? 3 : 2;
   const milestones = [];
-  for (let kg = step; kg < remaining && milestones.length < 8; kg += step) milestones.push({ kg: r1(w - kg), lostKg: kg, weeks: Math.ceil(kg / pace), date: addDays(today, Math.ceil(kg / pace) * 7) });
+  for (let kg = step; kg < remaining && milestones.length < 8; kg += step) milestones.push({ kg: r1(w - kg), lostKg: kg, weeks: Math.min(needWeeks, Math.ceil(kg / pace)), date: addDays(today, Math.min(needWeeks, Math.ceil(kg / pace)) * 7) });
   milestones.push({ kg: t, lostKg: remaining, weeks: needWeeks, date: addDays(today, needWeeks * 7), goal: true });
   const since = startDate ? diffDays(startDate, today) : 0;
   return { verdict, bmiNow: r1(bmiNow || 0), bmiGoal: r1(bmiGoal || 0), remainingKg: remaining, needWeeks, availWeeks: availWeeks === null ? null : Math.round(availWeeks), milestones, reviewEveryDays: 28, nextReviewDate: addDays(today, 28 - (since % 28 || 0)) };
@@ -180,10 +180,10 @@ function scenarios({ currentKg, targetKg, paceKg, today, weightKg } = {}) {
   const remaining = Number(currentKg) - Number(targetKg);
   if (!(remaining > 0.4) || !(paceKg > 0)) return null;
   const cap = maxSafeWeeklyLossKg(Number(currentKg));
-  const base = Math.ceil(remaining / paceKg);
+  const base = weeksFor(currentKg, targetKg, paceKg);
   const defs = [['steps', stepCalories(2000, weightKg || currentKg)], ['cut', 150], ['both', stepCalories(2000, weightKg || currentKg) + 150], ['more-cut', 300]];
   const rows = defs.map(([id, kcal]) => {
-    const raw = paceKg + (kcal * 7) / KCAL_PER_KG, pace = Math.min(raw, cap), weeks = Math.ceil(remaining / pace);
+    const raw = paceKg + (kcal * 7) / KCAL_PER_KG, pace = Math.min(raw, cap), weeks = weeksFor(currentKg, targetKg, pace);
     return { id, kcalPerDay: Math.round(kcal), pace: r2(pace), capped: raw > cap, weeks, date: addDays(today, weeks * 7), weeksSaved: base - weeks };
   });
   return { baseline: { weeks: base, date: addDays(today, base * 7), pace: r2(paceKg) }, rows };

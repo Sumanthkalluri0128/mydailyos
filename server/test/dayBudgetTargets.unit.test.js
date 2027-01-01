@@ -44,8 +44,8 @@ test('on a bigger day the protein goal stays the plan\'s, the ceiling and the ot
 
 test('a person at the base cap who eats past the goal on a training day is "in range" once the day is sized to its budget', async () => {
   const web = await load();
-  const p = { age: 30, sex: 'male', heightCm: 175, currentWeightKg: 78, activityLevel: 'light', goals: { targetWeightKg: 70, weeklyPaceKg: 0.75, calorieMode: 'auto', proteinTarget: 140 } };
-  const base = web.resolveTargets(p), eaten = 146;
+  const p = { age: 30, sex: 'male', heightCm: 175, currentWeightKg: 78, activityLevel: 'light', goals: { targetWeightKg: 70, calorieMode: 'manual', calorieTarget: 1500, proteinTarget: 130 } };
+  const base = web.resolveTargets(p), eaten = base.ranges.protein.max + 2;
   assert.equal(web.rangeStatus(eaten, base.ranges.protein), 'high'); // what the card said: above maximum
   const day = web.resolveTargets(p, { budget: base.calories + 529 });
   assert.equal(web.rangeStatus(eaten, day.ranges.protein), 'ok');

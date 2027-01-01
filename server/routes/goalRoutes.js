@@ -1,5 +1,5 @@
 // Goals & journey: the person's own short / long-term goals plus XP, daily quests, weekly missions and milestones.
-const { withGoalEffects, goalsWithTarget } = require('../lib/weightGoal');
+const { withGoalEffects, withTargetDirection, goalsWithTarget } = require('../lib/weightGoal');
 const { isValidWeightKg, WEIGHT_RANGE_TEXT } = require('../lib/weightRange');
 const express = require('express');
 const Goal = require('../models/Goal');
@@ -50,8 +50,8 @@ function checkWeightGoal(goal, changed) {
 // GET /api/goals/journey?today=YYYY-MM-DD — level, quests, missions, streak, weekly chapter, weight journey and my goals with live progress.
 /** A goal weight typed on the Goals page is saved to the profile, the one place it lives (with the same history and refresh as a Profile edit). */
 async function saveTargetWeight(uid, kg, today) {
-  const before = await Profile.findOne({ userId: uid }).select('goals plan dietStartedOn').lean();
-  const set = withGoalEffects({ 'goals.targetWeightKg': kg, 'goals.customTargetWeightKg': kg, 'goals.phase': '' });
+  const before = await Profile.findOne({ userId: uid }).select('goals plan dietStartedOn currentWeightKg').lean();
+  const set = withTargetDirection(withGoalEffects({ 'goals.targetWeightKg': kg, 'goals.customTargetWeightKg': kg, 'goals.phase': '' }), before?.currentWeightKg);
   const history = diffTargets(before?.goals || {}, set, today);
   const update = { $set: set };
   if (history.length) update.$push = { targetHistory: { $each: history, $slice: -50 } };

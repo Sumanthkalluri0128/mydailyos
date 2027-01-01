@@ -52,7 +52,7 @@
       }
     },
     {
-      "name": "C: woman, 45y 150cm 90kg sedentary, pace 1 kg/wk hits the safety floor",
+      "name": "C: woman, 45y 150cm 90kg sedentary, pace 1 kg/wk is held to a 25% deficit",
       "profile": {
         "age": 45,
         "sex": "female",
@@ -68,12 +68,12 @@
         "bmr": 1452,
         "tdee": 1742,
         "direction": "lose",
-        "pace": 0.9,
-        "gap": 990,
-        "autoTarget": 1200,
-        "calorieTarget": 1200,
+        "pace": 0.39,
+        "gap": 429,
+        "autoTarget": 1310,
+        "calorieTarget": 1310,
         "mode": "auto",
-        "atFloor": true,
+        "atFloor": false,
         "baselineActivityKcal": 0
       }
     },
@@ -158,7 +158,7 @@
         "bmr": 1175,
         "tdee": 1410,
         "direction": "lose",
-        "gap": 550,
+        "gap": 352,
         "atFloor": true,
         "autoTarget": 1410,
         "calorieTarget": 1410,
@@ -186,10 +186,10 @@
         "bmr": 1749,
         "tdee": 2099,
         "direction": "lose",
-        "pace": 0.5,
-        "gap": 550,
-        "autoTarget": 1550,
-        "calorieTarget": 1550,
+        "pace": 0.47,
+        "gap": 517,
+        "autoTarget": 1580,
+        "calorieTarget": 1580,
         "mode": "auto",
         "atFloor": false,
         "baselineActivityKcal": 0
@@ -252,7 +252,7 @@
       }
     },
     {
-      "name": "K: 1 kg/wk on 80 kg is capped at the safe 0.8 kg/wk (1% of body weight), above the own floor of 1,700",
+      "name": "K: own floor below the target: 1 kg/wk on 80 kg is held to a 25% deficit",
       "profile": {
         "age": 30,
         "sex": "male",
@@ -269,17 +269,17 @@
         "bmr": 1749,
         "tdee": 2711,
         "direction": "lose",
-        "pace": 0.8,
-        "gap": 880,
-        "autoTarget": 1830,
-        "calorieTarget": 1830,
+        "pace": 0.61,
+        "gap": 671,
+        "autoTarget": 2040,
+        "calorieTarget": 2040,
         "mode": "auto",
         "atFloor": false,
         "baselineActivityKcal": 612
       }
     },
     {
-      "name": "L: no own floor: 1 kg/wk on 80 kg is capped at the safe 0.8 kg/wk, so the 1,500 default is not reached",
+      "name": "L: no own floor: 1 kg/wk on 80 kg is held to a 25% deficit",
       "profile": {
         "age": 30,
         "sex": "male",
@@ -295,17 +295,17 @@
         "bmr": 1749,
         "tdee": 2711,
         "direction": "lose",
-        "pace": 0.8,
-        "gap": 880,
-        "autoTarget": 1830,
-        "calorieTarget": 1830,
+        "pace": 0.61,
+        "gap": 671,
+        "autoTarget": 2040,
+        "calorieTarget": 2040,
         "mode": "auto",
         "atFloor": false,
         "baselineActivityKcal": 612
       }
     },
     {
-      "name": "M: own floor of 1,900 beats the capped pace (target held at the floor)",
+      "name": "M: own floor of 2,100 beats the capped pace (target held at the floor)",
       "profile": {
         "age": 30,
         "sex": "male",
@@ -315,14 +315,14 @@
         "goals": {
           "targetWeightKg": 60,
           "weeklyPaceKg": 1,
-          "calorieFloor": 1900
+          "calorieFloor": 2100
         }
       },
       "expect": {
-        "pace": 0.8,
-        "gap": 880,
-        "autoTarget": 1900,
-        "calorieTarget": 1900,
+        "pace": 0.61,
+        "gap": 671,
+        "autoTarget": 2100,
+        "calorieTarget": 2100,
         "atFloor": true,
         "tdee": 2711
       }
@@ -346,11 +346,11 @@
         }
       },
       "expect": {
-        "pace": 0.8,
-        "gap": 880,
-        "autoTarget": 1700,
-        "calorieTarget": 1700,
-        "atFloor": true,
+        "pace": 0.57,
+        "gap": 627,
+        "autoTarget": 1920,
+        "calorieTarget": 1920,
+        "atFloor": false,
         "tdee": 2548
       }
     },
@@ -373,10 +373,10 @@
         }
       },
       "expect": {
-        "pace": 0.8,
-        "gap": 880,
-        "autoTarget": 1830,
-        "calorieTarget": 1830,
+        "pace": 0.61,
+        "gap": 671,
+        "autoTarget": 2040,
+        "calorieTarget": 2040,
         "atFloor": false,
         "tdee": 2711
       }
@@ -401,16 +401,16 @@
         }
       },
       "expect": {
-        "pace": 0.75,
-        "gap": 825,
+        "pace": 0.56,
+        "gap": 616,
         "tdee": 2507,
-        "autoTarget": 1680,
-        "calorieTarget": 1680,
+        "autoTarget": 1890,
+        "calorieTarget": 1890,
         "atFloor": false
       }
     },
     {
-      "name": "O: a whole quiet week (1.2) goes to the safety floor, never below it",
+      "name": "O: a whole quiet week (1.2) lowers the target, still above the floor",
       "profile": {
         "age": 26,
         "sex": "male",
@@ -430,9 +430,9 @@
       },
       "expect": {
         "tdee": 2075,
-        "autoTarget": 1500,
-        "calorieTarget": 1500,
-        "atFloor": true
+        "autoTarget": 1560,
+        "calorieTarget": 1560,
+        "atFloor": false
       }
     },
     {
@@ -456,8 +456,8 @@
       },
       "expect": {
         "tdee": 2378,
-        "autoTarget": 1550,
-        "calorieTarget": 1550
+        "autoTarget": 1780,
+        "calorieTarget": 1780
       }
     },
     {
@@ -569,11 +569,11 @@
         "steps": 100
       },
       "expect": {
-        "target": 1200,
+        "target": 1310,
         "burned": 300,
         "bonus": 140,
-        "budget": 1340,
-        "remaining": 340,
+        "budget": 1450,
+        "remaining": 450,
         "net": 882,
         "isDeficit": true
       }

@@ -44,13 +44,13 @@ test('no surplus for under-18s, pregnancy, breastfeeding or any medical flag, ev
   assert.deepEqual([under.reasons, under.direction], [['underweight'], 'gain']);
 });
 
-test('the surplus stops at BMI 25 and asks for a review', () => {
-  const below = kcalAt(76.5), at = kcalAt(76.6); // 175 cm: BMI 25 is 76.56 kg
+test('the surplus stops at BMI 23 and asks for a review', () => {
+  const below = kcalAt(70.4), at = kcalAt(70.5); // 175 cm: BMI 23 is 70.44 kg
   assert.equal(below.direction, 'gain');
   assert.equal(at.direction, 'maintain');
   assert.ok(Math.abs(at.calorieTarget - at.tdee) <= 5);
   assert.equal(at.reason, 'build-review');
-  assert.match(E.safetyNotice(building({ currentWeightKg: 76.6 })).text, /BMI has reached 25/);
+  assert.match(E.safetyNotice(building({ currentWeightKg: 70.5 })).text, /BMI has reached 23/);
 });
 
 test('recomp stays at maintenance, also when previewed over a saved Build plan', () => {
@@ -85,11 +85,11 @@ test('the weekly coach reads Build mode as a lean gain against the same target',
   assert.match(d.messages.join(' '), /0\.23/, 'judged against the planned gain');
 });
 
-test('at BMI 25 the coach asks for a review and offers no change', () => {
-  const d = weeklyDecision({ profile: building({ currentWeightKg: 77 }), days: history(77, 2600), today: TODAY });
+test('at BMI 23 the coach asks for a review and offers no change', () => {
+  const d = weeklyDecision({ profile: building({ currentWeightKg: 71 }), days: history(71, 2600), today: TODAY });
   assert.equal(d.action, 'BUILD_REVIEW');
   assert.equal(d.apply, null);
-  assert.match(d.messages[0], /BMI has reached 25/);
+  assert.match(d.messages[0], /BMI has reached 23/);
 });
 
 test('a cached weekly decision is re-checked when the BMI review starts', () => {

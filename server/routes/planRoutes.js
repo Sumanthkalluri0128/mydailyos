@@ -1,6 +1,6 @@
 // The north-star plan and everything that hangs under it: trend weight + corridor, the fat-loss score, over-day help,
 // outcome badges, pattern insights, the what-if simulator, rewards, events, maintenance breaks and the safety layer.
-const { planOf } = require('../lib/weightGoal');
+const { planOf, withTargetDirection } = require('../lib/weightGoal');
 const { getState } = require('../lib/coachState');
 const { trackDietStart } = require('../lib/dietStart');
 const express = require('express');
@@ -18,7 +18,7 @@ const v = require('../lib/validate');
 const { addDays, diffDays, todayUtc } = require('../lib/dates');
 const { catalogueFoods } = require('../lib/foodCache');
 const { loadCore, corridorPlan } = require('../lib/planData');
-const { weightProgress, KCAL_PER_KG, safetyReasons, safetyNotice } = require('../lib/energy');
+const { weightProgress, KCAL_PER_KG, safetyReasons, safetyNotice, paceOf } = require('../lib/energy');
 const { smoothTrend, buildTrend, trendRate, maxSafeWeeklyLossKg, planTrendKg } = require('../lib/trendWeight');
 const { resolveStart, startChoice } = require('../lib/planStart');
 const { estimateWeight, analysisRate, estimateNote } = require('../lib/weightEstimate');
@@ -114,7 +114,13 @@ router.put('/', wrap(async (req, res) => {
   if (!(profile.currentWeightKg > 0)) throw new HttpError(400, 'Add your current weight first');
   if (targetKg < profile.currentWeightKg && safetyReasons(profile).length) throw new HttpError(400, safetyNotice(profile).text);
   const core = await loadCore(uid, today);
-  const derived = derivePlan({ currentKg: profile.currentWeightKg, targetKg, byDate, today, heightCm: profile.heightCm, adherence: adherenceOf(core.days, core.targets, core.sleep, core.strengthDates, today) });
+  const input = { currentKg: profile.currentWeightKg, targetKg, byDate, today, heightCm: profile.heightCm, adherence: adherenceOf(core.days, core.targets, core.sleep, core.strengthDates, today) };
+  let derived = derivePlan(input);
+  if (derived.ok && derived.direction === 'lose') {
+    const plain = profile.toObject ? profile.toObject() : profile;
+    const usable = paceOf({ ...plain, goals: { ...plain.goals, targetWeightKg: targetKg, targetDirection: 'lose', weeklyPaceKg: derived.paceKg, buildMode: false, calorieMode: 'auto' } }, derived.paceKg);
+    if (usable < derived.paceKg) derived = derivePlan({ ...input, maxPaceKg: usable });
+  }
   if (!derived.ok) throw new HttpError(400, derived.reason);
   const useSafe = req.body?.useSafeDate === true && derived.suggestedDate;
   const start = resolveStart({ plan: profile.plan, requested: req.body?.startMode, currentKg: profile.currentWeightKg, today });
@@ -123,6 +129,7 @@ router.put('/', wrap(async (req, res) => {
     'plan.byDate': useSafe ? derived.suggestedDate : byDate || derived.suggestedDate || '', 'plan.focus': derived.focus,
     'goals.targetWeightKg': targetKg, 'goals.customTargetWeightKg': targetKg, 'goals.phase': '', 'goals.weeklyPaceKg': derived.paceKg, 'goals.buildMode': false,
   };
+  withTargetDirection(set, profile.currentWeightKg);
   await Profile.updateOne({ userId: uid }, { $set: set }, { upsert: true });
   await trackDietStart(uid, profile, today);
   await markForecastStale(CoachState, req.user.id);

@@ -54,7 +54,7 @@ const FASTING_OPTIONS = [
 ];
 const VRAT_DOW = { vrat_sun: 0, vrat_mon: 1, vrat_tue: 2, vrat_wed: 3, vrat_thu: 4, vrat_fri: 5, vrat_sat: 6 };
 const HEALTH_OPTIONS = [
-  { id: 'pregnant', label: 'Pregnant' }, { id: 'breastfeeding', label: 'Breastfeeding' }, { id: 'diabetes', label: 'Diabetes / pre-diabetes' }, { id: 'bp', label: 'High blood pressure' },
+  { id: 'pregnant', label: 'Pregnant' }, { id: 'breastfeeding', label: 'Breastfeeding' }, { id: 'doctor_ok', label: 'My doctor approved a calorie cut' }, { id: 'diabetes', label: 'Diabetes / pre-diabetes' }, { id: 'bp', label: 'High blood pressure' },
   { id: 'kidney', label: 'Kidney condition' }, { id: 'thyroid', label: 'Thyroid' }, { id: 'pcos', label: 'PCOS' }, { id: 'other', label: 'Another condition' }, { id: 'none', label: 'None of these' },
 ];
 const STAPLES = ['Atta', 'Rice', 'Toor dal', 'Moong dal', 'Chana', 'Rajma', 'Paneer', 'Curd', 'Eggs', 'Onion', 'Tomato', 'Potato', 'Spinach', 'Besan', 'Oats', 'Milk'];

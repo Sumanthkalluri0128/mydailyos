@@ -8,7 +8,7 @@ test('sex and activity must be chosen', () => {
 });
 test('every health option changes what expectedEnergy does', () => {
   const p = { age: 30, sex: 'female', heightCm: 165, currentWeightKg: 80, activityLevel: 'light', goals: { targetWeightKg: 65 } };
-  for (const id of E.HEALTH_STEP_IDS) assert.equal(E.expectedEnergy({ ...p, healthFlags: [id] }).direction, 'maintain', id);
+  for (const id of E.HEALTH_STEP_IDS.filter((x) => x !== 'doctor_ok')) assert.equal(E.expectedEnergy({ ...p, healthFlags: [id] }).direction, 'maintain', id);
   assert.deepEqual(E.toggleHealthFlag(['bp'], 'bp'), []);
   assert.deepEqual(E.toggleHealthFlag([], 'bp'), ['bp']);
 });

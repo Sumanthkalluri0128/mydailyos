@@ -2,7 +2,7 @@
 // calorie / macro / quest number in the app follows it. Both take the person's training setup (place, level, days, minutes, equipment,
 // limits, focus): GET previews it without saving, POST /apply saves it with the body goal.
 const { trackDietStart } = require('../lib/dietStart');
-const { withGoalEffects } = require('../lib/weightGoal');
+const { withGoalEffects, withTargetDirection } = require('../lib/weightGoal');
 const express = require('express');
 const CoachState = require('../models/CoachState');
 const { markForecastStale } = require('../lib/coachDirty');
@@ -159,6 +159,8 @@ async function applyPlan(req, res) {
   // Choosing a body goal also starts (or ends) the weight-progress record, so the Home and Progress cards follow it everywhere.
   Object.assign(set, progressRecordFor({ profile, plan, today: date || todayUtc(), startMode: req.body?.startMode }));
   withGoalEffects(set);
+  // Keep the direction the person set; only a different number is judged again.
+  if (set['goals.targetWeightKg'] > 0 && Number(set['goals.targetWeightKg']) !== Number(profile?.goals?.customTargetWeightKg)) withTargetDirection(set, profile?.currentWeightKg);
   await Profile.updateOne({ userId: req.user.id }, { $set: set });
   await trackDietStart(req.user.id, profile, date || todayUtc());
   await markForecastStale(CoachState, req.user.id);
@@ -211,6 +213,7 @@ router.post('/targets', wrap(async (req, res) => {
     if (kg && w > 0 && phase === 'lean' && kg > w) throw new HttpError(400, 'That is above your weight now. Choose bulk, or a lower target.');
     if (kg && w > 0 && phase === 'bulk' && kg < w) throw new HttpError(400, 'That is below your weight now. Choose lean, or a higher target.');
     set['goals.customTargetWeightKg'] = kg;
+    set['goals.targetDirection'] = kg && w > 0 ? (kg < w - 0.4 ? 'lose' : kg > w + 0.4 ? 'gain' : '') : '';
     if (kg === null) set['goals.targetWeightKg'] = null;
   }
   if (b.measures !== undefined) {

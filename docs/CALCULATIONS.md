@@ -18,6 +18,14 @@
 | Unit conversions | 1 lb = 0.45359237 kg, 1 kcal = 4.184 kJ, 1 US fl oz = 29.5735 ml | Exact definitions | ✅ |
 | Barcode foods | Per-100 g values scaled to the serving; kJ ÷ 4.184; salt ÷ 2.5 = sodium | Open Food Facts conventions | ✅ |
 
+## Plan limits
+* A planned cut is never more than 25 % of maintenance.
+* Without a tape or logged body fat, the Body plan sets only a first step of about 5 %.
+* Build mode stops at BMI 23 (the Indian / Asian overweight line).
+* `goals.targetDirection` records whether a goal weight was a loss or a gain. Once passed, the plan holds.
+* Diabetes, blood pressure, thyroid and PCOS hold at maintenance unless the person ticks that a doctor approved a cut (then at most 0.5 kg a week). Kidney and other conditions, pregnancy, breastfeeding, under-18 and underweight are never unlocked.
+* Weeks to a goal include the near-goal slowdown everywhere (`weeksFor`).
+
 ## Food data
 `npm run audit-foods` (server) checks all 484 catalogue foods: calories vs 4·protein + 4·(carbs − fibre) + 2·fibre + 9·fat,
 sugar ≤ carbs, fibre ≤ carbs, no negatives, macros not heavier than the serving. Result: **0 problems**; median difference

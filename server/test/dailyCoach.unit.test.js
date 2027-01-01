@@ -110,7 +110,7 @@ test('what am I: not enough data says so', () => {
 });
 
 test('entry check: cheat day gets recovery days and no fasting advice', () => {
-  const c = D.entryCheck({ profile: P(), today: TODAY, row: { calories: 3000, protein: 110, steps: 9000, exerciseMinutes: 60, caloriesBurned: 600 }, target: 1750, floor: 1500, proteinTarget: 140, complete: true, trained: true });
+  const c = D.entryCheck({ profile: P(), today: TODAY, row: { calories: 3300, protein: 110, steps: 9000, exerciseMinutes: 60, caloriesBurned: 600 }, target: 1750, floor: 1500, proteinTarget: 140, complete: true, trained: true });
   assert.equal(c.status, 'CHEAT_DAY');
   assert.equal(c.nextDays.length, 3);
   assert.ok(c.nextDays.every((x) => x.fasting === false));

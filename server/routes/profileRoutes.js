@@ -1,4 +1,4 @@
-const { withGoalEffects } = require('../lib/weightGoal');
+const { withGoalEffects, withTargetDirection } = require('../lib/weightGoal');
 const express = require('express');
 const Profile = require('../models/Profile');
 const { requireAuth } = require('../middleware/auth');
@@ -117,6 +117,11 @@ router.patch('/', wrap(async (req, res) => {
     const cur = await Profile.findOne({ userId: req.user.id }).select('currentWeightKg goals.phase').lean();
     const w = Number(cur?.currentWeightKg);
     if (cur?.goals?.phase && w > 0 && Math.abs(newTarget - w) >= 0.4) set['goals.phase'] = newTarget < w ? 'lean' : 'bulk';
+  }
+  if (newTarget > 0) {
+    const cur = await Profile.findOne({ userId: req.user.id }).select('currentWeightKg goals.targetWeightKg').lean();
+    // A form that sends the same target back must not re-judge it against a newer weight.
+    if (Number(cur?.goals?.targetWeightKg) !== newTarget) withTargetDirection(set, cur?.currentWeightKg || set.currentWeightKg || firstKg);
   }
   if (set.age !== undefined) set.ageSetAt = todayUtc(); // the age advances by itself from the day it was saved
   const firstDate = firstKg ? (req.body?.today ? v.date(req.body.today, 'today') : todayUtc()) : '';

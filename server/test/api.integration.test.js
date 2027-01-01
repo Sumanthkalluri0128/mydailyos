@@ -568,7 +568,9 @@ test('account deletion removes everything the person owns (and only theirs)', { 
     assert.ok(rows.every((r) => String(r.userId) !== ctx.aliceId), name);
   }
   assert.equal(await Task.countDocuments({ title: 'Read chapter' }), 0);
-  assert.equal((await call('GET', '/api/profile', { token: ctx.alice })).status, 200, 'token still verifies, but data is gone');
+  assert.equal((await call('GET', '/api/profile', { token: ctx.alice })).status, 401, 'a deleted account cannot use its old sign-in');
+  assert.equal((await call('PATCH', '/api/profile', { token: ctx.alice, body: { currentWeightKg: 70 } })).status, 401);
+  assert.equal(await require('../models/Profile').countDocuments({ userId: ctx.aliceId }), 0, 'nothing is written back');
   const bobFoods = await call('GET', '/api/foods', { token: ctx.bob });
   assert.equal(bobFoods.status, 200);
 });
@@ -615,33 +617,33 @@ test('album: packs are earned, opening gives a new sticker each time, no double-
 
 test('recipes: import from pasted text (nothing saved), bad input, and links to private addresses are refused', { skip }, async () => {
   const text = 'Dal Rice\nServes 3\nIngredients\n1 cup toor dal\n2 tbsp ghee\nzzz unknown thing 1\nMethod\n1. Cook it.';
-  const r = await call('POST', '/api/recipes/import', { token: ctx.alice, body: { text } });
+  const r = await call('POST', '/api/recipes/import', { token: ctx.bob, body: { text } });
   assert.equal(r.status, 200); assert.equal(r.name, 'Dal Rice'); assert.equal(r.servings, 3); assert.equal(r.servingsFound, true);
   assert.deepEqual(r.steps, ['Cook it.']);
   assert.equal(r.items.length + r.unmatched.length, 3);           // every ingredient is either matched or listed as unmatched
   assert.ok(r.perServing && typeof r.perServing.calories === 'number');
-  assert.equal((await call('GET', '/api/recipes', { token: ctx.alice })).recipes.length, 0);   // import saves nothing
-  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.alice, body: { text: 'no amounts here at all' } })).status, 422);
-  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.alice, body: {} })).status, 400);
-  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.alice, body: { url: 'http://169.254.169.254/latest/meta-data' } })).status, 400);
+  assert.equal((await call('GET', '/api/recipes', { token: ctx.bob })).recipes.length, 0);   // import saves nothing
+  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.bob, body: { text: 'no amounts here at all' } })).status, 422);
+  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.bob, body: {} })).status, 400);
+  assert.equal((await call('POST', '/api/recipes/import', { token: ctx.bob, body: { url: 'http://169.254.169.254/latest/meta-data' } })).status, 400);
   assert.equal((await call('POST', '/api/recipes/import', { body: { text } })).status, 401);
 });
 
 test('paging and caching: cursor pages cover every row exactly once; summaries refresh after a write', { skip }, async () => {
-  for (let i = 0; i < 5; i += 1) assert.equal((await call('POST', '/api/health-logs', { token: ctx.alice, body: { type: 'oil', date: plus(-i), value: 1 + i } })).status, 201);
+  for (let i = 0; i < 5; i += 1) assert.equal((await call('POST', '/api/health-logs', { token: ctx.bob, body: { type: 'oil', date: plus(-i), value: 1 + i } })).status, 201);
   const seen = []; let cursor = null; let pages = 0;
   do {
-    const r = await call('GET', `/api/health-logs?type=oil&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token: ctx.alice });
+    const r = await call('GET', `/api/health-logs?type=oil&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token: ctx.bob });
     assert.equal(r.status, 200); seen.push(...r.logs.map((l) => l._id)); cursor = r.nextCursor; pages += 1;
   } while (cursor && pages < 10);
   assert.equal(new Set(seen).size, 5); assert.equal(seen.length, 5); assert.equal(pages, 3);
-  assert.equal((await call('GET', '/api/health-logs?type=oil&cursor=junk', { token: ctx.alice })).status, 400);
+  assert.equal((await call('GET', '/api/health-logs?type=oil&cursor=junk', { token: ctx.bob })).status, 400);
 
   const month = today().slice(0, 7);
-  const first = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.alice, raw: true });
-  const second = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.alice, raw: true });
+  const first = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.bob, raw: true });
+  const second = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.bob, raw: true });
   assert.equal(first.status, 200); assert.equal(second.headers.get('x-cache'), 'hit');
-  await call('POST', '/api/water', { token: ctx.alice, body: { date: today(), amountMl: 250 } });       // any write
-  const third = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.alice, raw: true });
+  await call('POST', '/api/water', { token: ctx.bob, body: { date: today(), amountMl: 250 } });       // any write
+  const third = await call('GET', `/api/wrapped?month=${month}`, { token: ctx.bob, raw: true });
   assert.equal(third.headers.get('x-cache'), 'miss');
 });

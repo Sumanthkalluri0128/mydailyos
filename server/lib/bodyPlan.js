@@ -4,7 +4,7 @@
 //
 // Honest limits: body fat from a tape or from height/weight/age is an ESTIMATE (a few points either way), and every target here is a
 // starting point to adjust from the real trend, not a promise. Adults only.
-const { safetyReasons, safetyNotice, expectedEnergy, resolveTargets, BODY_TYPES, waterTargetMl, KCAL_PER_KG, BUILD_PACE_KG } = require('./energy');
+const { safetyReasons, safetyNotice, expectedEnergy, resolveTargets, BODY_TYPES, waterTargetMl, KCAL_PER_KG, BUILD_PACE_KG, BUILD_BMI_LIMIT, targetDirectionOf, weeksFor, weightAfterWeeks } = require('./energy');
 const { trainingPlan } = require('./trainingPlan');
 const { navyBodyFat } = require('./bodyFat');
 const { bodyFatFrom } = require('./bodyTape');
@@ -120,9 +120,14 @@ function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, pre
   const phase = g0.phase === 'lean' || g0.phase === 'bulk' ? g0.phase : '';
   const own = num(g0.customTargetWeightKg);
   const minKg = r05(18.5 * ((h / 100) ** 2) + 0.5);
-  const maxBuildKg = r05(25 * ((h / 100) ** 2));
+  const maxBuildKg = r05(BUILD_BMI_LIMIT * ((h / 100) ** 2));
   let customUsed = false;
-  if (phase || own > 0) {
+  // A goal that has been passed is finished: a cut to 80 kg does not become a gain back to 80 once you weigh 78.
+  const meant = own > 0 && !phase ? targetDirectionOf({ ...profile, goals: { ...g0, targetWeightKg: own } }) : '';
+  const passed = (meant === 'lose' && w <= own + 0.4) || (meant === 'gain' && w >= own - 0.4);
+  if (passed) {
+    if (bmi >= 18.5) { mode = 'recomp'; targetKg = w; safety.push({ id: 'at-target', level: 'notice', title: 'You reached your target', detail: 'The plan holds your weight. Set a new target when you are ready.' }); }
+  } else if (phase || own > 0) {
     const want = phase === 'lean' ? 'lose' : phase === 'bulk' ? 'build' : own < w - 0.4 ? 'lose' : own > w + 0.4 ? 'build' : 'recomp';
     if (want === 'lose' && bmi >= 18.5) {
       mode = 'lose';
@@ -137,6 +142,17 @@ function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, pre
       else if (own > 0) { targetKg = own; customUsed = true; }
       else targetKg = Math.max(r05(w), Math.min(r05(w * 1.05), maxBuildKg), bmi < 18.5 ? minKg : 0);
     } else if (want === 'recomp') { mode = 'recomp'; targetKg = w; }
+  }
+
+  // With no tape or logged body fat the estimate can be far off, so it only sets a first step of 5 %, not the whole distance.
+  if (mode === 'lose' && bf.source === 'estimate' && !customUsed) {
+    const startKg = profile.plan?.active ? num(profile.plan.startKg) : 0;
+    const stepKg = r05(Math.max(w, startKg) * 0.95);
+    if (targetKg < stepKg) {
+      if (stepKg >= w - 0.4) { mode = 'recomp'; targetKg = w; }
+      else targetKg = stepKg;
+      safety.push({ id: 'first-step', level: 'notice', title: 'A first step, until you measure', detail: 'Body fat is only estimated, so the plan aims for about 5% first. Add waist and neck (and hips for women) for a full target.' });
+    }
   }
 
   const held = safetyReasons(profile);
@@ -159,11 +175,15 @@ function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, pre
 
   // Calories and macros through the same engine the rest of the app uses, so Home shows exactly this.
   const gainTo = mode === 'build' && customUsed; // a build toward the person's own number is a normal weight-gain goal
-  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' || gainTo ? targetKg : null, buildMode: mode === 'build' && !gainTo, weeklyPaceKg: mode === 'build' ? buildPace : pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
+  const planProfile = { ...profile, goals: { ...(profile.goals || {}), targetWeightKg: mode === 'lose' || gainTo ? targetKg : null, targetDirection: mode === 'lose' ? 'lose' : gainTo ? 'gain' : '', buildMode: mode === 'build' && !gainTo, weeklyPaceKg: mode === 'build' ? buildPace : pace || 0.5, calorieMode: followSaved || (!fresh && g0.bodyType === type && g0.bodyPlanStartedOn) ? (g0.calorieMode || 'auto') : 'auto', bodyType: type, proteinTarget: null } };
   let e = expectedEnergy(planProfile);
   // When the safety floor limits the calories, the pace we promised cannot be reached. Slow it to what the food allows, so the weeks
   // and checkpoints are honest, and recompute through the same engine so Home still shows exactly these numbers.
   let paceSlowed = false, noRoom = false;
+  if (mode === 'lose' && e && e.direction === 'lose' && e.pace < pace - 1e-9) {
+    pace = e.pace;
+    safety.push({ id: 'pace-capped', level: 'notice', title: 'Pace kept gentle', detail: `The plan uses ${pace} kg a week, so the daily cut stays within safe limits.` });
+  }
   if (mode === 'lose' && e && e.atFloor) {
     const room = Math.max(0, e.tdee - e.calorieTarget);
     const reachable = (room * 7) / KCAL_PER_KG;
@@ -172,7 +192,7 @@ function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, pre
     if (slower < pace) { pace = slower; paceSlowed = true; planProfile.goals.weeklyPaceKg = pace; e = expectedEnergy(planProfile); }
   }
   if (e && e.reason === 'build-review') safety.push({ id: 'build-review', level: 'notice', title: 'Time to review your build', detail: safetyNotice(planProfile).text });
-  const weeks = mode === 'lose' && pace > 0 ? Math.ceil(lossKg / pace) : mode === 'build' && targetKg > w ? Math.ceil((targetKg - w) / buildPace) : 0;
+  const weeks = mode === 'lose' && pace > 0 ? weeksFor(w, targetKg, pace) : mode === 'build' && targetKg > w ? (gainTo ? weeksFor(w, targetKg, buildPace) : Math.ceil((targetKg - w) / buildPace)) : 0;
   const calories = e ? e.calorieTarget : null;
   const macros = calories ? resolveTargets(planProfile).macros : null;
   if (e && e.atFloor) safety.push({ id: 'at-floor', level: 'notice', title: 'Calories held at a safe minimum', detail: 'Your numbers would need fewer calories than is safe, so the plan stops at the floor and the pace is slower. More walking helps more than eating less.' });
@@ -208,7 +228,7 @@ function bodyPlan({ profile: given = {}, type, measures = {}, latest = null, pre
   // Checkpoints every 4 weeks: expected weight and what to check.
   const checkpoints = [];
   if (mode === 'lose') {
-    for (let wk = 4; wk <= Math.min(weeks, 52); wk += 4) checkpoints.push({ week: wk, weightKg: r1(Math.max(targetKg, w - pace * wk)), check: 'Weigh weekly (same time), measure waist every 2 weeks. If weight is stuck 3 weeks, add 1000 steps a day before cutting food.' });
+    for (let wk = 4; wk <= Math.min(weeks, 52); wk += 4) checkpoints.push({ week: wk, weightKg: r1(weightAfterWeeks(w, targetKg, pace, wk)), check: 'Weigh weekly (same time), measure waist every 2 weeks. If weight is stuck 3 weeks, add 1000 steps a day before cutting food.' });
     if (weeks % 4 !== 0 || !checkpoints.length) checkpoints.push({ week: weeks, weightKg: targetKg, check: 'Goal reached. Move to maintenance calories for 2 to 4 weeks before deciding what is next.' });
   }
 

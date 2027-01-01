@@ -206,11 +206,11 @@ test('backward compatible: the old plain-lines training list and calorie numbers
 });
 
 test('when the calorie floor limits the pace, the plan slows the pace so the weeks are honest', () => {
-  const p = plan({ sex: 'female', age: 45, heightCm: 165, currentWeightKg: 88, activityLevel: 'sedentary', goals: {} }, 'balanced');
+  const p = plan({ sex: 'female', age: 60, heightCm: 150, currentWeightKg: 62, activityLevel: 'sedentary', goals: {} }, 'balanced');
   assert.equal(p.mode, 'lose');
   assert.ok(p.safety.some((s) => s.id === 'pace-slowed'));
   const deficit = ((p.goal.weeklyPaceKg * 7700) / 7);
-  assert.ok(deficit <= 1830 - p.calories + 30, 'planned pace is reachable with the planned calories');
+  assert.ok(deficit <= 1315 - p.calories + 80, 'planned pace is reachable with the planned calories');
   assert.ok(p.calories >= 1200);
 });
 

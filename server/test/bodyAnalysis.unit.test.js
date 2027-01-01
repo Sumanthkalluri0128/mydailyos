@@ -139,7 +139,7 @@ test('maintenance phase: food rises gradually to maintenance, a band is set, and
 
 test('scenarios: each lever shows its real effect on the date, capped at the safe pace', () => {
   const s = A.scenarios({ currentKg: 85, targetKg: 75, paceKg: 0.5, today, weightKg: 85 });
-  assert.equal(s.baseline.weeks, 20);
+  assert.equal(s.baseline.weeks, 23); // includes the slowdown near the goal, like every other screen
   const by = Object.fromEntries(s.rows.map((r) => [r.id, r]));
   assert.ok(by.both.weeksSaved > by.steps.weeksSaved && by.both.weeksSaved > by.cut.weeksSaved);
   assert.ok(by.steps.weeksSaved > 0 && by['more-cut'].weeksSaved > by.cut.weeksSaved);

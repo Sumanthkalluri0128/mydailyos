@@ -1,5 +1,6 @@
 // One north-star plan ("lose 6 kg by March"). The app derives a safe pace, picks three weekly focus habits, and everything else
 // (daily quests, scores, badges) hangs underneath it. Also: user-chosen rewards, maintenance breaks and event mode.
+const { weeksFor } = require('./energy');
 const { addDays, diffDays } = require('./dates');
 const { maxSafeWeeklyLossKg } = require('./trendWeight');
 const { bmi } = require('./safety');
@@ -30,7 +31,7 @@ function pickFocus(adherence = {}, count = 3) {
 /**
  * @param byDate YYYY-MM-DD the person wants to be there by
  */
-function derivePlan({ currentKg, targetKg, byDate, today, heightCm = null, adherence = {} }) {
+function derivePlan({ currentKg, targetKg, byDate, today, heightCm = null, adherence = {}, maxPaceKg = null }) {
   const c = Number(currentKg), g = Number(targetKg);
   if (!(c > 0) || !(g > 0)) return { ok: false, reason: 'Add your current weight and your goal weight first.' };
   if (Math.abs(c - g) < 0.4) return { ok: true, direction: 'maintain', paceKg: 0.25, feasible: true, focus: pickFocus(adherence), weeks: 0, note: 'Your goal is to stay where you are. We will focus on steady habits.' };
@@ -42,12 +43,12 @@ function derivePlan({ currentKg, targetKg, byDate, today, heightCm = null, adher
     return { ok: false, reason: `A goal of ${g} kg is below the healthy range for your height. Please choose ${minKg} kg or more.`, minTargetKg: minKg };
   }
   const total = Math.abs(c - g);
-  const cap = direction === 'lose' ? maxSafeWeeklyLossKg(c) : 0.5;
+  const cap = direction === 'lose' ? Math.min(maxSafeWeeklyLossKg(c), maxPaceKg > 0 ? maxPaceKg : 1) : 0.5;
   const weeks = byDate ? Math.max(1, diffDays(today, byDate) / 7) : null;
   const needed = weeks ? total / weeks : cap > 0.5 ? 0.5 : cap;
   const pace = Math.min(1, Math.max(0.1, Math.min(r05(needed), Math.max(0.1, floor05(cap)))));
   const feasible = needed <= cap + 0.001;
-  const realistic = Math.ceil(total / pace);
+  const realistic = weeksFor(c, g, pace);
   Object.assign(out, {
     paceKg: pace, neededPaceKg: r2(needed), capKg: cap, feasible, weeks: realistic, totalKg: r1(total),
     suggestedDate: addDays(today, realistic * 7), focus: pickFocus(adherence),

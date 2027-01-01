@@ -3,11 +3,13 @@
 // password call forget(userId) so the change takes effect on this server at once; other servers catch up within the TTL.
 const TTL_MS = 30_000;
 const MAX = 5000;
-const cache = new Map();   // userId -> { at: ms | null, until: ms }
+const cache = new Map();   // userId -> { at: ms | null | GONE, until: ms }
+const GONE = 'gone';       // the account no longer exists: every token for it is dead
 
 /** Pure rule. iat is whole seconds, changedAt is a Date / ms. A token issued in the same second as the change is allowed
  *  (the fresh token that change-password / sign-in hands back), anything earlier is not. */
 function staleToken(iat, changedAt) {
+  if (changedAt === GONE) return true;
   if (!changedAt) return false;
   const changed = Math.floor(new Date(changedAt).getTime() / 1000);
   if (!Number.isFinite(changed)) return false;
@@ -31,7 +33,8 @@ async function changedAtOf(userId, load, now = Date.now()) {
   const hit = peek(userId, now);
   if (hit !== undefined) return hit;
   const at = await load(userId);
-  if (at === undefined) return undefined;   // unknown (database not readable / account gone): say so, remember nothing
+  if (at === undefined) return undefined;   // unknown (database not readable): say so, remember nothing
+  if (at === GONE) { remember(userId, GONE, now); return GONE; }
   const ms = at ? new Date(at).getTime() : null;
   remember(userId, ms, now);
   return ms;
@@ -47,7 +50,7 @@ async function loadFromDb(userId) {
   if (!dbReady()) return undefined;
   const User = require('../models/User');
   const u = await User.findById(userId).select('passwordChangedAt').lean();
-  return u ? (u.passwordChangedAt || null) : undefined;     // undefined = account is gone
+  return u ? (u.passwordChangedAt || null) : GONE;
 }
 
-module.exports = { staleToken, changedAtOf, peek, forget, dbReady, loadFromDb, TTL_MS };
+module.exports = { GONE, staleToken, changedAtOf, peek, forget, dbReady, loadFromDb, TTL_MS };

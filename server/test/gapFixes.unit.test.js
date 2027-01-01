@@ -25,13 +25,14 @@ test('2: fat is never under 0.6 g/kg, and the range floor follows', () => {
   assert.equal(E.macroTargets(1800, 60, 'lose').fat, Math.round(1800 * 0.27 / 9)); // percentage still wins when it is higher
 });
 
-test('3: loss pace is capped at 1 % of body weight a week', () => {
+test('3: loss pace is capped by body weight and by a 25 % deficit', () => {
   const e = E.expectedEnergy({ ...man, goals: { ...man.goals, weeklyPaceKg: 1 } });
-  assert.equal(e.paceAsked, 1); assert.equal(e.pace, 0.8); assert.equal(e.paceCapped, true);
-  assert.equal(e.gap, Math.round((0.8 * 7700) / 7));
+  const cap = Math.floor((e.tdee * 0.25 * 700) / 7700) / 100;
+  assert.equal(e.paceAsked, 1); assert.equal(e.pace, cap); assert.equal(e.paceCapped, true);
+  assert.equal(e.gap, Math.round((cap * 7700) / 7)); assert.ok(e.gap <= e.tdee * 0.25 + 1);
   assert.equal(maxSafeWeeklyLossKg(80), 0.8); assert.equal(maxSafeWeeklyLossKg(150), 1);
-  assert.equal(E.expectedEnergy(man).paceCapped, false);
-  assert.equal(E.resolveTargets({ ...man, goals: { ...man.goals, weeklyPaceKg: 1 } }).paceKgPerWeek, 0.8);
+  assert.equal(E.expectedEnergy({ ...man, goals: { ...man.goals, weeklyPaceKg: 0.4 } }).paceCapped, false);
+  assert.equal(E.resolveTargets({ ...man, goals: { ...man.goals, weeklyPaceKg: 1 } }).paceKgPerWeek, cap);
 });
 
 test('3b: the weekly coach never proposes a pace above the safe limit', () => {

@@ -399,6 +399,7 @@
  "safe.healthHint": "Private. Pick any that apply, so your plan stays safe.",
  "safe.h.pregnant": "Pregnant",
  "safe.h.breastfeeding": "Breastfeeding",
+ "safe.h.doctor_ok": "My doctor approved a calorie cut (diabetes, BP, thyroid, PCOS only). On insulin or sugar tablets? Agree the plan with them first.",
  "safe.h.diabetes": "Diabetes or pre-diabetes",
  "safe.h.bp": "High blood pressure",
  "safe.h.kidney": "Kidney condition",

@@ -19,8 +19,8 @@ test('floor setting: your number wins, otherwise the old defaults', () => {
   assert.equal(E.calorieFloorOf({ sex: 'female' }), 1200);
   assert.equal(E.calorieFloorOf({ sex: 'male', goals: { calorieFloor: 1700 } }), 1700);
   assert.equal(E.calorieFloorOf({ sex: 'male', goals: { calorieFloor: 500 } }), 1500);      // nonsense is ignored
-  const e = E.expectedEnergy({ ...P(), goals: { targetWeightKg: 60, weeklyPaceKg: 1, calorieFloor: 1900 } });
-  assert.ok(e.calorieTarget >= 1900 && e.atFloor);
+  const e = E.expectedEnergy({ ...P(), goals: { targetWeightKg: 60, weeklyPaceKg: 1, calorieFloor: 2100 } });
+  assert.ok(e.calorieTarget >= 2100 && e.atFloor);
 });
 
 test('on track: change nothing and reset the ladder', () => {
@@ -64,24 +64,24 @@ test('two heavy days in a week, one heavy day, missed training and low steps are
 });
 
 test('the slow ladder: wait, steps, walk, small cut - one at a time, floor-aware, only advancing when applied', () => {
-  const days = build(0.03);
-  let d = run(days);
+  const days = build(0.03), eased = P({ goals: { weeklyPaceKg: 0.5 } }); // below the 25 % cap, so there is room to cut
+  let d = run(days, null, eased);
   assert.equal(d.action, 'WAIT_ONE_MORE');
   let st = d.state;
-  d = run(days, st);
+  d = run(days, st, eased);
   assert.equal(d.action, 'LADDER_STEPS');
   assert.deepEqual([d.apply.type, d.apply.stepsTarget], ['steps', 11500]);
   assert.equal(d.state.level, 0);                                   // ignored = comes back, not skipped
-  assert.equal(run(days, d.state).action, 'LADDER_STEPS');
+  assert.equal(run(days, d.state, eased).action, 'LADDER_STEPS');
   st = { ...d.state, ...d.onApply, lastChange: addDays(TODAY, -12) };    // applied 12 days ago
-  d = run(days, st);
+  d = run(days, st, eased);
   assert.equal(d.action, 'LADDER_WALK');
   st = { ...d.state, lastChange: addDays(TODAY, -12) };
-  d = run(days, st);
+  d = run(days, st, eased);
   assert.equal(d.action, 'LADDER_CUT');
-  assert.ok(d.apply.calorieTarget >= E.calorieFloorOf(P()) && d.apply.calorieTarget < TARGET);
+  assert.ok(d.apply.calorieTarget >= E.calorieFloorOf(P()) && d.apply.calorieTarget < E.expectedEnergy(eased).calorieTarget);
   assert.equal(d.apply.type, 'pace');                                 // calorie mode "auto": the pace is what moves the target
-  const manual = run(days, { ...FRESH, slowWeeks: 3, level: 2, lastChange: addDays(TODAY, -12) }, P({ goals: { calorieMode: 'manual', calorieTarget: TARGET } }));
+  const manual = run(days, { ...FRESH, slowWeeks: 3, level: 2, lastChange: addDays(TODAY, -12) }, P({ goals: { weeklyPaceKg: 0.5, calorieMode: 'manual', calorieTarget: TARGET } }));
   assert.equal(manual.action, 'LADDER_CUT');
   assert.deepEqual([manual.apply.type, manual.apply.calorieTarget], ['calorie', TARGET - 100]);   // manual mode: the typed number moves
 });
@@ -99,9 +99,9 @@ test('the safe floor blocks a cut: the ladder goes to a diet break instead', () 
 });
 
 test('a cut in automatic calorie mode raises the pace a little', () => {
-  const d = run(build(0.03), { ...FRESH, slowWeeks: 3, level: 2, lastChange: addDays(TODAY, -12) });
+  const d = run(build(0.03), { ...FRESH, slowWeeks: 3, level: 2, lastChange: addDays(TODAY, -12) }, P({ goals: { weeklyPaceKg: 0.5 } }));
   assert.equal(d.apply.type, 'pace');
-  assert.ok(d.apply.weeklyPaceKg > 0.65 && d.apply.weeklyPaceKg <= 0.75);
+  assert.ok(d.apply.weeklyPaceKg > 0.5 && d.apply.weeklyPaceKg <= 0.6);
 });
 
 test('after 8 weeks of deficit and on track: a planned diet break', () => {

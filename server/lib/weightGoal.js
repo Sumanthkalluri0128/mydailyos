@@ -1,6 +1,7 @@
 // Goal weight and weekly pace are stored ONCE: profile.goals.targetWeightKg and profile.goals.weeklyPaceKg.
 // The North Star plan keeps only its own record (start, date, focus ...) and reads the two numbers from goals.
 const { markForecastStale } = require('./coachDirty');
+const { paceOf } = require('./energy');
 const isKg = (x) => (Number(x) > 0 ? Number(x) : null);
 
 /** profile.plan with targetKg / paceKg filled in from goals. A plan with no goal weight is not active. */
@@ -8,12 +9,19 @@ function planOf(profile) {
   const raw = profile?.plan || {};
   const plan = typeof raw.toObject === 'function' ? raw.toObject() : raw;
   const targetKg = isKg(profile?.goals?.targetWeightKg);
-  return { ...plan, targetKg, paceKg: Number(profile?.goals?.weeklyPaceKg) || 0.5, active: !!plan.active && !!targetKg };
+  return { ...plan, targetKg, paceKg: paceOf(profile, Number(profile?.goals?.weeklyPaceKg) || 0.5), active: !!plan.active && !!targetKg };
 }
 
 /** Side effects of a goals $set: clearing the goal weight also turns the plan off. */
 function withGoalEffects(set) {
   if ('goals.targetWeightKg' in set && !set['goals.targetWeightKg']) set['plan.active'] = false;
+  return set;
+}
+
+/** Records whether a newly set goal weight is a loss or a gain from today's weight. */
+function withTargetDirection(set, currentKg) {
+  const t = isKg(set['goals.targetWeightKg']), w = isKg(currentKg);
+  if (t && w) set['goals.targetDirection'] = t < w - 0.4 ? 'lose' : t > w + 0.4 ? 'gain' : '';
   return set;
 }
 
@@ -63,4 +71,4 @@ async function migrateWeightGoals({ Profile, CoachState, today = new Date().toIS
   return count;
 }
 
-module.exports = { planOf, withGoalEffects, goalsWithTarget, migrationFor, migrateWeightGoals };
+module.exports = { planOf, withGoalEffects, withTargetDirection, goalsWithTarget, migrationFor, migrateWeightGoals };
